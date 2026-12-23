@@ -32,6 +32,10 @@ const AmendmentLineSchema = new mongoose.Schema(
     totalExclTax: { type: Number, default: 0 },
     vatAmount: { type: Number, default: 0 },
     totalInclTax: { type: Number, default: 0 },
+    // Client list 23 Dec 2026 §4: contract quantities of the touched work item. null = new item, or a line saved before.
+    originalQuantity: { type: Number, default: null },
+    quantityBefore: { type: Number, default: null },
+    quantityAfter: { type: Number, default: null },
   },
   { _id: true }
 );

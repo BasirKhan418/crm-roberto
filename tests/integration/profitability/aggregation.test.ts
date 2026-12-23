@@ -115,7 +115,7 @@ describe("GET /api/projects/[id]/profitability", () => {
     expect(item).toMatchObject({
       number: "PRJ-P-1",
       revenue: 1200,
-      revenueEstimated: false,
+      invoiced: true,
       labourHours: 11,
       hoursWithoutRate: 3,
       labourCost: 360,
@@ -125,8 +125,10 @@ describe("GET /api/projects/[id]/profitability", () => {
       totalCost: 560,
       margin: 640,
       marginPct: 53.33,
-      budgetExclTax: 2000,
-      budgetUsedPct: 28,
+      contractValue: 2000,
+      estimatedCost: null,
+      projectedMargin: null,
+      budgetUsedPct: null,
       missingRates: true,
     });
     expect(item.byUser).toEqual(expect.arrayContaining([
@@ -135,9 +137,9 @@ describe("GET /api/projects/[id]/profitability", () => {
     ]));
   });
 
-  it("uses accepted quotes as estimated revenue when no invoice is linked", async () => {
+  it("without an invoice the accepted quote is the contract, not revenue (client list 23 Dec 2026 §5)", async () => {
     const item = (await json(await projectRoute(request(`http://localhost/api/projects/${ctx.p2}/profitability`), params(ctx.p2)))).item!;
-    expect(item).toMatchObject({ revenue: 800, revenueEstimated: true, labourCost: 120, expenses: 50, totalCost: 170, margin: 630, marginPct: 78.75, budgetUsedPct: null });
+    expect(item).toMatchObject({ revenue: 0, invoiced: false, contractValue: 800, labourCost: 120, expenses: 50, totalCost: 170, margin: null, marginPct: null, budgetUsedPct: null });
   });
 
   it("filters by period", async () => {
@@ -156,37 +158,49 @@ describe("GET /api/projects/[id]/profitability", () => {
   });
 });
 
+describe("cost budget (client list 23 Dec 2026 §5)", () => {
+  it("projected margin and consumption use the cost budget, signed amendments only change the contract", async () => {
+    await mongoose.connection.db!.collection("projects").updateOne({ _id: oid(ctx.p1) }, { $set: { "budget.estimatedCostExclTax": 1120 } });
+    await mongoose.connection.db!.collection("amendments").insertOne({ companyId: oid(String(A.companyId)), projectId: oid(String(ctx.p1)), status: "accepted", deletedAt: null, totals: { netExclTax: 80000 } });
+    const item = (await json(await projectRoute(request(`http://localhost/api/projects/${ctx.p1}/profitability`), params(ctx.p1)))).item!;
+    expect(item).toMatchObject({ contractValue: 2800, amendmentsExclTax: 800, estimatedCost: 1120, projectedMargin: 1680, projectedMarginPct: 60, budgetUsedPct: 50, margin: 640 });
+    const body = await json(await reportRoute(request("http://localhost/api/profitability?groupBy=project")));
+    expect(body.totals).toMatchObject({ projectedMargin: 1680, projectedCount: 1, projectCount: 3, budgetUsedPct: null });
+  });
+});
+
 describe("GET /api/profitability", () => {
   it("groups by project (every chantier of the period, sorted by number; report v3 C10) with company totals", async () => {
     const body = await json(await reportRoute(request("http://localhost/api/profitability?groupBy=project")));
     expect(body.groupBy).toBe("project");
     expect(body.items!.map((row) => row.number)).toEqual(["PRJ-P-1", "PRJ-P-2", "PRJ-P-3"]);
     expect(body.items![2]).toMatchObject({ label: "Idle", revenue: 0, totalCost: 0 });
-    expect(body.items![0]).toMatchObject({ key: ctx.p1, label: "Kitchen", clientName: "Client One", revenue: 1200, budgetUsedPct: 28 });
-    expect(body.totals).toMatchObject({ revenue: 2000, revenueEstimated: true, labourCost: 480, expenses: 250, totalCost: 730, margin: 1270, hoursWithoutRate: 3, projectCount: 3 });
+    expect(body.items![0]).toMatchObject({ key: ctx.p1, label: "Kitchen", clientName: "Client One", revenue: 1200, contractValue: 2000 });
+    expect(body.totals).toMatchObject({ revenue: 1200, contractValue: 2800, labourCost: 480, expenses: 250, totalCost: 730, margin: 470, hoursWithoutRate: 3, projectCount: 3 });
     expect(JSON.stringify(body)).not.toContain("123456");
   });
 
-  it("estimates a hand-made chantier at its contract amount and leaves cancelled ones out (report v3 C10)", async () => {
+  it("shows a hand-made chantier's contract amount apart from what is invoiced and leaves cancelled ones out (report v3 C10)", async () => {
     const client = await makeClient({ userId: A.admin.id, companyId: A.companyId, fullName: "Client Three" });
     await makeProject({ companyId: A.companyId, createdBy: A.admin.id, clientId: client._id, number: "PRJ-P-4", name: "By hand", budgetAmountExclTax: 15000 });
     await makeProject({ companyId: A.companyId, createdBy: A.admin.id, clientId: client._id, number: "PRJ-P-5", name: "Dropped", status: "cancelled" } as never);
     const body = await json(await reportRoute(request("http://localhost/api/profitability?groupBy=project")));
     expect(body.items!.map((row) => row.number)).toEqual(["PRJ-P-1", "PRJ-P-2", "PRJ-P-3", "PRJ-P-4"]);
-    expect(body.items![3]).toMatchObject({ label: "By hand", revenue: 15000, revenueEstimated: true, totalCost: 0 });
+    expect(body.items![3]).toMatchObject({ label: "By hand", revenue: 0, contractValue: 15000, margin: null, totalCost: 0 });
   });
 
   it("groups by client", async () => {
     const body = await json(await reportRoute(request("http://localhost/api/profitability?groupBy=client")));
     const byLabel = Object.fromEntries(body.items!.map((row) => [row.label, row]));
-    expect(byLabel["Client One"]).toMatchObject({ revenue: 1200, totalCost: 560, projectCount: 1, revenueEstimated: false });
-    expect(byLabel["Client Two"]).toMatchObject({ revenue: 800, totalCost: 170, projectCount: 1, revenueEstimated: true });
+    // Kitchen and Idle (no figures yet, still a chantier of this client).
+    expect(byLabel["Client One"]).toMatchObject({ revenue: 1200, totalCost: 560, projectCount: 2, invoiced: true, contractValue: 2000 });
+    expect(byLabel["Client Two"]).toMatchObject({ revenue: 0, totalCost: 170, projectCount: 1, invoiced: false, contractValue: 800 });
   });
 
   it("groups by month (Europe/Luxembourg) and filters the period", async () => {
     const body = await json(await reportRoute(request("http://localhost/api/profitability?groupBy=month")));
     expect(body.items!.map((row) => row.key)).toEqual(["2026-11", "2026-12"]);
-    expect(body.items![0]).toMatchObject({ revenue: 1800, labourCost: 360, expenses: 200, revenueEstimated: true });
+    expect(body.items![0]).toMatchObject({ revenue: 1000, labourCost: 360, expenses: 200, contractValue: null });
     expect(body.items![1]).toMatchObject({ revenue: 200, labourCost: 120, expenses: 50, hoursWithoutRate: 3 });
     const december = await json(await reportRoute(request("http://localhost/api/profitability?groupBy=month&from=2026-12-01&to=2026-12-31")));
     expect(december.items!.map((row) => row.key)).toEqual(["2026-12"]);

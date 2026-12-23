@@ -5,7 +5,7 @@
  */
 import { resolveFinancialPeriod, type FinancialPeriodSelection } from "@/lib/financial-periods";
 
-export const PROFITABILITY_SORT_KEYS = ["label", "revenue", "totalCost", "margin", "marginPct", "labourHours"] as const;
+export const PROFITABILITY_SORT_KEYS = ["label", "contractValue", "revenue", "totalCost", "margin", "marginPct", "projectedMargin", "labourHours"] as const;
 export type ProfitabilitySortKey = (typeof PROFITABILITY_SORT_KEYS)[number];
 export type SortDirection = "asc" | "desc";
 
@@ -14,8 +14,10 @@ export type ReportRow = {
   label: string;
   revenue: number;
   totalCost: number;
-  margin: number;
+  margin: number | null;
   marginPct: number | null;
+  contractValue: number | null;
+  projectedMargin: number | null;
   labourHours: number;
   [extra: string]: unknown;
 };
@@ -35,7 +37,7 @@ export function periodToRange(selection: FinancialPeriodSelection, now: Date = n
   return { from: range.startDate.toISOString().slice(0, 10), to: lastDay.toISOString().slice(0, 10) };
 }
 
-/** Sorted copy. Text sorts with the locale collation; null percentages always go last. */
+/** Sorted copy. Text sorts with the locale collation; null amounts and percentages always go last. */
 export function sortReportRows<T extends ReportRow>(rows: readonly T[], key: ProfitabilitySortKey, direction: SortDirection, locale: string): T[] {
   const factor = direction === "asc" ? 1 : -1;
   return [...rows].sort((a, b) => {

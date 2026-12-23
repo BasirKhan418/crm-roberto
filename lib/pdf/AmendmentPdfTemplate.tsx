@@ -51,7 +51,7 @@ export type AmendmentPdfData = {
   project: string;
   title: string;
   description: string | null;
-  lines: Array<{ action: string; number: string; description: string; quantity: string; unit: string; unitPrice: string; vat: string; total: string }>;
+  lines: Array<{ action: string; number: string; description: string; quantity: string; unit: string; unitPrice: string; vat: string; total: string; quantities?: string | null }>;
   totals: { exclTax: string; vat: string; inclTax: string };
   contract: { before: { exclTax: string; inclTax: string }; amendment: { exclTax: string; inclTax: string }; after: { exclTax: string; inclTax: string } };
   photos: Buffer[];
@@ -82,6 +82,8 @@ const styles = StyleSheet.create({
   table: { borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 8, overflow: "hidden" },
   tableHeader: { flexDirection: "row", backgroundColor: "#e2e8f0", borderBottomWidth: 1, borderBottomColor: "#cbd5e1", minHeight: 22, alignItems: "center" },
   tableRow: { flexDirection: "row", minHeight: 22, alignItems: "center", borderBottomWidth: 1, borderBottomColor: "#e2e8f0" },
+  tableRowOpen: { borderBottomWidth: 0 },
+  quantities: { fontSize: 8.5, color: "#334155", paddingHorizontal: 5, paddingBottom: 5, borderBottomWidth: 1, borderBottomColor: "#e2e8f0" },
   th: { fontSize: 8, fontWeight: 700, color: "#334155", paddingHorizontal: 5 },
   td: { fontSize: 8.5, color: "#0f172a", paddingHorizontal: 5, paddingVertical: 4 },
   colAction: { width: "13%" },
@@ -178,15 +180,18 @@ export function AmendmentPdfTemplate({ data }: { data: AmendmentPdfData }) {
               <Text style={[styles.th, styles.colTotal]}>{t.total}</Text>
             </View>
             {data.lines.map((line, index) => (
-              <View key={`line-${index}`} style={styles.tableRow} wrap={false}>
-                <Text style={[styles.td, styles.colAction]}>{line.action}</Text>
-                <Text style={[styles.td, styles.colNumber]}>{line.number}</Text>
-                <Text style={[styles.td, styles.colDescription]}>{line.description}</Text>
-                <Text style={[styles.td, styles.colQuantity]}>{line.quantity}</Text>
-                <Text style={[styles.td, styles.colUnit]}>{line.unit}</Text>
-                <Text style={[styles.td, styles.colUnitPrice]}>{line.unitPrice}</Text>
-                <Text style={[styles.td, styles.colVat]}>{line.vat}</Text>
-                <Text style={[styles.td, styles.colTotal]}>{line.total}</Text>
+              <View key={`line-${index}`} wrap={false}>
+                <View style={line.quantities ? [styles.tableRow, styles.tableRowOpen] : styles.tableRow}>
+                  <Text style={[styles.td, styles.colAction]}>{line.action}</Text>
+                  <Text style={[styles.td, styles.colNumber]}>{line.number}</Text>
+                  <Text style={[styles.td, styles.colDescription]}>{line.description}</Text>
+                  <Text style={[styles.td, styles.colQuantity]}>{line.quantity}</Text>
+                  <Text style={[styles.td, styles.colUnit]}>{line.unit}</Text>
+                  <Text style={[styles.td, styles.colUnitPrice]}>{line.unitPrice}</Text>
+                  <Text style={[styles.td, styles.colVat]}>{line.vat}</Text>
+                  <Text style={[styles.td, styles.colTotal]}>{line.total}</Text>
+                </View>
+                {line.quantities ? <Text style={styles.quantities}>{line.quantities}</Text> : null}
               </View>
             ))}
           </View>

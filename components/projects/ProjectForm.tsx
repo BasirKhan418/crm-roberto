@@ -47,6 +47,7 @@ type FormState = {
   supervisorId: string;
   teamUserIds: string[];
   budgetAmount: string;
+  budgetCost: string;
   budgetHours: string;
   tags: string[];
   customFields: CustomFieldValues;
@@ -83,6 +84,7 @@ function initialState(project: ProjectListItem | null, defaults?: ProjectFormDef
     supervisorId: project?.supervisorId ? String(project.supervisorId) : '',
     teamUserIds: (project?.teamUserIds ?? []).map(String),
     budgetAmount: project?.budget?.amountExclTax != null ? String(project.budget.amountExclTax) : '',
+    budgetCost: project?.budget?.estimatedCostExclTax != null ? String(project.budget.estimatedCostExclTax) : '',
     budgetHours: project?.budget?.hours != null ? String(project.budget.hours) : '',
     tags: [...(project?.tags ?? [])],
     customFields: (project?.customFields as CustomFieldValues | undefined) ?? {},
@@ -152,7 +154,7 @@ export function ProjectForm({
     if (!state.name.trim()) out.name = translate(locale, 'projects.validation.nameRequired');
     if (!state.clientId) out.clientId = translate(locale, 'projects.clientNotFound');
     if (!vehiclesOn && state.startDate && state.endDate && state.startDate > state.endDate) out.endDate = translate(locale, 'projects.validation.endBeforeStart');
-    for (const key of ['budgetAmount', 'budgetHours'] as const) {
+    for (const key of ['budgetAmount', 'budgetCost', 'budgetHours'] as const) {
       const value = numberOrNull(state[key]);
       if (value !== null && Number.isNaN(value)) out[key] = translate(locale, 'projects.validation.invalidNumber');
       else if (value !== null && value < 0) out[key] = translate(locale, 'projects.validation.notNegative');
@@ -176,7 +178,10 @@ export function ProjectForm({
     if (Object.keys(local).length > 0) return false;
     setSaving(true);
     const budget: Record<string, number | null> = { hours: numberOrNull(state.budgetHours) };
-    if (canViewFinancials) budget.amountExclTax = numberOrNull(state.budgetAmount);
+    if (canViewFinancials) {
+      budget.amountExclTax = numberOrNull(state.budgetAmount);
+      budget.estimatedCostExclTax = numberOrNull(state.budgetCost);
+    }
     const body: Record<string, unknown> = {
       name: state.name.trim(),
       clientId: state.clientId,
@@ -217,6 +222,7 @@ export function ProjectForm({
       for (const [field, message] of Object.entries(fieldErrors)) {
         if (field.startsWith('customFields.')) cf[field.slice('customFields.'.length)] = message;
         else if (field === 'budget.amountExclTax') mapped.budgetAmount = message;
+        else if (field === 'budget.estimatedCostExclTax') mapped.budgetCost = message;
         else if (field === 'budget.hours') mapped.budgetHours = message;
         else if (field.startsWith('repairOrder.')) mapped[`ro.${field.slice('repairOrder.'.length)}`] = message;
         else mapped[field.split('.').pop() ?? field] = message;
@@ -436,7 +442,7 @@ export function ProjectForm({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {canViewFinancials ? (
             <div className="space-y-1.5">
-              <Label htmlFor="project-form-budget-amount">{t('budgetAmount')}</Label>
+              <Label htmlFor="project-form-budget-amount">{t(vehiclesOn ? 'budgetAmountGarage' : 'budgetAmount')}</Label>
               <Input
                 id="project-form-budget-amount"
                 inputMode="decimal"
@@ -445,6 +451,21 @@ export function ProjectForm({
                 aria-invalid={Boolean(errors.budgetAmount)}
               />
               {fieldError('budgetAmount')}
+            </div>
+          ) : null}
+          {canViewFinancials ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="project-form-budget-cost">{t('budgetCost')}</Label>
+              <Input
+                id="project-form-budget-cost"
+                inputMode="decimal"
+                value={state.budgetCost}
+                onChange={(event) => set('budgetCost', event.target.value)}
+                aria-invalid={Boolean(errors.budgetCost)}
+                aria-describedby="project-form-budget-cost-hint"
+              />
+              <p id="project-form-budget-cost-hint" className="text-xs text-muted-foreground">{t('budgetCostHint')}</p>
+              {fieldError('budgetCost')}
             </div>
           ) : null}
           <div className="space-y-1.5">

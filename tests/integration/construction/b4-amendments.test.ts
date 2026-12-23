@@ -416,6 +416,18 @@ describe("public link and acceptance", () => {
     expect((await call(pdfRoute, "/x?version=signed", "GET", undefined, amendmentParams(id))).status).toBe(302);
   });
 
+  it("client list 23 Dec 2026 §4: the customer sees original, change and new total; the signed record keeps them", async () => {
+    const item = (await WorkItem.findOne({ _id: W.wi2 }).lean<{ contractQuantity: number }>())!;
+    const { id, token } = await sentDraft([{ action: "modify_quantity", workItemId: W.wi2, quantityDelta: -4 }, ADD_DRAINAGE]);
+    const expected = { originalQuantity: item.contractQuantity, quantityBefore: item.contractQuantity, quantityDelta: -4, quantityAfter: item.contractQuantity - 4 };
+    const shown = await publicGet(token);
+    expect(shown.body.amendment.lines[0]).toMatchObject(expected);
+    expect(shown.body.amendment.lines[1]).toMatchObject({ originalQuantity: null, quantityBefore: null, quantityAfter: null });
+    expect((await accept(token)).status).toBe(200);
+    const stored = await Amendment.findOne({ _id: id }).lean<{ lines: Array<Record<string, unknown>> }>();
+    expect(stored!.lines[0]).toMatchObject(expected);
+  });
+
   it("two concurrent accepts (barrier: both read the open link first) → exactly one 200, the other 409; work items applied once", async () => {
     const { id, token } = await sentDraft();
     const original = Amendment.findOneAndUpdate.bind(Amendment);

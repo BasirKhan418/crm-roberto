@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { buildReportCsv, csvCell, periodToRange, sortReportRows } from "@/lib/profitability/report-view";
 
-const row = (key: string, label: string, margin: number, marginPct: number | null) => ({ key, label, revenue: 0, totalCost: 0, margin, marginPct, labourHours: 0 });
+const row = (key: string, label: string, margin: number, marginPct: number | null) => ({ key, label, revenue: 0, totalCost: 0, margin, marginPct, labourHours: 0, contractValue: null, projectedMargin: null });
 
 describe("M03/F6 profitability report helpers", () => {
   it("periodToRange turns a period into an inclusive day range", () => {

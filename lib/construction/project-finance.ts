@@ -687,7 +687,15 @@ export type AmendmentLineInput = {
   vatRate: number;
 };
 
-export type PricedAmendmentLine = AmendmentLineInput & { totalExclTax: number; vatAmount: number; totalInclTax: number };
+export type PricedAmendmentLine = AmendmentLineInput & {
+  totalExclTax: number;
+  vatAmount: number;
+  totalInclTax: number;
+  /** Client list 23 Dec 2026 §4: quantities of the touched work item (remove / modify lines; null for a new item). */
+  originalQuantity: number | null;
+  quantityBefore: number | null;
+  quantityAfter: number | null;
+};
 
 export type AppliedAmendment = {
   lines: PricedAmendmentLine[];
@@ -719,7 +727,7 @@ export function applyAmendment(input: { workItems: readonly FinanceWorkItem[]; l
       const unitPrice = Math.max(0, roundCents(finiteOr(line.unitPriceExclTax, 0)));
       const total = lineValue(unitPrice, delta);
       const vat = vatOf(total, line.vatRate);
-      lines.push({ ...line, quantityDelta: delta, unitPriceExclTax: unitPrice, totalExclTax: total, vatAmount: vat, totalInclTax: total + vat });
+      lines.push({ ...line, quantityDelta: delta, unitPriceExclTax: unitPrice, totalExclTax: total, vatAmount: vat, totalInclTax: total + vat, originalQuantity: null, quantityBefore: null, quantityAfter: null });
       newItems.push({
         lineIndex,
         number: line.number ?? null,
@@ -759,6 +767,9 @@ export function applyAmendment(input: { workItems: readonly FinanceWorkItem[]; l
       totalExclTax: total,
       vatAmount: vat,
       totalInclTax: total + vat,
+      originalQuantity: roundQty(originalQuantityOf(wi)),
+      quantityBefore: before,
+      quantityAfter: after,
     });
   });
 

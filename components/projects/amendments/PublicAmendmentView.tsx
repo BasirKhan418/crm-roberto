@@ -5,6 +5,7 @@ import useSWR from 'swr';
 
 import { CheckCircle2Icon, FileTextIcon, Loader2Icon, XCircleIcon } from 'lucide-react';
 
+import { AmendmentQuantities } from '@/components/projects/amendments/AmendmentQuantities';
 import { SignedCents, formatDateTime, formatDay } from '@/components/projects/amendments/amendment-shared';
 import { useLocale } from '@/components/providers/locale-provider';
 import SignatureCanvas from '@/components/sign/SignatureCanvas';
@@ -14,6 +15,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { apiMessageText } from '@/hooks/business-query';
+import { storedLineQuantities } from '@/lib/construction/ui-amendments';
 import { amendmentText } from '@/lib/garage/additional-work';
 import { translate, type TranslationLocale } from '@/lib/i18n/messages';
 import { formatQuantityWithUnit } from '@/lib/materials/ui-format';
@@ -32,7 +34,7 @@ type Payload = {
     status: string;
     validUntil: string | null;
     sentAt: string | null;
-    lines: Array<{ action: 'add' | 'remove' | 'modify_quantity'; number: string | null; description: string; unit: string | null; quantityDelta: number; unitPriceExclTax: number; vatRate: number; totalExclTax: number; vatAmount: number; totalInclTax: number }>;
+    lines: Array<{ action: 'add' | 'remove' | 'modify_quantity'; number: string | null; description: string; unit: string | null; quantityDelta: number; originalQuantity?: number | null; quantityBefore?: number | null; quantityAfter?: number | null; unitPriceExclTax: number; vatRate: number; totalExclTax: number; vatAmount: number; totalInclTax: number }>;
     totals: { netExclTax: number; vat: number; netInclTax: number };
     contractTotalsBefore: { exclTax: number | null; inclTax: number | null };
     contractTotalsAfter: { exclTax: number | null; inclTax: number | null };
@@ -162,18 +164,21 @@ function Ready({ token, data, locale, onDecided, onUnavailable }: { token: strin
           {t('changes')}
         </h2>
         <ol className="mt-3 divide-y">
-          {amendment.lines.map((line, index) => (
+          {amendment.lines.map((line, index) => {
+            const quantities = storedLineQuantities(line);
+            return (
             <li key={index} className="py-3 text-sm" data-testid={`public-amendment-line-${index}`}>
               <p className="text-xs font-medium text-slate-600">{actionLabel[line.action]}</p>
               <p className="font-medium break-words text-slate-900">{[line.number, line.description].filter(Boolean).join(' ')}</p>
+              {quantities ? <AmendmentQuantities quantities={quantities} unit={line.unit} locale={locale} labelClassName="text-slate-600" className="my-2 rounded-lg bg-slate-50 p-3 text-slate-900" testId={`public-amendment-quantities-${index}`} /> : null}
               <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 text-slate-700 sm:grid-cols-4">
-                <div>
+                {quantities ? null : <div>
                   <dt className="text-xs text-slate-600">{t('quantity')}</dt>
                   <dd className="tabular-nums">
                     {line.action !== 'add' && line.quantityDelta > 0 ? '+' : ''}
                     {formatQuantityWithUnit(locale, line.quantityDelta, line.unit)}
                   </dd>
-                </div>
+                </div>}
                 <div>
                   <dt className="text-xs text-slate-600">{t('unitPrice')}</dt>
                   <dd>
@@ -192,7 +197,8 @@ function Ready({ token, data, locale, onDecided, onUnavailable }: { token: strin
                 </div>
               </dl>
             </li>
-          ))}
+            );
+          })}
         </ol>
         <dl className="mt-4 grid gap-2 rounded-xl bg-slate-50 p-3 text-sm sm:grid-cols-3" data-testid="public-amendment-totals">
           <div>

@@ -10,7 +10,7 @@ import { alpha, as, beta, expectStatus, expectValidationError, send, UNKNOWN_ID 
 
 const resultShape = {
   revenue: z.number(),
-  revenueEstimated: z.boolean(),
+  invoiced: z.boolean(),
   labourHours: z.number(),
   hoursWithoutRate: z.number(),
   labourCost: z.number(),
@@ -18,8 +18,13 @@ const resultShape = {
   materials: z.literal(0),
   purchases: z.literal(0),
   totalCost: z.number(),
-  margin: z.number(),
+  margin: z.number().nullable(),
   marginPct: z.number().nullable(),
+  contractValue: z.number().nullable(),
+  estimatedCost: z.number().nullable(),
+  projectedMargin: z.number().nullable(),
+  projectedMarginPct: z.number().nullable(),
+  projectedCount: z.number(),
   budgetUsedPct: z.number().nullable(),
   missingRates: z.boolean(),
 };
@@ -30,7 +35,7 @@ const projectSchema = z.object({
     projectId: z.string(),
     number: z.string(),
     name: z.string(),
-    budgetExclTax: z.number().nullable(),
+    amendmentsExclTax: z.number(),
     range: z.object({}).passthrough(),
     byUser: z.array(z.object({ userId: z.string(), userName: z.string().nullable(), hours: z.number(), hoursWithoutRate: z.number(), labourCost: z.number() }).strict()),
   }).strict(),

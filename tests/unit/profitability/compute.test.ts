@@ -14,11 +14,11 @@ describe("computeProjectProfitability", () => {
       expensesExclTax: 1500.5,
       materialsExclTax: 0,
       purchasesExclTax: 0,
-      budgetExclTax: 20000,
+      forecasts: [{ contractExclTax: 40000, estimatedCostExclTax: 20000 }],
     });
     expect(result).toEqual({
       revenue: 10000,
-      revenueEstimated: false,
+      invoiced: true,
       labourHours: 16,
       hoursWithoutRate: 0,
       labourCost: 840,
@@ -28,15 +28,21 @@ describe("computeProjectProfitability", () => {
       totalCost: 2340.5,
       margin: 7659.5,
       marginPct: 76.6,
+      contractValue: 40000,
+      estimatedCost: 20000,
+      projectedMargin: 20000,
+      projectedMarginPct: 50,
+      projectedCount: 1,
       budgetUsedPct: 11.7,
       missingRates: false,
     });
   });
 
-  it("returns marginPct null when revenue is 0 (no division by zero)", () => {
+  it("has no actual margin while nothing is invoiced, whatever the costs (client list 23 Dec 2026 §5)", () => {
     const result = computeProjectProfitability({ revenueExclTax: 0, labour: [{ hours: 2, rate: 50 }], expensesExclTax: 0 });
     expect(result.marginPct).toBeNull();
-    expect(result.margin).toBe(-100);
+    expect(result.margin).toBeNull();
+    expect(computeProjectProfitability({ revenueExclTax: 0, invoiced: true, labour: [{ hours: 2, rate: 50 }], expensesExclTax: 0 })).toMatchObject({ margin: -100, marginPct: null });
     expect(result.budgetUsedPct).toBeNull();
   });
 
@@ -54,8 +60,22 @@ describe("computeProjectProfitability", () => {
     expect(result).toMatchObject({ labourHours: 8, hoursWithoutRate: 6, labourCost: 80, missingRates: true });
   });
 
-  it("keeps the estimated flag (revenue from accepted quotes)", () => {
-    expect(computeProjectProfitability({ revenueExclTax: 900, revenueEstimated: true, labour: [], expensesExclTax: 0 }).revenueEstimated).toBe(true);
+  it("the client's case: a 100,000 contract with 700 of costs is not a 99.3 % margin", () => {
+    const start = { revenueExclTax: 0, labour: [], expensesExclTax: 700 };
+    expect(computeProjectProfitability({ ...start, forecasts: [{ contractExclTax: 100000, estimatedCostExclTax: null }] })).toMatchObject({
+      margin: null, marginPct: null, projectedMargin: null, projectedMarginPct: null, budgetUsedPct: null, contractValue: 100000,
+    });
+    expect(computeProjectProfitability({ ...start, forecasts: [{ contractExclTax: 100000, estimatedCostExclTax: 70000 }] })).toMatchObject({
+      margin: null, projectedMargin: 30000, projectedMarginPct: 30, budgetUsedPct: 1,
+    });
+  });
+
+  it("several projects: the forecast only covers those with a contract and a cost budget", () => {
+    const result = computeProjectProfitability({
+      revenueExclTax: 500, labour: [], expensesExclTax: 100,
+      forecasts: [{ contractExclTax: 1000, estimatedCostExclTax: 600 }, { contractExclTax: 3000, estimatedCostExclTax: null }, { contractExclTax: null, estimatedCostExclTax: 50 }],
+    });
+    expect(result).toMatchObject({ contractValue: 4000, estimatedCost: 650, projectedMargin: 400, projectedMarginPct: 40, projectedCount: 1, budgetUsedPct: null });
   });
 
   it("rounds each labour entry once, then sums (0.25 h × 45.10 = 11.28 per entry)", () => {
@@ -68,10 +88,10 @@ describe("computeProjectProfitability", () => {
       revenueExclTax: Number.NaN,
       labour: [{ hours: Number.POSITIVE_INFINITY, rate: 10 }],
       expensesExclTax: Number.NaN,
-      budgetExclTax: 0,
+      forecasts: [{ contractExclTax: 100, estimatedCostExclTax: 0 }],
     });
     expect(result).toMatchObject({ revenue: 0, expenses: 0, labourHours: 0, labourCost: 0, budgetUsedPct: null, marginPct: null });
-    expect(computeProjectProfitability({ revenueExclTax: 1, labour: [], expensesExclTax: 0, budgetExclTax: null }).budgetUsedPct).toBeNull();
+    expect(computeProjectProfitability({ revenueExclTax: 1, labour: [], expensesExclTax: 0, forecasts: [{ contractExclTax: null, estimatedCostExclTax: null }] }).budgetUsedPct).toBeNull();
   });
 });
 

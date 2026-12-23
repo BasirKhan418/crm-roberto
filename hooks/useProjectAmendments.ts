@@ -23,6 +23,9 @@ export type AmendmentLineView = {
   description: string;
   unit: string | null;
   quantityDelta: number;
+  originalQuantity: number | null;
+  quantityBefore: number | null;
+  quantityAfter: number | null;
   unitPriceExclTax?: number;
   vatRate?: number;
   totalExclTax?: number;

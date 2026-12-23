@@ -65,7 +65,7 @@ export type ProjectRow = {
   endDate?: Date | null;
   supervisorId?: mongoose.Types.ObjectId | null;
   teamUserIds?: mongoose.Types.ObjectId[];
-  budget?: { amountExclTax?: number | null; hours?: number | null; amendmentsExclTax?: number | null } | null;
+  budget?: { amountExclTax?: number | null; estimatedCostExclTax?: number | null; hours?: number | null; amendmentsExclTax?: number | null } | null;
   /** M04/B6: the accepted quote the project was created from, and its tender (both optional). */
   sourceQuoteId?: mongoose.Types.ObjectId | null;
   tenderDocumentId?: mongoose.Types.ObjectId | null;
@@ -366,7 +366,7 @@ export async function createProject(params: {
     endDate: input.endDate ?? null,
     supervisorId: input.supervisorId ? oid(input.supervisorId) : null,
     teamUserIds: team.map(oid),
-    budget: { amountExclTax: input.budget?.amountExclTax ?? null, hours: input.budget?.hours ?? null },
+    budget: { amountExclTax: input.budget?.amountExclTax ?? null, estimatedCostExclTax: input.budget?.estimatedCostExclTax ?? null, hours: input.budget?.hours ?? null },
     tags: input.tags ?? [],
     color: input.color ?? null,
     customFields: params.customFields,
@@ -608,6 +608,7 @@ export async function updateProject(params: {
   if (input.budget !== undefined) {
     set.budget = {
       amountExclTax: input.budget.amountExclTax !== undefined ? input.budget.amountExclTax : existing.budget?.amountExclTax ?? null,
+      estimatedCostExclTax: input.budget.estimatedCostExclTax !== undefined ? input.budget.estimatedCostExclTax : existing.budget?.estimatedCostExclTax ?? null,
       hours: input.budget.hours !== undefined ? input.budget.hours : existing.budget?.hours ?? null,
     };
   }

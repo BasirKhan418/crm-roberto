@@ -12,7 +12,7 @@ export type ProjectProfitabilityItem = ProfitabilityResult & {
   projectId: string;
   number: string;
   name: string;
-  budgetExclTax: number | null;
+  amendmentsExclTax: number;
   byUser: Array<{ userId: string; userName: string | null; hours: number; hoursWithoutRate: number; labourCost: number }>;
 };
 

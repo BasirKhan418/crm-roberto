@@ -48,7 +48,7 @@ describe("profitability materials feed", () => {
 
     const project = await getProjectProfitability({ companyId, access: access(), id: W.projectA });
     // 3.03 + 2.5 × 13 = 32.5 → 35.53
-    expect(project).toMatchObject({ materials: 35.53, purchases: 0, totalCost: 35.53, margin: -35.53 });
+    expect(project).toMatchObject({ materials: 35.53, purchases: 0, totalCost: 35.53, margin: null });
     const other = await getProjectProfitability({ companyId, access: access(), id: W.otherProjectA });
     expect(other).toMatchObject({ materials: 13, purchases: 0 });
     const report = await getProfitabilityReport({ companyId, access: access(), groupBy: "project" });

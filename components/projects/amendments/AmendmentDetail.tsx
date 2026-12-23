@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 
 import { AmendmentInvoiceAction } from '@/components/garage/AmendmentInvoiceAction';
 import { AmendmentLineEditor } from '@/components/projects/amendments/AmendmentLineEditor';
+import { AmendmentQuantities } from '@/components/projects/amendments/AmendmentQuantities';
 import { AmendmentSendDialog } from '@/components/projects/amendments/AmendmentSendDialog';
 import { AmendmentStatusBadge, formatDateTime, formatDay, MediaThumbs, SignedCents, useAmendmentUiText } from '@/components/projects/amendments/amendment-shared';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -34,7 +35,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
 import { amendmentAction, deleteAmendment, patchAmendment, useAmendment, type AmendmentView, type ContractPreview } from '@/hooks/useProjectAmendments';
 import { useProjectProgress } from '@/hooks/useProjectProgress';
-import { amendmentActionButtons, amendmentLinesFromReport } from '@/lib/construction/ui-amendments';
+import { amendmentActionButtons, amendmentLinesFromReport, storedLineQuantities } from '@/lib/construction/ui-amendments';
 import { translate, type TranslationLocale } from '@/lib/i18n/messages';
 import { formatQuantityWithUnit } from '@/lib/materials/ui-format';
 import { formatEuros } from '@/lib/tenders/pricing';
@@ -369,19 +370,24 @@ function ReadOnlyLines({ item, locale }: { item: AmendmentView; locale: Translat
         <p className="text-sm text-muted-foreground">{t('noLines')}</p>
       ) : (
         <ol className="space-y-2">
-          {item.lines.map((line) => (
+          {item.lines.map((line) => {
+            const quantities = storedLineQuantities(line);
+            return (
             <li key={line._id} className="rounded-lg border p-3 text-sm" data-testid={`amendment-readonly-line-${line._id}`}>
               <p className="text-xs font-medium text-muted-foreground">{actionLabel[line.action]}</p>
               <p className="font-medium break-words">{[line.number, line.description].filter(Boolean).join(' ')}</p>
+              {quantities ? <AmendmentQuantities quantities={quantities} unit={line.unit} locale={locale} className="my-2" testId={`amendment-readonly-quantities-${line._id}`} /> : null}
               <p className="flex flex-wrap justify-between gap-2">
-                <span className="tabular-nums">
-                  {line.quantityDelta > 0 && line.action !== 'add' ? '+' : ''}
-                  {formatQuantityWithUnit(locale, line.quantityDelta, line.unit)}
+                <span className={quantities ? 'text-muted-foreground' : 'tabular-nums'}>
+                  {quantities ? t('lineTotal') : null}
+                  {quantities ? null : line.quantityDelta > 0 && line.action !== 'add' ? '+' : ''}
+                  {quantities ? null : formatQuantityWithUnit(locale, line.quantityDelta, line.unit)}
                 </span>
                 {line.totalExclTax !== undefined ? <SignedCents cents={line.totalExclTax} locale={locale} className="font-medium" /> : null}
               </p>
             </li>
-          ))}
+            );
+          })}
         </ol>
       )}
     </section>

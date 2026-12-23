@@ -30,7 +30,7 @@ const siteAddressSchema = z
   })
   .strip();
 
-const budgetSchema = z.object({ amountExclTax: nullableAmount, hours: nullableAmount }).strip();
+const budgetSchema = z.object({ amountExclTax: nullableAmount, estimatedCostExclTax: nullableAmount, hours: nullableAmount }).strip();
 
 const baseFields = {
   name: z.string({ message: "projects.validation.nameRequired" }).trim().min(1, "projects.validation.nameRequired").max(140, "projects.validation.nameTooLong"),

@@ -137,6 +137,8 @@ export const m07Messages = {
       entityName: 'Amendment',
       entityNamePlural: 'Amendments',
       tabLabel: 'Amendments',
+      // Client list 23 Dec 2026 §4: what a quantity change does to the contract.
+      quantities: { original: 'Original contract quantity', current: 'Current quantity', variation: 'Change (+/−)', newTotal: 'New total quantity' },
       // M07/F2: Amendments UI (tab, detail page, field report, public page).
       ui: {
         loading: 'Loading the amendments…',
@@ -1314,6 +1316,8 @@ export const m07Messages = {
       entityName: 'Avenant',
       entityNamePlural: 'Avenants',
       tabLabel: 'Avenants',
+      // Client list 23 Dec 2026 §4: what a quantity change does to the contract.
+      quantities: { original: 'Quantité initiale du marché', current: 'Quantité actuelle', variation: 'Variation (+/−)', newTotal: 'Nouvelle quantité totale' },
       // M07/F2: Amendments UI (tab, detail page, field report, public page).
       ui: {
         loading: 'Chargement des avenants…',

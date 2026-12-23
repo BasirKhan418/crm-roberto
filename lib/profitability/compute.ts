@@ -6,7 +6,10 @@
  *   current hourlyCostRate (effectiveCostRate below; the repositories apply it before building LabourLines). An entry
  *   with neither counts in `hoursWithoutRate` with cost 0, and `missingRates` is set so the UI can warn.
  * - Materials and purchases stay 0 until M06 (inputs exist so M06 only feeds them).
- * - marginPct is null when revenue is 0 (no division by zero); budgetUsedPct is null without a budget.
+ * - Client list 23 Dec 2026 §5: two margins, never mixed.
+ *   Actual = invoiced revenue − recorded costs, null while nothing is invoiced (a contract compared with the first few
+ *   costs read as « 99,3 % »). Projected = contract incl. signed amendments − estimated cost budget, null until the cost
+ *   budget is entered. budgetUsedPct = recorded costs ÷ estimated cost budget, never ÷ the sales value.
  */
 import { roundMoney, roundQty, sumMoney } from "@/lib/money";
 
@@ -24,20 +27,25 @@ export function effectiveCostRate(snapshot: number | null | undefined, userRate:
  */
 export type LabourLine = { hours: number; rate: number | null; count?: number; cost?: number };
 
+/** Contract value (excl. VAT, signed amendments included) and estimated cost of one project; null = not known. */
+export type ProjectForecast = { contractExclTax: number | null; estimatedCostExclTax: number | null };
+
 export type ProfitabilityInput = {
+  /** Invoices minus credit notes. */
   revenueExclTax: number;
-  /** Revenue comes from accepted quotes because no invoice is linked yet. */
-  revenueEstimated?: boolean;
+  /** At least one invoice counts in the period (default: the revenue is not 0). */
+  invoiced?: boolean;
   labour: readonly LabourLine[];
   expensesExclTax: number;
   materialsExclTax?: number;
   purchasesExclTax?: number;
-  budgetExclTax?: number | null;
+  /** One entry per project summed here (none when the grouping has no contract, e.g. months). */
+  forecasts?: readonly ProjectForecast[];
 };
 
 export type ProfitabilityResult = {
   revenue: number;
-  revenueEstimated: boolean;
+  invoiced: boolean;
   labourHours: number;
   hoursWithoutRate: number;
   labourCost: number;
@@ -45,14 +53,27 @@ export type ProfitabilityResult = {
   materials: number;
   purchases: number;
   totalCost: number;
-  margin: number;
+  /** Actual margin: invoiced − recorded costs; null while nothing is invoiced. */
+  margin: number | null;
   marginPct: number | null;
+  contractValue: number | null;
+  estimatedCost: number | null;
+  /** Projected margin of the projects that have both a contract value and a cost budget (`projectedCount` of them). */
+  projectedMargin: number | null;
+  projectedMarginPct: number | null;
+  projectedCount: number;
   budgetUsedPct: number | null;
   missingRates: boolean;
 };
 
 function finite(value: number | null | undefined): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+/** An amount that exists: > 0, else null (0 or empty = not defined). */
+function positive(value: number | null | undefined): number | null {
+  const amount = roundMoney(finite(value));
+  return amount > 0 ? amount : null;
 }
 
 /** Cost of one labour line (rounded once per entry, then × count). Lines without a rate cost 0. */
@@ -82,12 +103,26 @@ export function computeProjectProfitability(input: ProfitabilityInput): Profitab
   const materials = roundMoney(finite(input.materialsExclTax));
   const purchases = roundMoney(finite(input.purchasesExclTax));
   const totalCost = sumMoney([labourCost, expenses, materials, purchases]);
-  const margin = roundMoney(revenue - totalCost);
-  const budget = finite(input.budgetExclTax);
+  const invoiced = input.invoiced ?? revenue !== 0;
+  const margin = invoiced ? roundMoney(revenue - totalCost) : null;
+
+  const forecasts = input.forecasts ?? [];
+  const contracts = forecasts.map((item) => positive(item.contractExclTax)).filter((value): value is number => value !== null);
+  const costs = forecasts.map((item) => positive(item.estimatedCostExclTax)).filter((value): value is number => value !== null);
+  const complete = forecasts.flatMap((item) => {
+    const contract = positive(item.contractExclTax);
+    const cost = positive(item.estimatedCostExclTax);
+    return contract === null || cost === null ? [] : [{ contract, cost }];
+  });
+  const projectedContract = sumMoney(complete.map((item) => item.contract));
+  const projectedMargin = complete.length > 0 ? roundMoney(projectedContract - sumMoney(complete.map((item) => item.cost))) : null;
+  const estimatedCost = costs.length > 0 ? sumMoney(costs) : null;
+  // Costs of a project without a cost budget cannot be compared with the budget of the others.
+  const comparable = estimatedCost !== null && costs.length === forecasts.length;
 
   return {
     revenue,
-    revenueEstimated: Boolean(input.revenueEstimated),
+    invoiced,
     labourHours: roundQty(labourHours),
     hoursWithoutRate: roundQty(hoursWithoutRate),
     labourCost,
@@ -96,8 +131,13 @@ export function computeProjectProfitability(input: ProfitabilityInput): Profitab
     purchases,
     totalCost,
     margin,
-    marginPct: revenue === 0 ? null : roundMoney((margin / revenue) * 100),
-    budgetUsedPct: budget > 0 ? roundMoney((totalCost / budget) * 100) : null,
+    marginPct: margin === null || revenue === 0 ? null : roundMoney((margin / revenue) * 100),
+    contractValue: contracts.length > 0 ? sumMoney(contracts) : null,
+    estimatedCost,
+    projectedMargin,
+    projectedMarginPct: projectedMargin === null ? null : roundMoney((projectedMargin / projectedContract) * 100),
+    projectedCount: complete.length,
+    budgetUsedPct: comparable ? roundMoney((totalCost / estimatedCost) * 100) : null,
     missingRates: hoursWithoutRate > 0,
   };
 }

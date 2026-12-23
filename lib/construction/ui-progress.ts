@@ -24,6 +24,8 @@ export type ProgressSummaryRow = {
   source: string;
   status: string;
   contractQuantity: number;
+  /** Quantity of the signed quote (0 for an item born from an amendment). */
+  originalQuantity?: number;
   completedQuantity: number;
   completedPercent: number;
   invoicedQuantity: number;

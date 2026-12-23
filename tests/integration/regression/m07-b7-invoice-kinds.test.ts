@@ -150,7 +150,7 @@ describe("profitability", () => {
     const profitability = await getProjectProfitability({ companyId: W.companyId, access: { userId: String(W.ownerId), role: "administrator", canManage: true }, id: String(W.projectId) });
     // Invoice totals are cents; profitability reports euros (report v3 C10).
     expect(profitability?.revenue).toBe(6600);
-    expect(profitability?.revenueEstimated).toBe(false);
+    expect(profitability?.invoiced).toBe(true);
   });
 });
 

@@ -19,12 +19,15 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { useProjects } from '@/hooks/useProjects';
+import { useTerm } from '@/hooks/useTerm';
 import { useTaskAssignees, useTasks, type TaskListItem } from '@/hooks/useTasks';
+import { isProjectLockedFor } from '@/lib/projects/status';
 import { translate } from '@/lib/i18n/messages';
 import { OPEN_TASK_STATUSES, TASK_PRIORITIES, TASK_STATUSES, type TaskPriority, type TaskStatus } from '@/lib/tasks/constants';
 import { cn } from '@/lib/utils';
 
 const LIST_LIMIT = 100;
+const selectClass = 'h-11 w-full min-w-0 rounded-md border bg-background px-2 text-sm';
 type Filters = { statuses: TaskStatus[]; priorities: TaskPriority[]; projectId: string; dueAfter: string; dueBefore: string };
 const DEFAULT_FILTERS: Filters = { statuses: [...OPEN_TASK_STATUSES], priorities: [], projectId: '', dueAfter: '', dueBefore: '' };
 
@@ -54,8 +57,8 @@ function Chips<T extends string>({ legend, values, selected, label, onChange, te
 }
 
 /**
- * M03/F3: quick add + filters + grouped list or board of tasks. Used by /tasks (My / All) and by the project
- * Tasks tab (projectId). Quick add creates a task assigned to the current user (or the person picked), in the
+ * M03/F3: creation (button + panel) + filters + grouped list or board of tasks. Used by /tasks (My / All) and by the project
+ * Tasks tab (projectId). The panel creates a task assigned to the current user (or the person picked), in the
  * project given or picked: where projects are visible, a task added from /tasks needs a project (test report C9).
  * A task ticked in the list stays there, struck through, until the filters change, and the active filters are
  * always listed above the tasks.
@@ -68,6 +71,7 @@ export function TaskWorkspace({
   canCreate,
   canViewProjects,
   canAssignOthers = false,
+  createBlockedReason,
   onOpenTask,
   testScope = 'tasks',
 }: {
@@ -79,6 +83,8 @@ export function TaskWorkspace({
   canViewProjects: boolean;
   /** tasks:manage: quick add may assign someone else (others are refused with 403 by POST /api/tasks). */
   canAssignOthers?: boolean;
+  /** Why nothing can be added here (closed or cancelled project), shown where the button would be. */
+  createBlockedReason?: string;
   onOpenTask: (id: string) => void;
   testScope?: string;
 }) {
@@ -89,6 +95,7 @@ export function TaskWorkspace({
   const [view, setView] = useState<'list' | 'board'>('list');
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [adding, setAdding] = useState(false);
   const [quickProjectId, setQuickProjectId] = useState('');
@@ -98,8 +105,14 @@ export function TaskWorkspace({
   const [kept, setKept] = useState<Record<string, TaskListItem>>({});
   const { projects, isLoading: projectsLoading } = useProjects({ limit: 100, sortBy: 'name', sortOrder: 'asc' }, canViewProjects && !projectId);
   const assignees = useTaskAssignees(canCreate && canAssignOthers);
+  // Client list 23 Dec 2026 §3: « Nouvel ordre de travail » in the company's own words.
+  const { termLabel } = useTerm();
+  const newLabel = termLabel(t('newTask'), 'task');
+  const openCreate = () => setCreateOpen(true);
+  // Nothing can be added to a cancelled or closed project (server rule).
+  const openProjects = projects.filter((project) => !isProjectLockedFor(project.status));
   const needsProject = !projectId && canViewProjects;
-  const quickProject = quickProjectId || (needsProject ? filters.projectId : '');
+  const quickProject = quickProjectId || (needsProject && openProjects.some((project) => project._id === filters.projectId) ? filters.projectId : '');
 
   const params = useMemo(() => {
     const out: Record<string, string | string[]> = { limit: String(LIST_LIMIT), sortBy: 'dueDate', sortOrder: 'asc' };
@@ -187,6 +200,7 @@ export function TaskWorkspace({
     }
     setTitle('');
     setQuickDueDate('');
+    setCreateOpen(false);
     toast.success(t('created'));
     await mutate();
   }
@@ -236,86 +250,16 @@ export function TaskWorkspace({
   return (
     <div className="space-y-3">
       {canCreate ? (
-        <form
-          className="space-y-1.5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void quickAdd();
-          }}
-        >
-          <div className="flex flex-wrap gap-2">
-            <Label htmlFor={`${testScope}-quick-add`} className="sr-only">
-              {t('quickAddLabel')}
-            </Label>
-            <Input id={`${testScope}-quick-add`} data-testid="task-quick-add" className="h-10 min-w-0 flex-[1_1_14rem]" value={title} maxLength={200} placeholder={t('quickAddPlaceholder')} onChange={(event) => setTitle(event.target.value)} disabled={adding} />
-            {needsProject ? (
-              <>
-                <Label htmlFor={`${testScope}-quick-add-project`} className="sr-only">
-                  {t('project')}
-                </Label>
-                <select
-                  id={`${testScope}-quick-add-project`}
-                  data-testid="task-quick-add-project"
-                  className={cn('h-10 w-full min-w-0 rounded-md border bg-background px-2 text-sm sm:w-56', !quickProject && 'text-muted-foreground')}
-                  value={quickProject}
-                  required
-                  aria-required="true"
-                  onChange={(event) => setQuickProjectId(event.target.value)}
-                  disabled={adding}
-                >
-                  <option value="">{t('quickAddChooseProject')}</option>
-                  {projects.map((project) => (
-                    <option key={project._id} value={project._id}>
-                      {project.number} · {project.name}
-                    </option>
-                  ))}
-                </select>
-              </>
-            ) : null}
-            {assignees && assignees.length > 1 ? (
-              <>
-                <Label htmlFor={`${testScope}-quick-add-assignee`} className="sr-only">
-                  {t('assignee')}
-                </Label>
-                <select
-                  id={`${testScope}-quick-add-assignee`}
-                  data-testid="task-quick-add-assignee"
-                  className="h-10 w-[calc(50%-0.25rem)] min-w-0 rounded-md border bg-background px-2 text-sm sm:w-44"
-                  value={quickAssigneeId || userId || ''}
-                  onChange={(event) => setQuickAssigneeId(event.target.value)}
-                  disabled={adding}
-                >
-                  {assignees.map((person) => (
-                    <option key={person._id} value={person._id}>
-                      {person._id === userId ? t('quickAddMe', { name: person.name }) : person.name}
-                    </option>
-                  ))}
-                </select>
-              </>
-            ) : null}
-            <Label htmlFor={`${testScope}-quick-add-due`} className="sr-only">
-              {t('quickAddDue')}
-            </Label>
-            <Input
-              id={`${testScope}-quick-add-due`}
-              data-testid="task-quick-add-due"
-              type="date"
-              className="h-10 w-[calc(50%-0.25rem)] min-w-0 flex-1 sm:w-40 sm:flex-none"
-              value={quickDueDate}
-              title={t('quickAddDue')}
-              onChange={(event) => setQuickDueDate(event.target.value)}
-              disabled={adding}
-            />
-            <Button type="submit" className="h-10" disabled={adding || !title.trim() || (needsProject && !quickProject)} aria-label={t('quickAddLabel')} data-testid="task-quick-add-submit">
-              {adding ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : <PlusIcon className="size-4" aria-hidden />}
-            </Button>
-          </div>
-          {needsProject && !quickProject ? (
-            <p className="text-xs text-muted-foreground" data-testid="task-quick-add-hint">
-              {!projectsLoading && projects.length === 0 ? t('quickAddNoProject') : t('quickAddProjectHint')}
-            </p>
-          ) : null}
-        </form>
+        <div className="flex justify-end">
+          <Button type="button" className="min-h-11 w-full gap-1.5 sm:w-auto" onClick={openCreate} data-testid="task-new">
+            <PlusIcon className="size-4" aria-hidden />
+            {newLabel}
+          </Button>
+        </div>
+      ) : createBlockedReason ? (
+        <p className="rounded-md bg-muted/60 px-3 py-2 text-sm text-muted-foreground" data-testid="task-create-blocked">
+          {createBlockedReason}
+        </p>
       ) : null}
 
       <div className="space-y-3 rounded-xl bg-card/60 p-3">
@@ -380,13 +324,75 @@ export function TaskWorkspace({
       ) : isLoading && shownTasks.length === 0 ? (
         <Skeleton className="h-48 w-full rounded-2xl" />
       ) : shownTasks.length === 0 ? (
-        <EmptyState message={filtered ? t('emptyFiltered') : t('empty')} />
+        <EmptyState message={filtered ? t('emptyFiltered') : t('empty')} {...(canCreate ? { actionLabel: newLabel, onAction: openCreate } : {})} />
       ) : view === 'board' ? (
         <TaskBoard tasks={tasks} canEdit={canEdit} onOpen={onOpenTask} onMove={(task, to) => void move(task, to)} />
       ) : (
         <TaskList tasks={listTasks} canEdit={canEdit} showProject={!projectId} onOpen={onOpenTask} onChanged={mutate} onToggled={onToggled} />
       )}
       {pagination && pagination.total > tasks.length ? <p className="text-xs text-muted-foreground">{t('moreTasks', { shown: tasks.length, total: pagination.total })}</p> : null}
+
+      <ResponsivePanel open={createOpen} onOpenChange={setCreateOpen} title={newLabel} testId="task-create-panel" initialFocusSelector="[data-testid='task-quick-add']">
+        <form
+          className="space-y-4 pt-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void quickAdd();
+          }}
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor={`${testScope}-quick-add`}>{t('createTitle')}</Label>
+            <Input id={`${testScope}-quick-add`} data-testid="task-quick-add" className="min-h-11" value={title} maxLength={200} required placeholder={t('createPlaceholder')} onChange={(event) => setTitle(event.target.value)} disabled={adding} />
+          </div>
+          {needsProject ? (
+            <div className="space-y-1.5">
+              <Label htmlFor={`${testScope}-quick-add-project`}>{t('project')}</Label>
+              <select
+                id={`${testScope}-quick-add-project`}
+                data-testid="task-quick-add-project"
+                className={cn(selectClass, !quickProject && 'text-muted-foreground')}
+                value={quickProject}
+                required
+                aria-required="true"
+                onChange={(event) => setQuickProjectId(event.target.value)}
+                disabled={adding}
+              >
+                <option value="">{t('quickAddChooseProject')}</option>
+                {openProjects.map((project) => (
+                  <option key={project._id} value={project._id}>
+                    {project.number} · {project.name}
+                  </option>
+                ))}
+              </select>
+              {!quickProject ? (
+                <p className="text-xs text-muted-foreground" data-testid="task-quick-add-hint">
+                  {!projectsLoading && openProjects.length === 0 ? t('quickAddNoProject') : t('quickAddProjectHint')}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {assignees && assignees.length > 1 ? (
+            <div className="space-y-1.5">
+              <Label htmlFor={`${testScope}-quick-add-assignee`}>{t('assignee')}</Label>
+              <select id={`${testScope}-quick-add-assignee`} data-testid="task-quick-add-assignee" className={selectClass} value={quickAssigneeId || userId || ''} onChange={(event) => setQuickAssigneeId(event.target.value)} disabled={adding}>
+                {assignees.map((person) => (
+                  <option key={person._id} value={person._id}>
+                    {person._id === userId ? t('quickAddMe', { name: person.name }) : person.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+          <div className="space-y-1.5">
+            <Label htmlFor={`${testScope}-quick-add-due`}>{t('quickAddDue')}</Label>
+            <Input id={`${testScope}-quick-add-due`} data-testid="task-quick-add-due" type="date" className="min-h-11" value={quickDueDate} onChange={(event) => setQuickDueDate(event.target.value)} disabled={adding} />
+          </div>
+          <Button type="submit" className="min-h-11 w-full gap-1.5" disabled={adding || !title.trim() || (needsProject && !quickProject)} data-testid="task-quick-add-submit">
+            {adding ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : <PlusIcon className="size-4" aria-hidden />}
+            {t('createSubmit')}
+          </Button>
+        </form>
+      </ResponsivePanel>
 
       {isMobile ? (
         <ResponsivePanel open={filtersOpen} onOpenChange={setFiltersOpen} title={t('filtersTitle')}>

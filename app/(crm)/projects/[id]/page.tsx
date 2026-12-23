@@ -183,6 +183,8 @@ export default function ProjectDetailPage() {
           : t(`tabs.${value}`);
 
   const setQueryParam = replaceQueryParam;
+  // Client list 23 Dec 2026 §5: a project opened from the profitability report leads back to it.
+  const fromProfitability = searchParams?.get('from') === 'profitability' && canViewFinancials;
   const openTaskId = searchParams?.get('task') ?? null;
 
   // Client spec 21 Dec 2026 §1.1 (G1): changing tab with unsaved changes in the current one asks first.
@@ -262,6 +264,12 @@ export default function ProjectDetailPage() {
               <ArrowLeftIcon className="size-4" aria-hidden />
               {termLabel(t('backToList'), 'project')}
             </Link>
+            {fromProfitability ? (
+              <Link href="/profitability" className="ml-4 inline-flex min-h-9 items-center gap-1 text-sm text-muted-foreground hover:text-foreground" data-testid="project-back-to-profitability">
+                <ArrowLeftIcon className="size-4" aria-hidden />
+                {translate(locale, 'profitability.ui.backToReport')}
+              </Link>
+            ) : null}
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-heading text-2xl font-bold tracking-tight break-words" data-testid="project-title">
                 {project.name}
@@ -389,6 +397,7 @@ export default function ProjectDetailPage() {
                 canCreate={access('tasks', 'create') && !readOnly}
                 canViewProjects={false}
                 canAssignOthers={access('tasks', 'manage') && !readOnly}
+                createBlockedReason={readOnly && access('tasks', 'create') ? termLabel(translate(locale, project.status === 'cancelled' ? 'projects.readOnlyCancelled' : 'projects.readOnlyCompleted'), 'project') : undefined}
                 onOpenTask={(taskId) => setQueryParam('task', taskId)}
                 testScope="project-tasks"
               />
@@ -509,7 +518,7 @@ export default function ProjectDetailPage() {
           </TabsContent>
           {available.finance ? (
             <TabsContent value="finance">
-              <ProjectFinanceTab projectId={project._id} />
+              <ProjectFinanceTab projectId={project._id} onEditBudget={canEdit && !readOnly ? () => setFormOpen(true) : undefined} />
             </TabsContent>
           ) : null}
           <TabsContent value="links">

@@ -5,7 +5,6 @@ import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from 'recharts';
 
 import { MoneyOrHidden } from '@/components/business/MoneyOrHidden';
 import { useLocale } from '@/components/providers/locale-provider';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart';
 import ErrorMessage from '@/components/ui/ErrorMessage';
@@ -30,7 +29,7 @@ function euroText(value: number, locale: 'en' | 'fr') {
 }
 
 /** M03/F6: project Finance tab (projectFinancials:view only; the page does not render it otherwise). */
-export function ProjectFinanceTab({ projectId }: { projectId: string }) {
+export function ProjectFinanceTab({ projectId, onEditBudget }: { projectId: string; /** Opens the project form (cost budget); absent when it cannot be edited. */ onEditBudget?: () => void }) {
   const { locale } = useLocale();
   const p = (key: string, vars?: Record<string, string | number>) => translate(locale, `profitability.${key}`, vars);
   const { profitability, isLoading, error, mutate } = useProjectProfitability(projectId);
@@ -47,8 +46,8 @@ export function ProjectFinanceTab({ projectId }: { projectId: string }) {
   }
   if (isLoading || !profitability) {
     return (
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {Array.from({ length: 5 }).map((_, index) => (
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {Array.from({ length: 8 }).map((_, index) => (
           <Skeleton key={index} className="h-24 rounded-xl" />
         ))}
       </div>
@@ -56,28 +55,42 @@ export function ProjectFinanceTab({ projectId }: { projectId: string }) {
   }
 
   const empty = p('ui.noValue');
-  const kpis = [
-    { key: 'revenue', label: p('revenue'), value: <MoneyOrHidden euros={profitability.revenue} />, badge: profitability.revenueEstimated },
-    { key: 'cost', label: p('totalCost'), value: <MoneyOrHidden euros={profitability.totalCost} /> },
-    {
-      key: 'margin',
-      label: p('margin'),
-      value: <MoneyOrHidden euros={profitability.margin} className={profitability.margin < 0 ? 'text-destructive' : undefined} />,
-    },
+  const amount = (value: number | null) => <MoneyOrHidden euros={value} fallback={empty} className={value !== null && value < 0 ? 'text-destructive' : undefined} />;
+  const costDefined = profitability.estimatedCost !== null;
+  const defineCost = onEditBudget ? (
+    <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onEditBudget} data-testid="finance-define-cost-budget">
+      {p('ui.defineCostBudget')}
+    </Button>
+  ) : null;
+  type Kpi = { key: string; label: string; value: React.ReactNode; hint?: React.ReactNode };
+  // Client list 23 Dec 2026 §5: what happened and what is expected are two rows, never one margin.
+  const actual: Kpi[] = [
+    { key: 'revenue', label: p('revenue'), value: amount(profitability.revenue) },
+    { key: 'cost', label: p('totalCost'), value: amount(profitability.totalCost) },
+    { key: 'margin', label: p('margin'), value: amount(profitability.margin), hint: profitability.invoiced ? p('ui.actualBasis') : p('ui.notInvoiced') },
     { key: 'margin-pct', label: p('marginPct'), value: percentText(profitability.marginPct, locale, empty) },
+  ];
+  const projected: Kpi[] = [
+    { key: 'contract', label: p('contractValue'), value: amount(profitability.contractValue) },
+    { key: 'cost-budget', label: p('estimatedCost'), value: costDefined ? amount(profitability.estimatedCost) : <span className="text-base">{p('ui.costNotDefined')}</span>, hint: costDefined ? null : defineCost },
+    {
+      key: 'projected-margin',
+      label: p('projectedMargin'),
+      value: amount(profitability.projectedMargin),
+      hint: profitability.projectedMarginPct === null ? null : `${percentText(profitability.projectedMarginPct, locale, empty)} · ${p('ui.projectedBasis')}`,
+    },
     {
       key: 'budget',
       label: p('budgetUsedPct'),
-      value: profitability.budgetExclTax === null ? p('ui.noBudget') : percentText(profitability.budgetUsedPct, locale, empty),
-      // Garage report 18 Dec 2026 (RG21): the basis of the percentage, written out (total cost ÷ budget excl. VAT).
-      hint:
-        profitability.budgetExclTax === null ? null : (
-          <span data-testid="finance-budget-basis">
-            <MoneyOrHidden euros={profitability.totalCost} /> / <MoneyOrHidden euros={profitability.budgetExclTax} /> {locale === 'fr' ? 'HT (coût total ÷ budget)' : 'excl. VAT (total cost ÷ budget)'}
-          </span>
-        ),
+      value: percentText(profitability.budgetUsedPct, locale, empty),
+      // Garage report 18 Dec 2026 (RG21): the basis of the percentage, written out.
+      hint: costDefined ? (
+        <span data-testid="finance-budget-basis">
+          <MoneyOrHidden euros={profitability.totalCost} /> / <MoneyOrHidden euros={profitability.estimatedCost} /> {p('ui.budgetBasis')}
+        </span>
+      ) : null,
     },
-  ] as Array<{ key: string; label: string; value: React.ReactNode; badge?: boolean; hint?: React.ReactNode }>;
+  ];
 
   const chartData = BREAKDOWN.map((item) => ({ key: item.key, label: p(item.key), value: profitability[item.key], fill: item.color }));
   const chartConfig = Object.fromEntries(chartData.map((item) => [item.key, { label: item.label, color: item.fill }])) satisfies ChartConfig;
@@ -95,23 +108,30 @@ export function ProjectFinanceTab({ projectId }: { projectId: string }) {
         </div>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {kpis.map((kpi) => (
-          <div key={kpi.key} className="rounded-xl border bg-card p-3" data-testid={`finance-kpi-${kpi.key}`}>
-            <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              {kpi.label}
-              {kpi.badge ? (
-                <Badge variant="outline" title={p('ui.estimatedHint')} data-testid="finance-estimated">
-                  {p('estimated')}
-                </Badge>
-              ) : null}
-            </p>
-            <p className="mt-1 text-xl font-semibold tabular-nums">{kpi.value}</p>
-            {kpi.hint ? <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">{kpi.hint}</p> : null}
+      {[
+        { key: 'actual', title: p('ui.actualTitle'), items: actual },
+        { key: 'projected', title: p('ui.projectedTitle'), items: projected },
+      ].map((group) => (
+        <section key={group.key} className="space-y-2" aria-labelledby={`finance-${group.key}-title`} data-testid={`finance-${group.key}`}>
+          <h3 id={`finance-${group.key}-title`} className="text-sm font-semibold">
+            {group.title}
+          </h3>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {group.items.map((kpi) => (
+              <div key={kpi.key} className="rounded-xl border bg-card p-3" data-testid={`finance-kpi-${kpi.key}`}>
+                <p className="text-xs font-medium text-muted-foreground">{kpi.label}</p>
+                <p className="mt-1 text-xl font-semibold tabular-nums">{kpi.value}</p>
+                {kpi.hint ? <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">{kpi.hint}</div> : null}
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-      {profitability.revenueEstimated ? <p className="text-xs text-muted-foreground">{p('ui.estimatedHint')}</p> : null}
+        </section>
+      ))}
+      {costDefined && profitability.amendmentsExclTax !== 0 ? (
+        <p className="text-xs text-muted-foreground" data-testid="finance-amendments-hint">
+          {p('ui.amendmentsHint', { amount: euroText(profitability.amendmentsExclTax, locale) })} {defineCost}
+        </p>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-xl border bg-card p-3" aria-labelledby="finance-breakdown-title">

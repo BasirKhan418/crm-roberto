@@ -55,9 +55,9 @@ export async function POST(request: NextRequest) {
     if (!vehicle.ok) return vehicle.response;
 
     const canView = await canViewProjectFinancials(auth);
-    // Without projectFinancials the budget amount cannot be set either.
+    // Without projectFinancials the contract and cost amounts cannot be set either.
     const data = withoutVehicleKeys(parsed.data);
-    const input = canView ? data : { ...data, budget: { ...data.budget, amountExclTax: null } };
+    const input = canView ? data : { ...data, budget: { ...data.budget, amountExclTax: null, estimatedCostExclTax: null } };
     const result = await createProject({
       companyId: auth.companyObjectId,
       scope: auth.tenant,

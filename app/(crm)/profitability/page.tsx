@@ -4,13 +4,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, DownloadIcon } from 'lucide-react';
+import { ArrowDownIcon, ArrowLeftIcon, ArrowUpDownIcon, ArrowUpIcon, DownloadIcon } from 'lucide-react';
 
 import { MoneyOrHidden } from '@/components/business/MoneyOrHidden';
 import CrmShell from '@/components/crm-shell';
 import { FinancialPeriodSelector } from '@/components/dashboard/financial-period-selector';
 import { useLocale } from '@/components/providers/locale-provider';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import EmptyState from '@/components/ui/EmptyState';
 import ErrorMessage from '@/components/ui/ErrorMessage';
@@ -20,8 +19,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { useProfitability, type ProfitabilityGroupBy, type ProfitabilityRowItem } from '@/hooks/useProfitability';
+import { useTermFor } from '@/hooks/useTerm';
 import type { FinancialPeriodSelection } from '@/lib/financial-periods';
 import { translate } from '@/lib/i18n/messages';
+import type { ProfitabilityResult } from '@/lib/profitability/compute';
 import { buildReportCsv, periodToRange, sortReportRows, type ProfitabilitySortKey, type SortDirection } from '@/lib/profitability/report-view';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 
@@ -46,6 +47,7 @@ export default function ProfitabilityPage() {
   const { locale } = useLocale();
   const p = (key: string, vars?: Record<string, string | number>) => translate(locale, `profitability.${key}`, vars);
   const { user, loading: authLoading } = useAuthMe();
+  const { termLabel } = useTermFor(user?.terminology);
   const canView = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'projectFinancials', action: 'view' });
   const [groupBy, setGroupBy] = useState<ProfitabilityGroupBy>('project');
   // M03-D64: the report opens on the current year (projects span months; a single month is mostly empty).
@@ -71,12 +73,15 @@ export default function ProfitabilityPage() {
   const displayLabel = (row: ProfitabilityRowItem) => (groupBy === 'month' ? monthLabel(row.label, locale) : row.label);
   const sorted = sortReportRows(rows, sort.key, sort.direction, locale);
 
+  // A contract has no month: the forecast columns only exist per project and per client.
+  const byMonth = groupBy === 'month';
   const columns: Array<{ key: ProfitabilitySortKey; label: string; numeric: boolean }> = [
     { key: 'label', label: p(`groupBy.${groupBy}`), numeric: false },
+    ...(byMonth ? [] : [{ key: 'contractValue' as const, label: p('contractValue'), numeric: true }]),
     { key: 'revenue', label: p('revenue'), numeric: true },
     { key: 'totalCost', label: p('totalCost'), numeric: true },
     { key: 'margin', label: p('margin'), numeric: true },
-    { key: 'marginPct', label: p('marginPct'), numeric: true },
+    ...(byMonth ? [] : [{ key: 'projectedMargin' as const, label: p('projectedMargin'), numeric: true }]),
     { key: 'labourHours', label: p('hours'), numeric: true },
   ];
 
@@ -90,8 +95,8 @@ export default function ProfitabilityPage() {
         { header: p(`groupBy.${groupBy}`), value: (row) => (groupBy === 'project' && row.number ? `${row.number} ${row.label}` : displayLabel(row)) },
         ...(groupBy === 'project' ? [{ header: p('groupBy.client'), value: (row: ProfitabilityRowItem) => row.clientName ?? '' }] : []),
         { header: p('ui.projects'), value: (row) => row.projectCount },
+        ...(byMonth ? [] : [{ header: p('contractValue'), value: (row: ProfitabilityRowItem) => row.contractValue }]),
         { header: p('revenue'), value: (row) => row.revenue },
-        { header: p('estimated'), value: (row) => (row.revenueEstimated ? p('estimated') : '') },
         { header: p('labourCost'), value: (row) => row.labourCost },
         { header: p('expenses'), value: (row) => row.expenses },
         { header: p('materials'), value: (row) => row.materials },
@@ -99,6 +104,14 @@ export default function ProfitabilityPage() {
         { header: p('totalCost'), value: (row) => row.totalCost },
         { header: p('margin'), value: (row) => row.margin },
         { header: p('marginPct'), value: (row) => row.marginPct },
+        ...(byMonth
+          ? []
+          : [
+              { header: p('estimatedCost'), value: (row: ProfitabilityRowItem) => row.estimatedCost },
+              { header: p('projectedMargin'), value: (row: ProfitabilityRowItem) => row.projectedMargin },
+              { header: p('projectedMarginPct'), value: (row: ProfitabilityRowItem) => row.projectedMarginPct },
+              { header: p('budgetUsedPct'), value: (row: ProfitabilityRowItem) => row.budgetUsedPct },
+            ]),
         { header: p('hours'), value: (row) => row.labourHours },
         { header: p('hoursWithoutRate'), value: (row) => row.hoursWithoutRate },
       ],
@@ -119,7 +132,7 @@ export default function ProfitabilityPage() {
 
   const labelCell = (row: ProfitabilityRowItem) =>
     groupBy === 'project' ? (
-      <Link href={`/projects/${row.key}?tab=finance`} className="font-medium hover:underline">
+      <Link href={`/projects/${row.key}?tab=finance&from=profitability`} className="font-medium hover:underline">
         {row.number ? <span className="font-mono text-xs text-muted-foreground">{row.number} </span> : null}
         {row.label}
       </Link>
@@ -127,18 +140,32 @@ export default function ProfitabilityPage() {
       <span className="font-medium">{displayLabel(row)}</span>
     );
 
-  const estimatedBadge = (row: { revenueEstimated: boolean }) =>
-    row.revenueEstimated ? (
-      <Badge variant="outline" className="ml-1" title={p('ui.estimatedHint')}>
-        {p('estimated')}
-      </Badge>
-    ) : null;
+  /** Amount with its percentage below; « – » when it does not exist yet, with the reason. */
+  const marginCell = (value: number | null, percent: number | null, note: string | null) => (
+    <>
+      <MoneyOrHidden euros={value} fallback="–" className={value !== null && value < 0 ? 'text-destructive' : undefined} />
+      {percent !== null || note ? <span className="block text-xs text-muted-foreground tabular-nums">{percent !== null ? percentText(percent, locale) : note}</span> : null}
+    </>
+  );
+  const actualCell = (row: ProfitabilityResult) => marginCell(row.margin, row.marginPct, row.invoiced ? null : p('ui.notInvoicedShort'));
+  const projectedCell = (row: ProfitabilityResult & { projectCount: number }) => (
+    <>
+      {marginCell(row.projectedMargin, row.projectedMarginPct, row.contractValue !== null ? p('ui.costNotDefined') : null)}
+      {row.projectedCount > 0 && row.projectedCount < row.projectCount ? (
+        <span className="block text-xs text-muted-foreground">{p('ui.projectedPartial', { count: row.projectedCount, total: row.projectCount })}</span>
+      ) : null}
+    </>
+  );
 
   return (
     <CrmShell title={title}>
       <div className="space-y-4">
         <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
           <div>
+            <Link href="/projects" className="inline-flex min-h-9 items-center gap-1 text-sm text-muted-foreground hover:text-foreground" data-testid="profitability-back">
+              <ArrowLeftIcon className="size-4" aria-hidden />
+              {termLabel(translate(locale, 'projects.ui.backToList'), 'project')}
+            </Link>
             <h1 className="font-heading text-2xl font-bold tracking-tight">{title}</h1>
             <p className="mt-0.5 text-sm text-muted-foreground">{p('ui.subtitle')}</p>
           </div>
@@ -151,7 +178,10 @@ export default function ProfitabilityPage() {
         <div className="flex flex-col gap-3 rounded-xl bg-card/60 p-3 sm:p-4 lg:flex-row lg:items-end">
           <div className="space-y-1 lg:w-48">
             <Label htmlFor="profitability-groupby">{p('ui.groupByLabel')}</Label>
-            <Select value={groupBy} onValueChange={(value) => setGroupBy(value as ProfitabilityGroupBy)}>
+            <Select value={groupBy} onValueChange={(value) => {
+                setGroupBy(value as ProfitabilityGroupBy);
+                if (value === 'month' && (sort.key === 'contractValue' || sort.key === 'projectedMargin')) setSort({ key: 'label', direction: 'asc' });
+              }}>
               <SelectTrigger id="profitability-groupby" className="h-10 w-full" data-testid="profitability-groupby">
                 <SelectValue />
               </SelectTrigger>
@@ -218,17 +248,21 @@ export default function ProfitabilityPage() {
                         {labelCell(row)}
                         {groupBy === 'project' && row.clientName ? <p className="text-xs text-muted-foreground">{row.clientName}</p> : null}
                       </TableCell>
+                      {byMonth ? null : (
+                        <TableCell className="text-right whitespace-nowrap">
+                          <MoneyOrHidden euros={row.contractValue} fallback="–" />
+                        </TableCell>
+                      )}
                       <TableCell className="text-right whitespace-nowrap">
                         <MoneyOrHidden euros={row.revenue} />
-                        {estimatedBadge(row)}
                       </TableCell>
                       <TableCell className="text-right">
                         <MoneyOrHidden euros={row.totalCost} />
                       </TableCell>
                       <TableCell className="text-right">
-                        <MoneyOrHidden euros={row.margin} className={row.margin < 0 ? 'text-destructive' : undefined} />
+                        {actualCell(row)}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">{percentText(row.marginPct, locale)}</TableCell>
+                      {byMonth ? null : <TableCell className="text-right">{projectedCell(row)}</TableCell>}
                       <TableCell className="text-right tabular-nums">{numberText(row.labourHours, locale)}</TableCell>
                     </TableRow>
                   ))}
@@ -237,6 +271,11 @@ export default function ProfitabilityPage() {
                   <TableFooter>
                     <TableRow data-testid="profitability-total">
                       <TableCell className="font-semibold">{p('ui.total')}</TableCell>
+                      {byMonth ? null : (
+                        <TableCell className="text-right">
+                          <MoneyOrHidden euros={totals.contractValue} fallback="–" />
+                        </TableCell>
+                      )}
                       <TableCell className="text-right">
                         <MoneyOrHidden euros={totals.revenue} />
                       </TableCell>
@@ -244,9 +283,9 @@ export default function ProfitabilityPage() {
                         <MoneyOrHidden euros={totals.totalCost} />
                       </TableCell>
                       <TableCell className="text-right">
-                        <MoneyOrHidden euros={totals.margin} />
+                        {actualCell(totals)}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">{percentText(totals.marginPct, locale)}</TableCell>
+                      {byMonth ? null : <TableCell className="text-right">{projectedCell(totals)}</TableCell>}
                       <TableCell className="text-right tabular-nums">{numberText(totals.labourHours, locale)}</TableCell>
                     </TableRow>
                   </TableFooter>
@@ -259,19 +298,30 @@ export default function ProfitabilityPage() {
                 <li key={row.key} className="space-y-1 rounded-xl border p-3 text-sm" data-testid={`profitability-card-${row.key}`}>
                   <div>{labelCell(row)}</div>
                   <dl className="grid grid-cols-2 gap-x-3 gap-y-0.5">
+                    {byMonth ? null : (
+                      <>
+                        <dt className="text-muted-foreground">{p('contractValue')}</dt>
+                        <dd className="text-right">
+                          <MoneyOrHidden euros={row.contractValue} fallback="–" />
+                        </dd>
+                      </>
+                    )}
                     <dt className="text-muted-foreground">{p('revenue')}</dt>
                     <dd className="text-right">
                       <MoneyOrHidden euros={row.revenue} />
-                      {estimatedBadge(row)}
                     </dd>
                     <dt className="text-muted-foreground">{p('totalCost')}</dt>
                     <dd className="text-right">
                       <MoneyOrHidden euros={row.totalCost} />
                     </dd>
                     <dt className="text-muted-foreground">{p('margin')}</dt>
-                    <dd className="text-right">
-                      <MoneyOrHidden euros={row.margin} /> ({percentText(row.marginPct, locale)})
-                    </dd>
+                    <dd className="text-right">{actualCell(row)}</dd>
+                    {byMonth ? null : (
+                      <>
+                        <dt className="text-muted-foreground">{p('projectedMargin')}</dt>
+                        <dd className="text-right">{projectedCell(row)}</dd>
+                      </>
+                    )}
                     <dt className="text-muted-foreground">{p('hours')}</dt>
                     <dd className="text-right tabular-nums">{numberText(row.labourHours, locale)}</dd>
                   </dl>

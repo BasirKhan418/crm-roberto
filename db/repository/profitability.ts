@@ -51,12 +51,10 @@ export type ProfitabilityGroupBy = (typeof PROFITABILITY_GROUPS)[number];
 
 /**
  * M03-D40: statuses / kinds that never count as revenue. INVOICE_STATUS has neither today (unpaid, partial_paid,
- * paid, overdue). M07/B7: credit notes (`invoiceKind: "credit_note"`) are SUBTRACTED from the revenue (signed sum);
- * a project with only credit notes is not "invoiced" (its revenue stays estimated from the accepted quote).
+ * paid, overdue). M07/B7: credit notes (`invoiceKind: "credit_note"`) are SUBTRACTED from the revenue (signed sum).
  */
 export const NON_REVENUE_INVOICE_STATUSES = ["cancelled", "credit"] as const;
 const REVENUE_STATUS_FILTER = { status: { $nin: [...NON_REVENUE_INVOICE_STATUSES] } };
-const REVENUE_INVOICE_FILTER = { ...REVENUE_STATUS_FILTER, invoiceKind: { $ne: "credit_note" } };
 
 const fail = (status: number, key: string, field?: string): Failure => ({ success: false, status, message: createI18nKey(key), ...(field ? { field } : {}) });
 
@@ -114,14 +112,17 @@ type ProjectInfo = {
   number: string;
   name: string;
   clientId: ObjectIdT;
-  budget?: { amountExclTax?: number | null } | null;
+  budget?: { amountExclTax?: number | null; estimatedCostExclTax?: number | null } | null;
+  /** Set by withContracts: contract value incl. signed amendments, and the amendments alone (euros excl. VAT). */
+  contractExclTax?: number | null;
+  amendmentsExclTax?: number;
   status?: string | null;
   startDate?: Date | null;
   endDate?: Date | null;
 };
 
 /** One bucket of raw amounts (per project, and per month when the report groups by month; else month is ""). */
-type Bucket = { projectId: string; month: string; revenue: number; estimated: boolean; expenses: number; labour: LabourLine[]; materials: number };
+type Bucket = { projectId: string; month: string; revenue: number; invoiced: boolean; expenses: number; labour: LabourLine[]; materials: number };
 
 async function collectBuckets(params: {
   companyId: ObjectIdT;
@@ -138,26 +139,17 @@ async function collectBuckets(params: {
   const calendarDays = calendarDayFilter(range);
   const month = (field: string, timezone: string) => (byMonth ? { m: monthOf(field, timezone) } : {});
 
-  const invoiced = await Invoice.distinct("projectId", { companyId, projectId: { $in: projectIds }, ...REVENUE_INVOICE_FILTER });
-  const invoicedSet = new Set(invoiced.map(String));
-  const estimatedIds = projectIds.filter((id) => !invoicedSet.has(String(id)));
   // Client report 16 Dec 2026: expenses filed under a « Matériaux » category feed the materials bar, not « Dépenses ».
   const categories = await ExpenseCategory.find({ companyId })
     .select("_id canonicalKey slug name nameEn nameFr")
     .lean<Array<ExpenseCategoryLike & { _id: ObjectIdT }>>();
   const materialCategoryIds = categories.filter((category) => isMaterialExpenseCategory(category)).map((category) => category._id);
 
-  const [invoices, quotes, expenses, labour, materials] = await Promise.all([
+  const [invoices, expenses, labour, materials] = await Promise.all([
     Invoice.aggregate<{ _id: { p: ObjectIdT; m?: string }; total: number }>([
       { $match: { companyId, projectId: { $in: projectIds }, ...REVENUE_STATUS_FILTER, ...(businessDates ? { date: businessDates } : {}) } },
       { $group: { _id: { p: "$projectId", ...month("$date", BUSINESS_TIME_ZONE) }, total: { $sum: signedByInvoiceKind("$totalExcludingTax") } } },
     ]),
-    estimatedIds.length
-      ? Quote.aggregate<{ _id: { p: ObjectIdT; m?: string }; total: number }>([
-          { $match: { companyId, projectId: { $in: estimatedIds }, status: "accepted", ...(businessDates ? { date: businessDates } : {}) } },
-          { $group: { _id: { p: "$projectId", ...month("$date", BUSINESS_TIME_ZONE) }, total: { $sum: "$totalExcludingTax" } } },
-        ])
-      : Promise.resolve([]),
     Expense.aggregate<{ _id: { p: string; m?: string; mat: boolean }; cents: number }>([
       { $match: { companyId, projectId: { $in: projectIdStrings }, deletedAt: null, ...(businessDates ? { expenseDate: businessDates } : {}) } },
       {
@@ -193,30 +185,17 @@ async function collectBuckets(params: {
     const key = `${String(projectId)}|${month}`;
     let value = buckets.get(key);
     if (!value) {
-      value = { projectId: String(projectId), month, revenue: 0, estimated: false, expenses: 0, labour: [], materials: 0 };
+      value = { projectId: String(projectId), month, revenue: 0, invoiced: false, expenses: 0, labour: [], materials: 0 };
       buckets.set(key, value);
     }
     return value;
   };
   // Test report v3 C10: invoice and quote totals are stored in cents; the report is in euros like the costs.
-  for (const row of invoices) bucket(row._id.p, row._id.m).revenue += (Number(row.total) || 0) / 100;
-  for (const row of quotes) {
+  // Client list 23 Dec 2026 §5: revenue is what is invoiced; quotes and contracts are the forecast (withContracts).
+  for (const row of invoices) {
     const target = bucket(row._id.p, row._id.m);
     target.revenue += (Number(row.total) || 0) / 100;
-    target.estimated = true;
-  }
-  // Test report v3 C10 / I12: a chantier entered by hand (no invoice, no accepted quote) is estimated at its contract
-  // amount (budget, euros excl. VAT). Not split per month: the contract has no date.
-  if (!byMonth) {
-    const quoted = new Set(quotes.map((row) => String(row._id.p)));
-    for (const project of projects) {
-      const id = String(project._id);
-      const budget = project.budget?.amountExclTax;
-      if (invoicedSet.has(id) || quoted.has(id) || typeof budget !== "number" || !Number.isFinite(budget) || budget <= 0) continue;
-      const target = bucket(project._id, undefined);
-      target.revenue += budget;
-      target.estimated = true;
-    }
+    target.invoiced = true;
   }
   for (const row of expenses) {
     const target = bucket(row._id.p, row._id.m);
@@ -230,48 +209,50 @@ async function collectBuckets(params: {
       row._id.rated ? { hours: row.hours, rate: 1, cost: (Number(row.cents) || 0) / 100 } : { hours: row.hours, rate: null }
     );
   }
-  // Projects without invoices are "estimated" even when no accepted quote falls in the period.
-  for (const value of buckets.values()) {
-    if (!invoicedSet.has(value.projectId)) value.estimated = true;
-  }
   return [...buckets.values()];
 }
 
-function combine(buckets: Bucket[], budgetExclTax: number | null = null): ProfitabilityResult {
+function combine(buckets: Bucket[], projects: readonly ProjectInfo[] = []): ProfitabilityResult {
   return computeProjectProfitability({
     revenueExclTax: buckets.reduce((sum, item) => sum + item.revenue, 0),
-    revenueEstimated: buckets.some((item) => item.estimated && item.revenue !== 0),
+    invoiced: buckets.some((item) => item.invoiced),
     labour: buckets.flatMap((item) => item.labour),
     expensesExclTax: buckets.reduce((sum, item) => sum + item.expenses, 0),
     materialsExclTax: buckets.reduce((sum, item) => sum + item.materials, 0),
     purchasesExclTax: 0,
-    budgetExclTax,
+    // A cancelled project will not earn its contract: it has no forecast.
+    forecasts: projects
+      .filter((project) => project.status !== "cancelled")
+      .map((project) => ({ contractExclTax: project.contractExclTax ?? null, estimatedCostExclTax: project.budget?.estimatedCostExclTax ?? null })),
   });
 }
 
 /**
- * Client report I3: the budget (euros HT, frozen at creation from the quote) plus the accepted amendments (cents), so
- * « Budget consommé » follows the contract like the Billing tab's « Total du marché ».
+ * Contract value of each project: the contract amount (euros, frozen at creation from the quote), else its accepted
+ * quotes (cents), plus the accepted amendments (cents), like the Billing tab's « Total du marché » (client report I3).
  */
-async function withAcceptedAmendments<T extends ProjectInfo>(companyId: ObjectIdT, projects: T[]): Promise<T[]> {
-  const budgeted = projects.filter((project) => typeof project.budget?.amountExclTax === "number");
-  if (budgeted.length === 0) return projects;
-  const rows = await Amendment.aggregate<{ _id: ObjectIdT; cents: number }>([
-    { $match: { companyId, projectId: { $in: budgeted.map((project) => project._id) }, status: "accepted", deletedAt: null } },
-    { $group: { _id: "$projectId", cents: { $sum: { $ifNull: ["$totals.netExclTax", 0] } } } },
+async function withContracts<T extends ProjectInfo>(companyId: ObjectIdT, projects: T[]): Promise<T[]> {
+  if (projects.length === 0) return projects;
+  const ids = projects.map((project) => project._id);
+  const [amendments, quotes] = await Promise.all([
+    Amendment.aggregate<{ _id: ObjectIdT; cents: number }>([
+      { $match: { companyId, projectId: { $in: ids }, status: "accepted", deletedAt: null } },
+      { $group: { _id: "$projectId", cents: { $sum: { $ifNull: ["$totals.netExclTax", 0] } } } },
+    ]),
+    Quote.aggregate<{ _id: ObjectIdT; cents: number }>([
+      { $match: { companyId, projectId: { $in: ids }, status: "accepted" } },
+      { $group: { _id: "$projectId", cents: { $sum: "$totalExcludingTax" } } },
+    ]),
   ]);
-  if (rows.length === 0) return projects;
-  const extra = new Map(rows.map((row) => [String(row._id), (Number(row.cents) || 0) / 100]));
+  const euros = (rows: Array<{ _id: ObjectIdT; cents: number }>) => new Map(rows.map((row) => [String(row._id), (Number(row.cents) || 0) / 100]));
+  const amended = euros(amendments);
+  const quoted = euros(quotes);
   return projects.map((project) => {
-    const add = extra.get(String(project._id));
-    if (!add || typeof project.budget?.amountExclTax !== "number") return project;
-    return { ...project, budget: { ...project.budget, amountExclTax: Math.round((project.budget.amountExclTax + add) * 100) / 100 } };
+    const id = String(project._id);
+    const base = typeof project.budget?.amountExclTax === "number" ? project.budget.amountExclTax : quoted.get(id);
+    const extra = amended.get(id) ?? 0;
+    return { ...project, amendmentsExclTax: extra, contractExclTax: base === undefined ? null : Math.round((base + extra) * 100) / 100 };
   });
-}
-
-function budgetOf(project: ProjectInfo): number | null {
-  const amount = project.budget?.amountExclTax;
-  return typeof amount === "number" && Number.isFinite(amount) ? amount : null;
 }
 
 const PROJECT_SELECT = "_id number name clientId budget status startDate endDate";
@@ -290,7 +271,8 @@ export type ProjectProfitability = ProfitabilityResult & {
   projectId: string;
   number: string;
   name: string;
-  budgetExclTax: number | null;
+  /** Signed amendments, part of contractValue: the cost budget does not follow them. */
+  amendmentsExclTax: number;
   range: DayRange;
   byUser: Array<{ userId: string; userName: string | null; hours: number; hoursWithoutRate: number; labourCost: number }>;
 };
@@ -310,7 +292,7 @@ export async function getProjectProfitability(params: {
     .select(PROJECT_SELECT)
     .lean<ProjectInfo | null>();
   if (!found) return null;
-  const [project] = await withAcceptedAmendments(companyId, [found]);
+  const [project] = await withContracts(companyId, [found]);
   const range = params.range ?? {};
   const calendarDays = calendarDayFilter(range);
 
@@ -343,9 +325,9 @@ export async function getProjectProfitability(params: {
     projectId: String(project._id),
     number: project.number,
     name: project.name,
-    budgetExclTax: budgetOf(project),
+    amendmentsExclTax: project.amendmentsExclTax ?? 0,
     range,
-    ...combine(buckets, budgetOf(project)),
+    ...combine(buckets, [project]),
     byUser: [...users.entries()]
       .map(([userId, entry]) => ({
         userId,
@@ -394,7 +376,7 @@ export async function getProfitabilityReport(params: {
   const companyId = oid(params.companyId);
   const range = params.range ?? {};
   const visibility = projectVisibilityFilter(params.access);
-  const projects = await withAcceptedAmendments(
+  const projects = await withContracts(
     companyId,
     await Project.find({ companyId, deletedAt: null, ...(visibility ?? {}) }).select(PROJECT_SELECT).lean<ProjectInfo[]>()
   );
@@ -417,48 +399,43 @@ export async function getProfitabilityReport(params: {
     else groups.set(key, [item]);
   }
 
+  // Test report v3 C10: every chantier of the period counts, with or without figures yet (not per month: no date).
+  const forecastOf = new Map<string, ProjectInfo[]>();
+  if (params.groupBy !== "month") {
+    const active = new Set(buckets.map((item) => item.projectId));
+    for (const project of projects) {
+      if (!active.has(String(project._id)) && !projectInPeriod(project, range)) continue;
+      const key = params.groupBy === "project" ? String(project._id) : String(project.clientId);
+      forecastOf.set(key, [...(forecastOf.get(key) ?? []), project]);
+      if (!groups.has(key)) groups.set(key, []);
+    }
+  }
+
   const items: ProfitabilityRow[] = [];
   for (const [key, group] of groups) {
-    const projectCount = new Set(group.map((item) => item.projectId)).size;
+    const listed = forecastOf.get(key) ?? [];
     if (params.groupBy === "project") {
       const project = projectOf.get(key)!;
-      const client = clientOf.get(String(project.clientId));
       items.push({
         key,
         label: project.name,
         number: project.number,
         clientId: String(project.clientId),
-        clientName: clientLabel(client),
-        projectCount,
-        ...combine(group, budgetOf(project)),
+        clientName: clientLabel(clientOf.get(String(project.clientId))),
+        projectCount: 1,
+        ...combine(group, listed),
       });
     } else if (params.groupBy === "client") {
-      items.push({ key, label: clientLabel(clientOf.get(key)) ?? key, projectCount, ...combine(group) });
+      items.push({ key, label: clientLabel(clientOf.get(key)) ?? key, projectCount: listed.length, ...combine(group, listed) });
     } else {
-      items.push({ key, label: key, projectCount, ...combine(group) });
-    }
-  }
-  // Test report v3 C10: by project, every chantier of the period is listed, with or without figures yet.
-  if (params.groupBy === "project") {
-    const listed = new Set(items.map((row) => row.key));
-    for (const project of projects) {
-      if (listed.has(String(project._id)) || !projectInPeriod(project, range)) continue;
-      const client = clientOf.get(String(project.clientId));
-      items.push({
-        key: String(project._id),
-        label: project.name,
-        number: project.number,
-        clientId: String(project.clientId),
-        clientName: clientLabel(client),
-        projectCount: 1,
-        ...combine([], budgetOf(project)),
-      });
+      items.push({ key, label: key, projectCount: new Set(group.map((item) => item.projectId)).size, ...combine(group) });
     }
   }
   const active =
     params.groupBy === "project"
       ? items
-      : items.filter((row) => row.revenue !== 0 || row.totalCost !== 0 || row.labourHours !== 0);
+      : items.filter((row) => row.invoiced || row.totalCost !== 0 || row.labourHours !== 0 || row.contractValue !== null);
+  const forecastProjects = [...forecastOf.values()].flat();
   active.sort((a, b) =>
     params.groupBy === "month" ? a.key.localeCompare(b.key) : params.groupBy === "project" ? (a.number ?? "").localeCompare(b.number ?? "") : a.label.localeCompare(b.label)
   );
@@ -467,7 +444,10 @@ export async function getProfitabilityReport(params: {
     groupBy: params.groupBy,
     range,
     items: active,
-    totals: { ...combine(buckets), projectCount: params.groupBy === "project" ? active.length : new Set(buckets.map((item) => item.projectId)).size },
+    totals: {
+      ...combine(buckets, forecastProjects),
+      projectCount: params.groupBy === "month" ? new Set(buckets.map((item) => item.projectId)).size : forecastProjects.length,
+    },
   };
 }
 

@@ -103,7 +103,7 @@ const SCENARIOS: Scenario[] = [
     name: "tasks: my tasks",
     open: async (page) => {
       await page.goto("/tasks");
-      await expect(page.getByTestId("task-quick-add")).toBeVisible();
+      await expect(page.getByTestId("task-new")).toBeVisible();
       await expect(page.getByTestId("task-tab-my")).toBeVisible();
     },
   },
@@ -253,6 +253,7 @@ test.describe("M03 keyboard", () => {
     let createdId: string | null = null;
     try {
       await page.goto("/tasks");
+      await page.getByTestId("task-new").click();
       const input = page.getByTestId("task-quick-add");
       await expect(input).toBeVisible();
       // Test report C9: a task added from /tasks needs a project (a seeded project no API test counts tasks on).

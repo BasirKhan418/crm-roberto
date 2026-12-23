@@ -276,7 +276,7 @@ const widgetsEn = {
     remainingToInvoice: 'Left to invoice (excl. VAT): {amount}',
     invoicedInPeriod: 'In period (excl. VAT): {amount}',
     paymentsToDate: 'To date (incl. VAT): {amount}',
-    margin: 'Margin (excl. VAT): {amount}',
+    margin: 'Work done − recorded costs (excl. VAT): {amount}',
     completedOfContract: '{pct} of contract',
     // Client report 17 Dec 2026 (R12): which chantiers « Contract » and « Invoiced » cover.
     scope: { default: 'Ongoing projects', all: 'All projects', custom: 'Filtered projects' },
@@ -352,7 +352,7 @@ const widgetsFr = {
     remainingToInvoice: 'Reste à facturer HT : {amount}',
     invoicedInPeriod: 'Sur la période HT : {amount}',
     paymentsToDate: 'À ce jour TTC : {amount}',
-    margin: 'Marge HT : {amount}',
+    margin: 'Réalisé − coûts enregistrés (HT) : {amount}',
     completedOfContract: '{pct} du marché',
     // Client report 17 Dec 2026 (R12): les chantiers couverts par « Marché HT » et « Facturé HT ».
     scope: { default: 'Chantiers en cours', all: 'Tous les chantiers', custom: 'Chantiers filtrés' },

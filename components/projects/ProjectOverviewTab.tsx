@@ -94,7 +94,7 @@ export function ProjectOverviewTab({
             </>
           )}
           {project.budget?.amountExclTax !== undefined ? (
-            <Info label={t('budgetAmount')}>
+            <Info label={t(usesVehicles(me) ? 'budgetAmountGarage' : 'budgetAmount')}>
               {typeof project.budget?.amountExclTax === 'number' && project.budget.amendmentsExclTax ? (
                 <span className="block" data-testid="project-budget-with-amendments">
                   <MoneyOrHidden euros={project.budget.amountExclTax + project.budget.amendmentsExclTax} />
@@ -107,6 +107,11 @@ export function ProjectOverviewTab({
               ) : (
                 <MoneyOrHidden euros={project.budget?.amountExclTax} fallback={notSet} />
               )}
+            </Info>
+          ) : null}
+          {project.budget?.estimatedCostExclTax !== undefined ? (
+            <Info label={t('budgetCost')}>
+              <MoneyOrHidden euros={project.budget.estimatedCostExclTax} fallback={t('figures.costNotDefined')} />
             </Info>
           ) : null}
           <Info label={usesVehicles(me) ? translate(locale, 'garage.repairOrder.estimatedHours') : t('budgetHours')}>{project.budget?.hours != null ? t('hoursValue', { hours: project.budget.hours }) : notSet}</Info>

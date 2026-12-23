@@ -6,6 +6,7 @@ import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 
 import { CheckIcon, Loader2Icon, PlusIcon, Trash2Icon } from 'lucide-react';
 
+import { AmendmentQuantities } from '@/components/projects/amendments/AmendmentQuantities';
 import { SignedCents, useAmendmentUiText } from '@/components/projects/amendments/amendment-shared';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
@@ -14,7 +15,7 @@ import { Label } from '@/components/ui/label';
 import { apiMessageText } from '@/hooks/business-query';
 import { patchAmendment, type AmendmentLineView, type AmendmentView, type ContractPreview } from '@/hooks/useProjectAmendments';
 import type { AmendmentLineAction } from '@/lib/construction/constants';
-import { emptyLine, linesFromView, toLineBodies, type EditorLine } from '@/lib/construction/ui-amendments';
+import { editedLineQuantities, emptyLine, linesFromView, toLineBodies, type EditorLine } from '@/lib/construction/ui-amendments';
 import type { ProgressSummaryRow } from '@/lib/construction/ui-progress';
 import { translate } from '@/lib/i18n/messages';
 import { formatQuantityWithUnit } from '@/lib/materials/ui-format';
@@ -143,6 +144,7 @@ export function AmendmentLineEditor({
           const generalError = lineError && lineError.index === index && !['workItemId', 'description', 'quantityDelta', 'unitPriceExclTax', 'vatRate'].includes(lineError.field) ? lineError.message : null;
           const serverLine = inSync ? serverLines[index] : undefined;
           const selected = active.find((item) => item._id === line.workItemId) ?? workItems.find((item) => item._id === line.workItemId);
+          const quantities = editedLineQuantities(lines, index, selected);
           return (
             <li key={line.key} className="space-y-3 rounded-lg border p-3" data-testid={`amendment-line-${index}`}>
               <div className="flex flex-wrap items-end gap-2">
@@ -213,6 +215,7 @@ export function AmendmentLineEditor({
                     <Input id={`${id}-quantity`} className="min-h-11" inputMode="decimal" autoComplete="off" value={line.quantityText} onChange={(event) => patch(index, { quantityText: event.target.value })} aria-invalid={Boolean(errorFor('quantityDelta'))} data-testid={`${id}-quantity`} />
                   </Field>
                   {selected ? <p className="text-xs text-muted-foreground sm:col-span-2">{itemLabel(selected)} · {t('itemPriced')}</p> : null}
+                  {quantities ? <AmendmentQuantities quantities={quantities} unit={selected?.unit ?? null} locale={locale} className="rounded-md bg-muted/50 p-3 sm:col-span-2" testId={`${id}-quantities`} /> : null}
                 </div>
               )}
 

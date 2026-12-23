@@ -32,6 +32,7 @@ import {
   financeWorkItem,
   reportPhotoKeys,
   sha256,
+  lineQuantitiesOf,
   storedLines,
   toAmendmentLineInputs,
   WORK_ITEM_FINANCE_FIELDS,
@@ -128,7 +129,7 @@ export type PublicAmendmentPayload = {
     status: string;
     validUntil: string | null;
     sentAt: string | null;
-    lines: Array<{ action: string; number: string | null; description: string; unit: string | null; quantityDelta: number; unitPriceExclTax: number; vatRate: number; totalExclTax: number; vatAmount: number; totalInclTax: number }>;
+    lines: Array<{ action: string; number: string | null; description: string; unit: string | null; quantityDelta: number; originalQuantity: number | null; quantityBefore: number | null; quantityAfter: number | null; unitPriceExclTax: number; vatRate: number; totalExclTax: number; vatAmount: number; totalInclTax: number }>;
     totals: { netExclTax: number; vat: number; netInclTax: number };
     contractTotalsBefore: { exclTax: number | null; inclTax: number | null };
     contractTotalsAfter: { exclTax: number | null; inclTax: number | null };
@@ -175,6 +176,7 @@ async function publicPayload(context: PublicContext, amendment: AmendmentRow): P
         description: line.description,
         unit: line.unit ?? null,
         quantityDelta: line.quantityDelta,
+        ...lineQuantitiesOf(line),
         unitPriceExclTax: line.unitPriceExclTax ?? 0,
         vatRate: line.vatRate ?? 0,
         totalExclTax: line.totalExclTax ?? 0,
@@ -357,8 +359,8 @@ export async function acceptPublicAmendment(params: {
       }
       await Amendment.updateOne(
         { _id: claimed._id, companyId: claimed.companyId },
-        // The client signs the amounts it was shown: only another net amount replaces them.
-        { $set: { lines: storedLines(applied.lines), totals: claimed.totals?.netExclTax === applied.totals.netExclTax ? claimed.totals : applied.totals, appliedAt: now } },
+        // The client signs the amounts and quantities it was shown: only another net amount replaces the totals.
+        { $set: { lines: storedLines(applied.lines).map((line, index) => (typeof claimed.lines[index]?.quantityBefore === "number" ? { ...line, ...lineQuantitiesOf(claimed.lines[index]) } : line)), totals: claimed.totals?.netExclTax === applied.totals.netExclTax ? claimed.totals : applied.totals, appliedAt: now } },
         { session }
       );
     });
@@ -502,7 +504,7 @@ export async function finalizeAcceptedAmendment(params: { companyId: ObjectIdT; 
         validUntil: row.validUntil ?? null,
         title: row.title,
         description: row.description ?? null,
-        lines: row.lines.map((line) => ({ action: line.action, number: line.number, description: line.description, unit: line.unit, quantityDelta: line.quantityDelta, unitPriceExclTax: line.unitPriceExclTax, vatRate: line.vatRate, totalExclTax: line.totalExclTax ?? 0 })),
+        lines: row.lines.map((line) => ({ action: line.action, number: line.number, description: line.description, unit: line.unit, quantityDelta: line.quantityDelta, unitPriceExclTax: line.unitPriceExclTax, vatRate: line.vatRate, totalExclTax: line.totalExclTax ?? 0, ...lineQuantitiesOf(line) })),
         totals: { netExclTax: row.totals?.netExclTax ?? 0, vat: row.totals?.vat ?? 0, netInclTax: row.totals?.netInclTax ?? 0 },
         contractTotalsBefore: { exclTax: row.contractTotalsBefore?.exclTax ?? 0, inclTax: row.contractTotalsBefore?.inclTax ?? 0 },
         contractTotalsAfter: { exclTax: row.contractTotalsAfter?.exclTax ?? 0, inclTax: row.contractTotalsAfter?.inclTax ?? 0 },

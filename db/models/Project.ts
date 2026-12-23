@@ -61,7 +61,10 @@ const ProjectSchema = new mongoose.Schema(
     supervisorId: { type: ObjectId, ref: "User", default: null },
     teamUserIds: { type: [{ type: ObjectId, ref: "User" }], default: [] },
     budget: {
+      // The contract (sales) value excl. VAT, euros.
       amountExclTax: { type: Number, default: null, min: 0 },
+      // Client list 23 Dec 2026 §5: what the project should COST excl. VAT, euros. null = not defined yet.
+      estimatedCostExclTax: { type: Number, default: null, min: 0 },
       hours: { type: Number, default: null, min: 0 },
     },
     // Garage sector: the vehicle this document is for (db/models/vehicle-snapshot.ts).

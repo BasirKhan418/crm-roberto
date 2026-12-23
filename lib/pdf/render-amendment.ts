@@ -21,6 +21,7 @@ import { translate } from "@/lib/i18n/messages";
 import { AmendmentPdfTemplate, type AmendmentPdfData, type AmendmentPdfLabels } from "@/lib/pdf/AmendmentPdfTemplate";
 import { formatEuros, formatPdfDate, formatQuantity } from "@/lib/pdf/render-purchase-order";
 import { getStorageDriver } from "@/lib/storage/driver";
+import { showsCurrentQuantity, storedLineQuantities } from "@/lib/construction/ui-amendments";
 import { amendmentText } from "@/lib/garage/additional-work";
 import { usesVehiclesCompany } from "@/lib/industry/company-industry";
 import { withTermLabels } from "@/lib/terminology";
@@ -39,7 +40,7 @@ export type AmendmentPdfInput = {
     validUntil: Date | null;
     title: string;
     description: string | null;
-    lines: Array<{ action: string; number?: string | null; description: string; unit?: string | null; quantityDelta: number; unitPriceExclTax: number; vatRate: number; totalExclTax: number }>;
+    lines: Array<{ action: string; number?: string | null; description: string; unit?: string | null; quantityDelta: number; originalQuantity?: number | null; quantityBefore?: number | null; quantityAfter?: number | null; unitPriceExclTax: number; vatRate: number; totalExclTax: number }>;
     totals: { netExclTax: number; vat: number; netInclTax: number };
     contractTotalsBefore: { exclTax: number; inclTax: number };
     contractTotalsAfter: { exclTax: number; inclTax: number };
@@ -133,6 +134,19 @@ export async function renderAmendmentPdf(input: AmendmentPdfInput): Promise<Buff
     { project: "project", client: "client" }
   );
   const actionLabel = (action: string) => translate(locale, `amendments.pdf.${action}`);
+  // Client list 23 Dec 2026 §4: « Quantité initiale 10 m² · Variation +5 m² · Nouvelle quantité totale 15 m² ».
+  const quantitiesText = (line: AmendmentPdfInput["amendment"]["lines"][number]): string | null => {
+    const quantities = storedLineQuantities(line);
+    if (!quantities) return null;
+    const quantity = (value: number) => [formatQuantity(value, locale), line.unit].filter(Boolean).join(" ");
+    const part = (key: string, value: string) => `${translate(locale, `amendments.quantities.${key}`)} : ${value}`;
+    return [
+      part("original", quantity(quantities.original)),
+      ...(showsCurrentQuantity(quantities) ? [part("current", quantity(quantities.before))] : []),
+      part("variation", `${quantities.delta > 0 ? "+" : ""}${quantity(quantities.delta)}`),
+      part("newTotal", quantity(quantities.after)),
+    ].join("   ·   ");
+  };
   const amendmentInclTax = amendment.totals.netInclTax;
   const data = (logoUrl: string | null, withPhotos: boolean): AmendmentPdfData => ({
     number: amendment.number,
@@ -156,6 +170,7 @@ export async function renderAmendmentPdf(input: AmendmentPdfInput): Promise<Buff
       unitPrice: cents(line.unitPriceExclTax),
       vat: `${String(line.vatRate).replace(".", locale === "fr" ? "," : ".")} %`,
       total: cents(line.totalExclTax),
+      quantities: quantitiesText(line),
     })),
     totals: { exclTax: cents(amendment.totals.netExclTax), vat: cents(amendment.totals.vat), inclTax: cents(amendmentInclTax) },
     contract: {

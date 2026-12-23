@@ -115,7 +115,15 @@ export type AmendmentLineRow = {
   totalExclTax?: number;
   vatAmount?: number;
   totalInclTax?: number;
+  originalQuantity?: number | null;
+  quantityBefore?: number | null;
+  quantityAfter?: number | null;
 };
+
+/** Client list 23 Dec 2026 §4: the stored quantities of a line (null when saved before they existed: never guessed). */
+export function lineQuantitiesOf(line: Pick<AmendmentLineRow, "originalQuantity" | "quantityBefore" | "quantityAfter">) {
+  return { originalQuantity: line.originalQuantity ?? null, quantityBefore: line.quantityBefore ?? null, quantityAfter: line.quantityAfter ?? null };
+}
 
 export type AmendmentRow = {
   _id: ObjectIdT;
@@ -175,6 +183,9 @@ export type AmendmentLineView = {
   description: string;
   unit: string | null;
   quantityDelta: number;
+  originalQuantity: number | null;
+  quantityBefore: number | null;
+  quantityAfter: number | null;
   unitPriceExclTax?: number;
   vatRate?: number;
   totalExclTax?: number;
@@ -251,6 +262,7 @@ export function amendmentView(row: AmendmentRow, options: { canViewFinancials: b
         description: line.description,
         unit: line.unit ?? null,
         quantityDelta: line.quantityDelta,
+        ...lineQuantitiesOf(line),
       };
       if (options.canViewFinancials) {
         out.unitPriceExclTax = line.unitPriceExclTax ?? 0;
@@ -437,6 +449,7 @@ export function storedLines(applied: AppliedAmendment["lines"]): Array<Record<st
     totalExclTax: line.totalExclTax,
     vatAmount: line.vatAmount,
     totalInclTax: line.totalInclTax,
+    ...lineQuantitiesOf(line),
   }));
 }
 
@@ -965,7 +978,7 @@ export async function sendAmendment(params: {
         validUntil,
         title: sent.title,
         description: sent.description ?? null,
-        lines: sent.lines.map((line) => ({ action: line.action, number: line.number, description: line.description, unit: line.unit, quantityDelta: line.quantityDelta, unitPriceExclTax: line.unitPriceExclTax, vatRate: line.vatRate, totalExclTax: line.totalExclTax ?? 0 })),
+        lines: sent.lines.map((line) => ({ action: line.action, number: line.number, description: line.description, unit: line.unit, quantityDelta: line.quantityDelta, unitPriceExclTax: line.unitPriceExclTax, vatRate: line.vatRate, totalExclTax: line.totalExclTax ?? 0, ...lineQuantitiesOf(line) })),
         totals: applied.totals,
         contractTotalsBefore: before,
         contractTotalsAfter: after,

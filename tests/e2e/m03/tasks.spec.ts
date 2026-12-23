@@ -57,6 +57,7 @@ test.describe("tasks", () => {
 
       const title = `Buy screws ${testInfo.project.name}`;
       const createdResponse = page.waitForResponse((response) => response.url().endsWith("/api/tasks") && response.request().method() === "POST");
+      await page.getByTestId("task-new").click();
       await page.getByTestId("task-quick-add").fill(title);
       // Test report C9: quick add asks for the project (submit stays disabled until one is chosen). The technician
       // is on the team of the seeded "from quote" project, which no API test counts tasks on.
@@ -150,6 +151,7 @@ test.describe("tasks", () => {
       // tests/api/tasks.spec.ts asserts the in-progress project's seeded tasks: add to the draft project instead.
       await page.goto(`/projects/${alpha.projects.draft}?tab=tasks`);
       const createdResponse = page.waitForResponse((response) => response.url().endsWith("/api/tasks") && response.request().method() === "POST");
+      await page.getByTestId("task-new").click();
       await page.getByTestId("task-quick-add").fill("Order the windows");
       await page.getByTestId("task-quick-add").press("Enter");
       const body = (await (await createdResponse).json()) as { item: { _id: string; projectId: string } };

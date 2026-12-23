@@ -99,6 +99,36 @@ export function toLineBodies(lines: readonly EditorLine[]): LinesResult {
   return { ok: true, lines: out };
 }
 
+/** Client list 23 Dec 2026 §4: contract quantities around one line (original, before, change, after). */
+export type LineQuantities = { original: number; before: number; delta: number; after: number };
+
+const round3 = (value: number) => Math.round(value * 1000) / 1000;
+
+/** The stored quantities of a line; null for a new item and for lines saved before they were recorded. */
+export function storedLineQuantities(line: { action: string; quantityDelta: number; originalQuantity?: number | null; quantityBefore?: number | null; quantityAfter?: number | null }): LineQuantities | null {
+  if (line.action === "add" || typeof line.quantityBefore !== "number" || typeof line.quantityAfter !== "number") return null;
+  return { original: line.originalQuantity ?? line.quantityBefore, before: line.quantityBefore, delta: line.quantityDelta, after: line.quantityAfter };
+}
+
+/** « Quantité actuelle » is only worth a cell when it is not the original one. */
+export function showsCurrentQuantity(quantities: LineQuantities): boolean {
+  return round3(quantities.before) !== round3(quantities.original);
+}
+
+/** Live preview while typing: chained over the earlier lines of the same item, like applyAmendment. null = no item yet. */
+export function editedLineQuantities(lines: readonly EditorLine[], index: number, item: { contractQuantity: number; originalQuantity?: number } | undefined): LineQuantities | null {
+  const line = lines[index];
+  if (!line || line.action === "add" || !line.workItemId || !item) return null;
+  const change = (entry: EditorLine): number => {
+    const value = entry.action === "remove" ? parseDecimalInput(entry.quantityText, 3) : parseSignedQuantityText(entry.quantityText);
+    if (typeof value !== "number") return 0;
+    return entry.action === "remove" ? -Math.abs(value) : value;
+  };
+  const before = lines.slice(0, index).reduce((sum, entry) => (entry.action !== "add" && entry.workItemId === line.workItemId ? sum + change(entry) : sum), item.contractQuantity);
+  const delta = change(line);
+  return { original: item.originalQuantity ?? item.contractQuantity, before: round3(before), delta: round3(delta), after: round3(before + delta) };
+}
+
 const EMAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
 
 /** "a@x.lu, b@y.lu; c@z.lu" → unique lower-case emails; "" → [] (the server then uses the customer's email). */

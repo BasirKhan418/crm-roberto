@@ -26,8 +26,8 @@ export type FinancialEntityType = (typeof FINANCIAL_ENTITY_TYPES)[number];
 
 /** Explicit money paths per entity (dot paths). Removed even if the generic rule would miss them. */
 export const FINANCIAL_PATHS: Record<FinancialEntityType, readonly string[]> = {
-  project: ["budget.amountExclTax", "budget.amendmentsExclTax"],
-  projectSummary: ["budget.amountExclTax", "totals"],
+  project: ["budget.amountExclTax", "budget.estimatedCostExclTax", "budget.amendmentsExclTax"],
+  projectSummary: ["budget.amountExclTax", "budget.estimatedCostExclTax", "totals"],
   task: [],
   timeEntry: ["costRateSnapshot", "cost"],
   document: [],

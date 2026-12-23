@@ -52,8 +52,8 @@ describe("M03/T1 branch coverage", () => {
 
   it("sortReportRows keeps two null percentages in place", () => {
     const rows = [
-      { key: "a", label: "A", revenue: 0, totalCost: 0, margin: 0, marginPct: null, labourHours: 0 },
-      { key: "b", label: "B", revenue: 0, totalCost: 0, margin: 0, marginPct: null, labourHours: 0 },
+      { key: "a", label: "A", revenue: 0, totalCost: 0, margin: 0, marginPct: null, labourHours: 0, contractValue: null, projectedMargin: null },
+      { key: "b", label: "B", revenue: 0, totalCost: 0, margin: 0, marginPct: null, labourHours: 0, contractValue: null, projectedMargin: null },
     ];
     expect(sortReportRows(rows, "marginPct", "desc", "en").map((row) => row.key)).toEqual(["a", "b"]);
     const mixed = [{ ...rows[0], key: "n", marginPct: 5 }, { ...rows[1], key: "m", marginPct: null }];

@@ -32,7 +32,7 @@ import type { CompanyFeatureFlags } from "@/lib/company-features";
 import { PROGRESS_BACKDATE_MAX_DAYS, type ProgressMode } from "@/lib/construction/constants";
 import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { financeErrorHttp } from "@/lib/construction/finance-http";
-import { computeProjectFinancials, isFinanceError, normaliseProgress, type FinanceWorkItem, type NormalisedProgress } from "@/lib/construction/project-finance";
+import { computeProjectFinancials, isFinanceError, normaliseProgress, originalQuantityOf, type FinanceWorkItem, type NormalisedProgress } from "@/lib/construction/project-finance";
 import { getBillingSettings } from "@/lib/construction/settings";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
 import { projectReadOnlyFailure } from "@/lib/projects/write-guard";
@@ -540,6 +540,8 @@ export type ProgressSummaryItem = {
   source: string;
   status: string;
   contractQuantity: number;
+  /** Quantity of the signed quote (0 for an item born from an amendment). */
+  originalQuantity: number;
   completedQuantity: number;
   completedPercent: number;
   invoicedQuantity: number;
@@ -610,6 +612,7 @@ export async function getProgressSummary(params: { companyId: IdLike; projectId:
       source: row.source ?? "quote",
       status: row.status,
       contractQuantity: row.contractQuantity ?? 0,
+      originalQuantity: originalQuantityOf(toFinanceWorkItem(row)),
       completedQuantity: row.completedQuantity ?? 0,
       completedPercent: row.completedPercent ?? 0,
       invoicedQuantity: row.invoicedQuantity ?? 0,
