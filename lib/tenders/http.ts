@@ -7,8 +7,9 @@ import { NextResponse } from "next/server";
 import type { TenderRecord } from "@/db/repository/tender";
 import { tenderResponseView, type TenderResponseView } from "@/db/repository/tender-response";
 import { createI18nKey } from "@/lib/i18n/messages";
+import { pricedFingerprint } from "@/lib/tenders/priced-fingerprint";
 
-type StoredFileView = { fileName: string; mimeType: string; sizeBytes: number; generatedAt: Date | null } | null;
+type StoredFileView = { fileName: string; mimeType: string; sizeBytes: number; generatedAt: Date | null; /** Priced file only: prices or positions changed since it was made. */ stale?: boolean } | null;
 
 export type TenderView = Omit<
   TenderRecord,
@@ -29,7 +30,9 @@ export function toTenderView(tender: TenderRecord): TenderView {
   const { rowsOriginal, deletedAt, original, response, pricedFile, offerLetter, acceptance, closure, responseHistory, answerSendId, responseStatus, ...rest } = tender;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { storageKey, ...publicOriginal } = original;
-  return { ...rest, original: publicOriginal, responseView: tenderResponseView(tender), pricedFile: storedFileView(pricedFile), offerLetter: storedFileView(offerLetter) };
+  const priced = storedFileView(pricedFile);
+  const pricedView = priced ? { ...priced, stale: Boolean(pricedFile?.fingerprint) && pricedFile?.fingerprint !== pricedFingerprint(tender) } : null;
+  return { ...rest, original: publicOriginal, responseView: tenderResponseView(tender), pricedFile: pricedView, offerLetter: storedFileView(offerLetter) };
 }
 
 export function tenderNotFound(): NextResponse {

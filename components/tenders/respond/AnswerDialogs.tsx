@@ -73,7 +73,7 @@ export function AnswerSendDialog({
   }
   const [subject, setSubject] = useState(() => t('subjectDefault', { title: tender.title }));
   const [message, setMessage] = useState(() => t('messageDefault', { title: tender.title }).replace(/\\n/g, '\n'));
-  const [usePriced, setUsePriced] = useState(Boolean(tender.pricedFile));
+  const [usePriced, setUsePriced] = useState(Boolean(tender.pricedFile) && !tender.pricedFile?.stale);
   const [useLetter, setUseLetter] = useState(Boolean(tender.offerLetter));
   const attachments = tender.responseView?.attachments ?? [];
   const [attachmentIds, setAttachmentIds] = useState<string[]>(() => attachments.filter((item) => item.kind === 'datasheet').map((item) => item.attachmentId));
@@ -152,7 +152,7 @@ export function AnswerSendDialog({
           </div>
           <fieldset className="space-y-2">
             <legend className="mb-1 text-sm font-medium">{t('files')}</legend>
-            {fileRow('respond-file-priced', tender.pricedFile?.fileName ?? t('filePriced'), usePriced, setUsePriced, !tender.pricedFile, tender.pricedFile ? undefined : t('fileMissing'))}
+            {fileRow('respond-file-priced', tender.pricedFile?.fileName ?? t('filePriced'), usePriced, setUsePriced, !tender.pricedFile, tender.pricedFile ? (tender.pricedFile.stale ? t('fileStale') : undefined) : t('fileMissing'), Boolean(tender.pricedFile?.stale))}
             {fileRow('respond-file-letter', tender.offerLetter?.fileName ?? t('fileLetter'), useLetter, setUseLetter, !tender.offerLetter, tender.offerLetter ? undefined : t('fileMissing'))}
             {attachments.length ? <p className="pt-1 text-xs font-medium text-muted-foreground">{t('fileAttachments')}</p> : null}
             {attachments.map((item) =>

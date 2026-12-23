@@ -9,7 +9,7 @@ import mongoose from "mongoose";
 import ConnectDb from "@/db/connectDb";
 import TenderDocument from "@/db/models/TenderDocument";
 import { recordAuditLog } from "@/db/repository/audit";
-import { fail, getTender, resolveReferences, type TenderAttachmentRecord, type TenderRecord, type TenderResponseFields, type TenderResult } from "@/db/repository/tender";
+import { checkSenderLink, fail, getTender, resolveReferences, type TenderAttachmentRecord, type TenderRecord, type TenderResponseFields, type TenderResult } from "@/db/repository/tender";
 import { emitActivityChanged } from "@/lib/activity-events";
 import {
   canMoveResponseStatus,
@@ -38,6 +38,10 @@ export function responseInfoSet(input: TenderResponseInfoInput, prefix = "respon
     if (value !== undefined) set[`${prefix}${key}`] = value;
   };
   put("senderEmail", input.senderEmail ?? (input.senderEmail === null ? null : undefined));
+  put("senderName", input.senderName);
+  put("senderPhone", input.senderPhone);
+  if (input.senderClientId !== undefined) put("senderClientId", input.senderClientId ? oid(input.senderClientId) : null);
+  if (input.senderSupplierId !== undefined) put("senderSupplierId", input.senderSupplierId ? oid(input.senderSupplierId) : null);
   put("ccEmails", input.ccEmails);
   if (input.contact) {
     put("contact.name", input.contact.name ?? (input.contact.name === null ? null : undefined));
@@ -56,6 +60,10 @@ export function responseInfoSet(input: TenderResponseInfoInput, prefix = "respon
 export function responseInfoForCreate(input: TenderResponseInfoInput | undefined, attachments: TenderAttachmentRecord[]): NonNullable<TenderResponseFields["response"]> {
   return {
     senderEmail: input?.senderEmail ?? null,
+    senderName: input?.senderName ?? null,
+    senderPhone: input?.senderPhone ?? null,
+    senderClientId: input?.senderClientId ? oid(input.senderClientId) : null,
+    senderSupplierId: input?.senderSupplierId ? oid(input.senderSupplierId) : null,
     ccEmails: input?.ccEmails ?? [],
     contact: { name: input?.contact?.name ?? null, email: input?.contact?.email ?? null, phone: input?.contact?.phone ?? null },
     projectReference: input?.projectReference ?? null,
@@ -101,6 +109,10 @@ export function tenderResponseView(tender: TenderRecord): TenderResponseView {
     responseStatus: effectiveResponseStatus(tender),
     info: {
       senderEmail: response?.senderEmail ?? null,
+      senderName: response?.senderName ?? null,
+      senderPhone: response?.senderPhone ?? null,
+      senderClientId: response?.senderClientId ? String(response.senderClientId) : null,
+      senderSupplierId: response?.senderSupplierId ? String(response.senderSupplierId) : null,
       ccEmails: response?.ccEmails ?? [],
       contact: { name: response?.contact?.name ?? null, email: response?.contact?.email ?? null, phone: response?.contact?.phone ?? null },
       projectReference: response?.projectReference ?? null,
@@ -161,6 +173,8 @@ export async function updateTenderInfo(params: {
     set.projectId = refs.projectId;
   }
   if (params.input.response) {
+    const senderFailure = await checkSenderLink(params.scope, params.input.response);
+    if (senderFailure) return senderFailure;
     Object.assign(set, responseInfoSet(params.input.response));
     // A new deadline gets its own reminders.
     const before = dateToDay(tender.response?.submissionDeadline);
@@ -169,7 +183,8 @@ export async function updateTenderInfo(params: {
     }
   }
   if (Object.keys(set).length === 0) return { success: true, data: tender };
-  const updated = await TenderDocument.findOneAndUpdate({ _id: tender._id, companyId, deletedAt: null }, { $set: set }, { returnDocument: "after" })
+  // The lines are autosaved on `updatedAt`: this information is not a change of a line.
+  const updated = await TenderDocument.findOneAndUpdate({ _id: tender._id, companyId, deletedAt: null }, { $set: set }, { returnDocument: "after", timestamps: false })
     .select("-rowsOriginal")
     .lean<TenderRecord | null>();
   if (!updated) return fail(404, "tenders.notFound");

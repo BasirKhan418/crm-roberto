@@ -4,6 +4,7 @@ import { getTender, softDeleteTender } from "@/db/repository/tender";
 import { updateTenderInfo } from "@/db/repository/tender-response";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { failureResponse, internalError, readJson } from "@/lib/projects/http";
+import { ensureTenderZones } from "@/lib/tenders/zones-backfill";
 import { tenderFailureResponse, tenderNotFound, toTenderView } from "@/lib/tenders/http";
 import { buildValidationError } from "@/utils/api/validation";
 import { updateTenderInfoSchema } from "@/validators/tender.schema";
@@ -17,8 +18,16 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: "tenders", action: "view", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id } = await params;
-    const tender = await getTender({ companyId: auth.companyObjectId, id });
+    let tender = await getTender({ companyId: auth.companyObjectId, id });
     if (!tender) return tenderNotFound();
+    // Client list 23 Dec 2026 §1: an older import gets its missing price positions once (a file problem never blocks the page).
+    if (tender.status === "review" && !tender.zonesFilledAt) {
+      const current = tender;
+      tender = await ensureTenderZones(current).catch((error) => {
+        console.error("[tender-zones]", id, error);
+        return current;
+      });
+    }
     return NextResponse.json({ success: true, tender: toTenderView(tender) });
   } catch (error) {
     return internalError("GET /api/tenders/[id]", error);

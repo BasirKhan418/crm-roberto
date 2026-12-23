@@ -25,10 +25,12 @@ import { TenderOfferLetterPdf, type OfferLetterPdfData } from "@/lib/pdf/TenderO
 import { readStoredObject } from "@/lib/chat/storage";
 import { getStorageDriver } from "@/lib/storage/driver";
 import { buildCompanyStorageKey } from "@/lib/storage/keys";
-import { buildPricedFile } from "@/lib/tenders/priced-file";
+import { buildPricedFile, pricedCoverage } from "@/lib/tenders/priced-file";
+import { pricedFingerprint } from "@/lib/tenders/priced-fingerprint";
 import { computeTenderPricing, formatEuros, type PricingRow } from "@/lib/tenders/pricing";
 import { effectiveResponseStatus, TENDER_CLOSED_STATUSES } from "@/lib/tenders/response";
 import type { TenderZone } from "@/lib/tenders/zones";
+import { ensureTenderZones, printedOptionIds } from "@/lib/tenders/zones-backfill";
 
 type IdLike = string | mongoose.Types.ObjectId;
 const oid = (value: IdLike) => (typeof value === "string" ? new mongoose.Types.ObjectId(value) : value);
@@ -79,32 +81,42 @@ async function replaceStoredFile(params: { tender: TenderRecord; field: "pricedF
 }
 
 /** POST /api/tenders/[id]/priced-file: builds the priced copy of the original and keeps it on the tender. */
-export async function generatePricedFile(params: { companyId: IdLike; id: string; actorId: string }): Promise<TenderResult<{ file: TenderStoredFile; written: number; skipped: number; tender: TenderRecord }>> {
+export async function generatePricedFile(params: { companyId: IdLike; id: string; actorId: string }): Promise<TenderResult<{ file: TenderStoredFile; written: number; skipped: number; tender: TenderRecord; pricedCount: number; missing: string[] }>> {
   await ConnectDb();
-  const tender = await getTender({ companyId: params.companyId, id: params.id });
-  if (!tender) return fail(404, "tenders.notFound");
-  if (tender.status !== "review" && tender.status !== "validated") return fail(409, "tenderResponse.answer.notReady");
-  const bytes = await readStoredObject(tender.original.storageKey, ORIGINAL_MAX_BYTES);
+  const loaded = await getTender({ companyId: params.companyId, id: params.id });
+  if (!loaded) return fail(404, "tenders.notFound");
+  if (loaded.status !== "review" && loaded.status !== "validated") return fail(409, "tenderResponse.answer.notReady");
+  const bytes = new Uint8Array(await readStoredObject(loaded.original.storageKey, ORIGINAL_MAX_BYTES));
+  // Client list 23 Dec 2026 §1: every article gets a place, and the result says what is really in the file.
+  const tender = await ensureTenderZones(loaded, bytes);
+  const rows = pricingRows(tender);
+  const printedRowIds = await printedOptionIds(tender);
+  if (pricedCoverage({ rows, printedRowIds }, new Set()).pricedCount === 0 && !rows.some((row) => row.kind === "item" && !row.hidden && row.mention)) return fail(409, "tenderResponse.answer.noPrices");
   let priced;
   try {
     priced = await buildPricedFile({
-      bytes: new Uint8Array(bytes),
+      bytes,
       mimeType: tender.original.mimeType,
       fileName: tender.original.fileName,
-      rows: pricingRows(tender),
+      rows,
       zones: (tender.zones ?? []) as TenderZone[],
       settings: { adjustmentPercent: tender.pricing?.adjustmentPercent ?? 0, vatRate: tender.pricing?.vatRate ?? 17 },
       columnMap: tender.extraction?.columnMap ?? null,
+      printedRowIds,
     });
   } catch (error) {
     if ((error as Error)?.message === "unsupported_priced_format") return fail(400, "tenderResponse.answer.unsupportedFormat");
     throw error;
   }
-  const file = await storeGenerated(params.companyId, priced.fileName, priced.bytes, priced.mimeType);
+  const coverage = pricedCoverage({ rows, printedRowIds }, priced.writtenRowIds);
+  // An empty copy is never stored nor announced as ready; the previous file stays.
+  if (priced.written === 0 || (coverage.pricedCount > 0 && coverage.missing.length === coverage.pricedCount)) return fail(409, "tenderResponse.answer.nothingWritten");
+  const missing = coverage.missing.map((row) => row.number || (row.description ?? "").slice(0, 40));
+  const file = { ...(await storeGenerated(params.companyId, priced.fileName, priced.bytes, priced.mimeType)), fingerprint: pricedFingerprint(tender) };
   await replaceStoredFile({ tender, field: "pricedFile", file });
   await markTenderPricing({ companyId: params.companyId, tenderId: tender._id, actorId: params.actorId });
   emitActivityChanged({ userId: params.actorId, type: "updated" });
-  return { success: true, data: { file, written: priced.written, skipped: priced.skipped, tender: { ...tender, pricedFile: file } } };
+  return { success: true, data: { file, written: priced.written, skipped: priced.skipped, pricedCount: coverage.pricedCount, missing, tender: { ...tender, pricedFile: file } } };
 }
 
 function letterDate(value: Date, locale: TranslationLocale): string {
@@ -119,10 +131,10 @@ function letterDate(value: Date, locale: TranslationLocale): string {
 function letterRecipient(
   label: string,
   client: { name: string; rows: string[] } | null | undefined,
-  info: { contact?: { name?: string | null; email?: string | null } | null; senderEmail?: string | null } | null | undefined,
+  info: { contact?: { name?: string | null; email?: string | null } | null; senderEmail?: string | null; senderName?: string | null } | null | undefined,
   attention: (name: string) => string
 ): { label: string; name: string; rows: string[] } {
-  const contactName = info?.contact?.name?.trim() || "";
+  const contactName = info?.contact?.name?.trim() || info?.senderName?.trim() || "";
   const contactEmail = info?.contact?.email?.trim() || "";
   const sender = info?.senderEmail?.trim() || "";
   if (client?.name) return { label, name: client.name, rows: [...client.rows, ...(contactName ? [attention(contactName)] : [])] };

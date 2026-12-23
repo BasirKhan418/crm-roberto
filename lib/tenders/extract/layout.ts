@@ -23,7 +23,8 @@ export type PageItems = { page: number; items: PositionedItem[]; width?: number;
 
 type Segment = { text: string; x: number; right: number; top: number; bottom: number; confidence: number | null };
 type PhysicalLine = { page: number; top: number; bottom: number; segments: Segment[]; text: string };
-type ColumnSpan = { role: ColumnRole; left: number; right: number };
+/** `textRight`: right edge of the printed heading, to write a price inside its column (the last one is open-ended). */
+type ColumnSpan = { role: ColumnRole; left: number; right: number; textRight?: number };
 
 function median(values: number[]): number {
   if (values.length === 0) return 0;
@@ -116,7 +117,7 @@ function columnSpans(header: Segment[], roles: Partial<Record<ColumnRole, number
     const next = header[index + 1];
     const previous = header[index - 1];
     if (!role) return;
-    spans.push({ role, left: previous ? (previous.right + segment.x) / 2 : Number.NEGATIVE_INFINITY, right: next ? (segment.right + next.x) / 2 : Number.POSITIVE_INFINITY });
+    spans.push({ role, left: previous ? (previous.right + segment.x) / 2 : Number.NEGATIVE_INFINITY, right: next ? (segment.right + next.x) / 2 : Number.POSITIVE_INFINITY, textRight: Math.round(segment.right * 10) / 10 });
   });
   return spans;
 }
@@ -281,6 +282,7 @@ export function layoutPages(pages: PageItems[]): LayoutResult {
           }
         }
         raw.roleSpans = roleSpans;
+        raw.roleTextRights = Object.fromEntries(spans.flatMap((span) => (typeof span.textRight === "number" ? [[span.role, span.textRight]] : [])));
       }
       lines.push(raw);
     }

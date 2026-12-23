@@ -11,6 +11,7 @@ import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { DocumentInfoCard } from '@/components/tenders/document-info-card';
 import { OriginalViewer } from '@/components/tenders/original-viewer';
 import { RowsEditor } from '@/components/tenders/rows-editor';
+import { TenderSenderCard } from '@/components/tenders/SenderFields';
 import { TenderStatusBadge } from '@/components/tenders/TenderStatusBadge';
 import { ValidateDialog, type ValidateValues } from '@/components/tenders/validate-dialog';
 import {
@@ -386,6 +387,7 @@ export function ReviewWorkspace({
       </div>
       {editable ? <p className="hidden text-xs text-muted-foreground lg:block">{t('shortcuts')}</p> : canEdit ? null : <p className="text-xs text-muted-foreground">{t('readOnly')}</p>}
       <UnitDatalist locale={locale} />
+      <TenderSenderCard tender={tender} canEdit={canEdit} onSaved={onReload} />
       <DocumentInfoCard info={info} locale={locale} clientName={clientName} />
 
       {wide ? (

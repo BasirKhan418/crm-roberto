@@ -100,6 +100,8 @@ const TenderStoredFileSchema = new mongoose.Schema(
     mimeType: { type: String, required: true },
     sizeBytes: { type: Number, default: 0 },
     generatedAt: { type: Date, default: null },
+    // Priced bordereau: fingerprint of the prices and positions it was made from (lib/tenders/priced-fingerprint.ts).
+    fingerprint: { type: String, default: null },
   },
   { _id: false }
 );
@@ -144,6 +146,11 @@ const TenderDocumentSchema = new mongoose.Schema(
     // §2.2: typed by the user at import (nothing is read from the e-mail).
     response: {
       senderEmail: { type: String, default: null, trim: true, lowercase: true, maxlength: 254 },
+      // Client list 23 Dec 2026 §1: who sent it, linked to an existing contact when there is one.
+      senderName: { type: String, default: null, trim: true, maxlength: 120 },
+      senderPhone: { type: String, default: null, trim: true, maxlength: 40 },
+      senderClientId: { type: ObjectId, ref: "Client", default: null },
+      senderSupplierId: { type: ObjectId, ref: "Supplier", default: null },
       ccEmails: { type: [String], default: [] },
       contact: {
         name: { type: String, default: null, trim: true, maxlength: 120 },
@@ -162,6 +169,8 @@ const TenderDocumentSchema = new mongoose.Schema(
     // §2.3 / §2.4: the places where the prices are written on the original PDF.
     zones: { type: [TenderZoneSchema], default: [] },
     zonesDetectedAt: { type: Date, default: null },
+    // Client list 23 Dec 2026 §1: every article has been given a position (lib/tenders/zones-backfill.ts).
+    zonesFilledAt: { type: Date, default: null },
     // §2.4: global percentage under the TOTAL (negative = discount, positive = mark-up) and the cover letter.
     pricing: {
       adjustmentPercent: { type: Number, default: 0, min: -100, max: 1000 },

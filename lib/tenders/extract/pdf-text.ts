@@ -20,7 +20,9 @@ export async function readPdfTextItems(bytes: Uint8Array, onPage?: (page: number
         if (!("str" in item) || !item.str) continue;
         const [, , c, d, e, f] = item.transform as number[];
         const height = item.height || Math.hypot(c, d) || 10;
-        items.push({ text: item.str, x: e, y: viewport.height - f - height, width: item.width, height });
+        // As displayed: a page stored rotated, or cropped, is read the way the user sees it (client list 23 Dec 2026 §1).
+        const [x, baseline] = viewport.convertToViewportPoint(e, f) as [number, number];
+        items.push({ text: item.str, x, y: baseline - height, width: item.width, height });
       }
       pages.push({ page: pageNumber, items, width: viewport.width, height: viewport.height });
       page.cleanup();

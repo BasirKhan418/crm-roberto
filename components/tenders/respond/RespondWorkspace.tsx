@@ -13,6 +13,7 @@ import { PositionsTable, type SpecialKind } from '@/components/tenders/respond/P
 import { ZonePages } from '@/components/tenders/respond/ZonePages';
 import { TenderDeadlineBadge, TenderResponseBadge } from '@/components/tenders/TenderResponseBadge';
 import { ValidateDialog, type ValidateValues } from '@/components/tenders/validate-dialog';
+import { TenderSenderCard } from '@/components/tenders/SenderFields';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -265,14 +266,19 @@ export function RespondWorkspace({
   async function generate(kindOf: 'priced' | 'letter') {
     if (dirty && !(await save())) return;
     setBusy(kindOf);
-    const result = await sendBusinessRequest<{ written?: number; skipped?: number }>(`/api/tenders/${tender._id}/${kindOf === 'priced' ? 'priced-file' : 'offer-letter'}${kindOf === 'letter' ? `?locale=${locale}` : ''}`, 'POST', {});
+    const result = await sendBusinessRequest<{ pricedCount?: number; missing?: string[] }>(`/api/tenders/${tender._id}/${kindOf === 'priced' ? 'priced-file' : 'offer-letter'}${kindOf === 'letter' ? `?locale=${locale}` : ''}`, 'POST', {});
     setBusy(null);
     if (!result.ok) {
       toast.error(apiMessageText(locale, result.message));
       return;
     }
     if (kindOf === 'priced') {
-      toast.success(t('pricedReady', { written: result.data.written ?? 0 }), { description: result.data.skipped ? t('pricedSkipped', { count: result.data.skipped }) : undefined });
+      const total = result.data.pricedCount ?? 0;
+      const missing = result.data.missing ?? [];
+      const values = { count: total - missing.length, total };
+      // « Ready » only when every priced article is in the document (client list 23 Dec 2026 §1).
+      if (missing.length) toast.warning(t('pricedPartial', values), { description: t('pricedMissing', { list: missing.slice(0, 12).join(', ') + (missing.length > 12 ? '…' : '') }), duration: 12000 });
+      else toast.success(t('pricedReady', values), { description: pricing.missingPriceRowIds.length ? t('pricedUnpriced', { count: pricing.missingPriceRowIds.length }) : undefined });
     } else toast.success(t('letterReady'));
     await onReload();
   }
@@ -345,7 +351,7 @@ export function RespondWorkspace({
           </a>
         </Button>
         {kind && editable ? (
-          <Button type="button" variant={editZones ? 'default' : 'outline'} size="sm" aria-pressed={editZones} onClick={() => setEditZones((value) => !value)} data-testid="respond-edit-zones">
+          <Button type="button" variant={editZones ? 'default' : 'ghost'} size="sm" aria-pressed={editZones} onClick={() => setEditZones((value) => !value)} data-testid="respond-edit-zones">
             <MoveIcon className="size-4" aria-hidden />
             {editZones ? t('doneZones') : t('editZones')}
           </Button>
@@ -591,6 +597,7 @@ export function RespondWorkspace({
   return (
     <div className="flex flex-col gap-3">
       {header}
+      <TenderSenderCard tender={tender} canEdit={canEdit} onSaved={onReload} />
       {editZones ? <p className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-100">{t('editZonesHint')}</p> : null}
       {wide ? (
         <div className="grid h-[calc(100dvh-15rem)] min-h-[520px] grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] overflow-hidden rounded-2xl border bg-card">

@@ -7,12 +7,13 @@
  *  - « À REPORTER : …… » (bottom of a page) → carry_forward; « REPORT : …… » (top of the next page) → carried;
  *    « TOTAL … : …… » → total.
  *
- * Zones are in PDF points, top-left origin. Scans (OCR, pixel units) get no automatic zones: the user places them on
- * the response screen. Every zone can be moved, resized or removed by the user afterwards.
+ * Zones are in the units of `pages`, top-left origin (scans: pixels, converted by the pipeline). An article without a
+ * dotted field nor a price column gets its position from zones-fill.ts. Every zone can be moved by the user afterwards.
  */
 import type { DraftRow } from "@/lib/tenders/classify";
 import type { RawLine } from "@/lib/tenders/extract/types";
 import { clampZoneBox, isDottedField, subtotalKindOf, type TenderZone, type TenderZoneKind } from "@/lib/tenders/zones";
+import { priceColumnRight } from "@/lib/tenders/zones-fill";
 
 type Box = [number, number, number, number];
 type Page = { page: number; width: number; height: number };
@@ -59,13 +60,18 @@ function zoneFromColumn(line: RawLine, role: "unitPrice" | "total", page: Page):
   const bbox = line.sourceRef.bbox;
   if (!span || !bbox) return null;
   const left = span[0];
-  const right = span[1] ?? page.width - 20;
+  const right = priceColumnRight(left, span[1], line.roleTextRights?.[role], page.width);
   if (!(right > left)) return null;
   return [left + PAD, bbox[1], right - left - 2 * PAD, Math.max(bbox[3], 8)];
 }
 
+/** « TOTAL HT » printed with an empty amount cell: a place for the total (a TTC, VAT or lot total is not). */
+function isBlankTotal(line: RawLine): boolean {
+  return Boolean(line.roleSpans?.total) && /^total(\s+(g[ée]n[ée]ral|h\.?\s*t\.?(v\.?a\.?)?|hors\s+(taxes?|tva)|du\s+bordereau))*\s*:?$/iu.test(line.text.trim());
+}
+
 /** The line of a position that carries its quantity (wrapped designations: the line with the numbers). */
-function quantityLine(draft: DraftRow, lines: readonly RawLine[]): RawLine | null {
+export function quantityLine(draft: DraftRow, lines: readonly RawLine[]): RawLine | null {
   const own = draft.sourceLineIndexes.map((index) => lines[index]).filter(Boolean);
   return own.find((line) => line.columns?.quantity || line.columns?.unit) ?? own.find((line) => cellsOf(line).some((cell) => isDottedField(cell.text))) ?? own[0] ?? null;
 }
@@ -127,7 +133,7 @@ export function detectZones(params: { lines: readonly RawLine[]; drafts: readonl
     const page = pageNumber ? pageOf.get(pageNumber) : undefined;
     if (!page) return;
     const dotted = cellsOf(line).filter((cell) => isDottedField(cell.text));
-    const area = dotted.length > 0 ? union(dotted.map((cell) => cell.box)) : kind === "total" ? null : zoneFromColumn(line, "total", page);
+    const area = dotted.length > 0 ? union(dotted.map((cell) => cell.box)) : kind === "total" && !isBlankTotal(line) ? null : zoneFromColumn(line, "total", page);
     // A « Total » without a fill-in field is a printed total (an existing quote document), not a zone to fill.
     if (!area) return;
     add(kind === "carry_forward" ? "carry_forward" : kind === "carried" ? "carried" : "total", null, pageNumber, area);

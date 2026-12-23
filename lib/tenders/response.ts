@@ -50,6 +50,10 @@ export type TenderAttachmentView = {
 
 export type TenderResponseInfo = {
   senderEmail: string | null;
+  senderName: string | null;
+  senderPhone: string | null;
+  senderClientId: string | null;
+  senderSupplierId: string | null;
   ccEmails: string[];
   contact: { name: string | null; email: string | null; phone: string | null };
   projectReference: string | null;
@@ -63,6 +67,10 @@ export type TenderResponseInfo = {
 
 export const EMPTY_TENDER_RESPONSE_INFO: TenderResponseInfo = {
   senderEmail: null,
+  senderName: null,
+  senderPhone: null,
+  senderClientId: null,
+  senderSupplierId: null,
   ccEmails: [],
   contact: { name: null, email: null, phone: null },
   projectReference: null,

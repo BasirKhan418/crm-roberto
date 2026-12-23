@@ -19,22 +19,24 @@ type Match = { _id: string; kind: 'client' | 'supplier'; name: string; roles: Cl
 const recordUrl = (match: Match) => `/${match.kind === 'client' ? 'clients' : 'suppliers'}/${match._id}`;
 
 /**
- * Shown while a contact is being created: the same name or VAT number already exists, so the roles chosen here can be
+ * Shown while a contact is being created: the same name, VAT number or e-mail already exists, so the roles chosen here can be
  * added to that record instead of creating a duplicate.
  */
 export function DuplicateContactNotice({
   name,
   vatNumber,
+  email,
   roles,
   onDone,
   onUseExisting,
 }: {
   name: string;
   vatNumber?: string;
+  email?: string;
   roles: ClientRole[];
   onDone: () => void;
   /** Form opened from another one (choosing the client of a quote): the existing contact is chosen, the page stays. */
-  onUseExisting?: (clientId: string) => void;
+  onUseExisting?: (clientId: string, name: string) => void;
 }) {
   const { locale } = useLocale();
   const router = useRouter();
@@ -45,6 +47,7 @@ export function DuplicateContactNotice({
     const params = new URLSearchParams();
     if (name.trim().length > 1) params.set('name', name.trim());
     if ((vatNumber ?? '').trim().length > 3) params.set('vatNumber', (vatNumber ?? '').trim());
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((email ?? '').trim())) params.set('email', (email ?? '').trim());
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       if (params.size === 0) return setMatches([]);
@@ -60,7 +63,7 @@ export function DuplicateContactNotice({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [name, vatNumber]);
+  }, [name, vatNumber, email]);
 
   const wanted: ClientRole[] = roles.length > 0 ? roles : ['client'];
   // A contact without a role is an ordinary client: it keeps being one.
@@ -71,7 +74,7 @@ export function DuplicateContactNotice({
   async function addRoles(match: Match) {
     if (hasAll(match) && onUseExisting && match.kind === 'client') {
       onDone();
-      onUseExisting(match._id);
+      onUseExisting(match._id, match.name);
       return;
     }
     setSaving(match._id);
@@ -87,7 +90,7 @@ export function DuplicateContactNotice({
       toast.success(translate(locale, 'contacts.duplicate.added', { name: match.name }));
       onDone();
       const clientId = match.kind === 'client' ? match._id : body.data?.clientId;
-      if (onUseExisting && clientId) onUseExisting(String(clientId));
+      if (onUseExisting && clientId) onUseExisting(String(clientId), match.name);
       else router.push(clientId ? `/clients/${String(clientId)}` : recordUrl(match));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : translate(locale, 'contacts.duplicate.failed'));

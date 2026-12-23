@@ -78,7 +78,7 @@ export type TenderDetail = {
   offerLetter?: TenderGeneratedFile | null;
 };
 
-export type TenderGeneratedFile = { fileName: string; mimeType: string; sizeBytes: number; generatedAt: string | null };
+export type TenderGeneratedFile = { fileName: string; mimeType: string; sizeBytes: number; generatedAt: string | null; /** Prices changed since the priced file was made. */ stale?: boolean };
 
 type StatusResponse = {
   success: boolean;

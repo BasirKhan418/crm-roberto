@@ -130,7 +130,7 @@ export function ZonePages({ url, kind, ...layer }: ZoneLayerProps & { url: strin
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const widest = pages.reduce((max, size) => Math.max(max, size.width), 0);
+  const widest = pages.reduce((max, size, pageIndex) => Math.max(max, shownWidth(size, pageIndex + 1, layer.zones)), 0);
   const fallback = kind === 'pdf' ? 1.25 : widest ? Math.min(1, 800 / widest) : 1;
   const baseScale = available > 0 && widest > 0 ? Math.min(kind === 'pdf' ? 1.6 : 1, available / widest) : fallback;
   const scale = baseScale * zoom;
@@ -181,6 +181,12 @@ export function ZonePages({ url, kind, ...layer }: ZoneLayerProps & { url: strin
 const MIN_HIT_PX = 14;
 const TYPING_HEIGHT_PX = 26;
 
+/** Width shown for a page: the prices of a bordereau without price columns go on added paper, right of the page. */
+function shownWidth(size: PageSize, page: number, zones: readonly TenderZone[]): number {
+  const right = zones.reduce((max, zone) => (zone.page === page ? Math.max(max, zone.bbox[0] + zone.bbox[2]) : max), 0);
+  return right > size.width ? right + 10 : size.width;
+}
+
 /** Box of a zone input: at least MIN_HIT_PX high to be clickable, and a comfortable size while it is being typed in
  * (price zones keep their right edge, text zones their left edge, both stay centred on the dotted line). */
 function inputBox(style: { left: number; top: number; width: number; height: number }, fontSize: number, numeric: boolean, typing: boolean): CSSProperties {
@@ -197,9 +203,10 @@ function inputBox(style: { left: number; top: number; width: number; height: num
   };
 }
 
-function PageWithZones({ page, size, scale, layer, children }: { page: number; size: PageSize; scale: number; layer: ZoneLayerProps; children: React.ReactNode }) {
+function PageWithZones({ page, size: pageSize, scale, layer, children }: { page: number; size: PageSize; scale: number; layer: ZoneLayerProps; children: React.ReactNode }) {
   const { zones, onZonesChange, rowsById, pricing, itemRows, editable, editZones, selectedRowId, onSelectRow, onPrice, onProduct, locale, t } = layer;
   const pageZones = useMemo(() => zones.filter((zone) => zone.page === page), [zones, page]);
+  const size = { width: shownWidth(pageSize, page, zones), height: pageSize.height };
   const [drag, setDrag] = useState<(Drag & { bbox: [number, number, number, number]; live: [number, number, number, number] }) | null>(null);
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
   // The zone being typed in grows to a comfortable size: at 100 % a dotted field is only ~6 px high (browser re-test 22 Dec).
@@ -261,8 +268,10 @@ function PageWithZones({ page, size, scale, layer, children }: { page: number; s
   }
 
   return (
-    <div className="relative shadow" style={{ width: size.width * scale, height: size.height * scale }} data-testid={`respond-page-${page}`}>
-      {children}
+    <div className="relative bg-white shadow" style={{ width: size.width * scale, height: size.height * scale }} data-testid={`respond-page-${page}`}>
+      <div className="absolute inset-y-0 left-0" style={{ width: pageSize.width * scale }}>
+        {children}
+      </div>
       <div
         ref={overlayRef}
         className={cn('absolute inset-0', editZones && editable && 'cursor-crosshair')}

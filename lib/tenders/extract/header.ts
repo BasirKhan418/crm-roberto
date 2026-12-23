@@ -30,8 +30,8 @@ const SYNONYMS: Record<ColumnRole, RegExp> = {
   description: /^(designation|designations|libelle|description|ouvrage|ouvrages|nature des travaux|prestation|prestations|designation des ouvrages|description des travaux|intitule)$/,
   unit: /^(u|un|unite|unites|unit|units|uom)$/,
   quantity: /^(qte|qtes|quantite|quantites|qty|quantity|quantities|quant|qt)$/,
-  unitPrice: /^(pu|p u|pu ht|p u ht|p u h t|pu h t|prix unitaire|prix unitaire ht|prix unitaire h t|prix unit|prix unit ht|prix unit h t|prix u ht|prix ht|prix|unit price|unit rate|rate|price)$/,
-  total: /^(montant|montant ht|montant h t|total|total ht|total h t|prix total|prix total ht|amount|montant total|montant total ht|total price)$/,
+  unitPrice: /^(?:(?:pu|p u|prix|prix unitaires?|prix unit|prix u)(?: (?:ht|h t|htva|h tva|hors tva|hors taxes?))?|unit price|unit rate|rate|price)$/,
+  total: /^(?:(?:montants?|total|totaux|prix total|prix totaux|montant total)(?: (?:ht|h t|htva|h tva|hors tva|hors taxes?))?|amount|total price)$/,
   vat: /^(tva|t v a|taux tva|taux de tva|tx tva|vat|vat rate)$/,
 };
 

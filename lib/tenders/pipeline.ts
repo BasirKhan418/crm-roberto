@@ -8,7 +8,7 @@ import { randomUUID } from "crypto";
 
 import type { TenderRowRecord } from "@/db/repository/tender";
 import { shouldUseAi, structureWithAi } from "@/lib/tenders/ai-structure";
-import { classifyLines, finalizeRows } from "@/lib/tenders/classify";
+import { classifyLines, finalizeRows, type DraftRow } from "@/lib/tenders/classify";
 import { detectDocumentInfo, type TenderDocumentInfo } from "@/lib/tenders/document-info";
 import type { TenderSourceType } from "@/lib/tenders/constants";
 import { TenderExtractionError } from "@/lib/tenders/errors";
@@ -17,7 +17,8 @@ import { extractDocx } from "@/lib/tenders/extract/docx";
 import { extractOcr } from "@/lib/tenders/extract/ocr";
 import { extractPdfText } from "@/lib/tenders/extract/pdf-text";
 import type { TenderZone } from "@/lib/tenders/zones";
-import { detectZones } from "@/lib/tenders/zones-detect";
+import { fillMissingZones, zoneUnitScale } from "@/lib/tenders/zones-fill";
+import { detectZones, quantityLine } from "@/lib/tenders/zones-detect";
 import type { EngineResult } from "@/lib/tenders/extract/types";
 import { extractXlsx } from "@/lib/tenders/extract/xlsx";
 import { mergeAiRows, type ValidationReport } from "@/lib/tenders/validate";
@@ -95,6 +96,29 @@ export async function runEngine(input: PipelineInput): Promise<EngineResult> {
   }
 }
 
+/** The detected fields and columns, then a position for every article left (client list 23 Dec 2026 §1). */
+function priceZones(params: { engine: EngineResult; drafts: DraftRow[]; rows: TenderRowRecord[]; sourceType: string; pages: NonNullable<EngineResult["pages"]> }): TenderZone[] {
+  const { engine, drafts, rows, sourceType } = params;
+  // OCR boxes are pixels of the rendered page: the zones are stored in the units of the original's pages.
+  const scale = zoneUnitScale(sourceType);
+  const detected = detectZones({ lines: engine.lines, drafts, rowIds: rows.map((row) => row.rowId), pages: params.pages, makeId: randomUUID }).map((zone) => ({
+    ...zone,
+    bbox: zone.bbox.map((value) => Math.round(value * scale * 100) / 100) as TenderZone["bbox"],
+  }));
+  const filled = fillMissingZones({
+    // A wrapped article: its price goes on the line of its quantity.
+    rows: rows.map((row, index) => (row.kind === "item" ? { ...row, sourceRef: quantityLine(drafts[index], engine.lines)?.sourceRef ?? row.sourceRef } : row)),
+    zones: detected,
+    columnMap: engine.columnMap,
+    pages: params.pages.map((page) => ({ page: page.page, width: page.width * scale, height: page.height * scale })),
+    sourceType,
+    printedRowIds: new Set(rows.filter((row) => row.option && row.unitPriceExcludingTax !== null).map((row) => row.rowId)),
+    occupied: engine.lines.filter((line) => line.columns?.quantity || line.columns?.unit).map((line) => line.sourceRef),
+    makeId: randomUUID,
+  });
+  return [...detected, ...filled];
+}
+
 export async function runTenderPipeline(input: PipelineInput): Promise<PipelineResult> {
   await input.onProgress?.(5);
   const engine = await runEngine(input);
@@ -123,7 +147,7 @@ export async function runTenderPipeline(input: PipelineInput): Promise<PipelineR
   await input.onProgress?.(95);
   const sourceTexts = drafts.map((draft) => draft.sourceLineIndexes.map((index) => engine.lines[index]?.text ?? "").join(" ") || null);
   const { rows, documentInfo } = applyDocumentInfo(finalizeRows(drafts), sourceTexts);
-  const zones = engine.pages?.length ? detectZones({ lines: engine.lines, drafts, rowIds: rows.map((row) => row.rowId), pages: engine.pages, makeId: randomUUID }) : [];
+  const zones = engine.pages?.length ? priceZones({ engine, drafts, rows, sourceType: input.sourceType, pages: engine.pages }) : [];
   return {
     rows,
     documentInfo,

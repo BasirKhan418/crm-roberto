@@ -6,8 +6,8 @@ import { internalError } from '@/lib/projects/http';
 import { getEffectiveModulePermissions } from '@/lib/role-matrix';
 
 /**
- * GET /api/contacts/match?name&vatNumber (clients:view): contacts of the company that already have this name (case and
- * accents ignored) or VAT number. Asked by the forms before a contact is created, to offer the existing one.
+ * GET /api/contacts/match?name&vatNumber&email (clients:view): contacts of the company that already have this name (case and
+ * accents ignored), VAT number or e-mail. Asked by the forms before a contact is created, to offer the existing one.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -19,6 +19,7 @@ export async function GET(request: NextRequest) {
       scope: auth.tenant,
       name: (params.get('name') ?? '').slice(0, 200),
       vatNumber: (params.get('vatNumber') ?? '').slice(0, 60),
+      email: (params.get('email') ?? '').slice(0, 254),
       includeClients: true,
       includeSuppliers: suppliers.canView,
     });

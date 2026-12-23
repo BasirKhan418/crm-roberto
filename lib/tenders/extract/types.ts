@@ -36,6 +36,8 @@ export type RawLine = {
    */
   cellBoxes?: number[][];
   roleSpans?: Partial<Record<ColumnRole, [number, number | null]>>;
+  /** Right edge of the printed heading of each column. */
+  roleTextRights?: Partial<Record<ColumnRole, number>>;
   /** Physical line (PDF/OCR) vs logical row (XLSX/CSV/DOCX table): only physical lines can wrap. */
   physical?: boolean;
   sourceRef: SourceRef;
@@ -54,7 +56,7 @@ export type EngineResult = {
   headerDetected: boolean;
   ocrMeanConfidence: number | null;
   method: string[];
-  /** Client spec 21 Dec 2026 §2.3: size of each page in PDF points (PDFs with a text layer only). */
+  /** Client spec 21 Dec 2026 §2.3: size of each page (PDF points; pixels for the OCR engine). */
   pages?: Array<{ page: number; width: number; height: number }>;
 };
 

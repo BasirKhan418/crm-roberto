@@ -99,6 +99,16 @@ export const contactsMessages: { en: Record<string, Tree>; fr: Record<string, Tr
       },
       supplierRoleForbidden: 'You cannot create suppliers: ask an administrator to add the "Supplier" or "Subcontractor" role.',
       clientRoleForbidden: 'You cannot create or edit clients: ask an administrator to add these roles.',
+      link: {
+        found: 'Existing contacts:',
+        none: 'No contact with this e-mail yet.',
+        pick: 'Link',
+        linkTo: 'Link to {name}',
+        linked: 'Linked to a contact record',
+        linkedTo: 'Linked to the record of {name}',
+        unlink: 'Unlink',
+        create: 'Create the contact',
+      },
       duplicate: {
         title: 'This company already exists',
         hint: 'Add the role to the existing record instead of creating a second one.',
@@ -303,6 +313,16 @@ export const contactsMessages: { en: Record<string, Tree>; fr: Record<string, Tr
       },
       supplierRoleForbidden: 'Vous ne pouvez pas créer de fournisseur : demandez à un administrateur d’ajouter le rôle « Fournisseur » ou « Sous-traitant ».',
       clientRoleForbidden: 'Vous ne pouvez pas créer ou modifier de client : demandez à un administrateur d’ajouter ces rôles.',
+      link: {
+        found: 'Contacts existants :',
+        none: 'Aucun contact avec cet e-mail.',
+        pick: 'Lier',
+        linkTo: 'Lier à {name}',
+        linked: 'Lié à une fiche contact',
+        linkedTo: 'Lié à la fiche de {name}',
+        unlink: 'Délier',
+        create: 'Créer le contact',
+      },
       duplicate: {
         title: 'Cette entreprise existe déjà',
         hint: 'Ajoutez le rôle à la fiche existante plutôt que d’en créer une deuxième.',

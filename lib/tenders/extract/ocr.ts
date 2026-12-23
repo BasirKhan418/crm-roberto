@@ -7,12 +7,30 @@
 import { pdf } from "pdf-to-img";
 import { createWorker, PSM } from "tesseract.js";
 
-import { convertHeicToPng } from "@/lib/media/heic";
 import { layoutPages, type PageItems } from "@/lib/tenders/extract/layout";
 import type { EngineResult } from "@/lib/tenders/extract/types";
+import { uprightImage } from "@/lib/tenders/original-image";
 
 export const OCR_DPI = 200;
 export const OCR_LANGUAGES = "fra+eng";
+
+/** Width and height of a PNG or JPEG (header bytes); null when it is neither. */
+export function imageSize(bytes: Uint8Array): { width: number; height: number } | null {
+  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (buffer.length > 24 && buffer.readUInt32BE(0) === 0x89504e47) return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+  if (buffer.length < 4 || buffer.readUInt16BE(0) !== 0xffd8) return null;
+  for (let at = 2; at + 9 < buffer.length; ) {
+    if (buffer[at] !== 0xff) return null;
+    const marker = buffer[at + 1];
+    if (marker === 0xff) {
+      at += 1;
+      continue;
+    }
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return { width: buffer.readUInt16BE(at + 7), height: buffer.readUInt16BE(at + 5) };
+    at += 2 + buffer.readUInt16BE(at + 2);
+  }
+  return null;
+}
 
 async function toImages(bytes: Uint8Array, mimeType: string): Promise<Buffer[]> {
   if (mimeType === "application/pdf") {
@@ -25,10 +43,7 @@ async function toImages(bytes: Uint8Array, mimeType: string): Promise<Buffer[]> 
     }
     return pages;
   }
-  if (mimeType === "image/heic") {
-    return [await convertHeicToPng(bytes)];
-  }
-  return [Buffer.from(bytes)];
+  return [(await uprightImage(bytes, mimeType)).bytes];
 }
 
 export async function extractOcr(
@@ -73,5 +88,10 @@ export async function extractOcr(
     headerDetected: layout.headerDetected,
     ocrMeanConfidence: confidences.length ? Math.round((confidences.reduce((sum, value) => sum + value, 0) / confidences.length) * 1000) / 1000 : null,
     method: ["ocr"],
+    // Client list 23 Dec 2026 §1: page sizes (pixels of the rendered page), to place the prices on scans and photos.
+    pages: images.flatMap((image, index) => {
+      const size = imageSize(image);
+      return size ? [{ page: index + 1, ...size }] : [];
+    }),
   };
 }

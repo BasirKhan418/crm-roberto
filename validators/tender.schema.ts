@@ -52,6 +52,10 @@ const optionalDay = z.preprocess(emptyToNull, z.string().regex(/^\d{4}-\d{2}-\d{
 export const tenderResponseInfoSchema = z
   .object({
     senderEmail: optionalEmail,
+    senderName: optionalShort(120),
+    senderPhone: optionalShort(40),
+    senderClientId: optionalRef,
+    senderSupplierId: optionalRef,
     ccEmails: z
       .array(email)
       .max(TENDER_CC_MAX, i18nKey("tenderResponse.validation.tooManyCc"))

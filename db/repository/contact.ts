@@ -79,12 +79,14 @@ function validId(value: unknown): boolean {
 
 const cleaned = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
 
-function identityFilter(nameFields: readonly string[], identity: { name?: string | null; vatNumber?: string | null }): Record<string, unknown> | null {
+function identityFilter(nameFields: readonly string[], identity: { name?: string | null; vatNumber?: string | null; email?: string | null }): Record<string, unknown> | null {
   const or: Record<string, unknown>[] = [];
   const name = cleaned(identity.name);
   const vat = cleaned(identity.vatNumber);
   if (name) or.push(...nameFields.map((field) => ({ [field]: name })));
   if (vat) or.push({ vatNumber: vat });
+  const email = cleaned(identity.email);
+  if (email) or.push({ email });
   return or.length > 0 ? { $or: or } : null;
 }
 
@@ -396,8 +398,8 @@ export async function listAllContacts(params: { scope: TenantScope; search?: str
 
 export type ContactMatch = { _id: string; kind: 'client' | 'supplier'; name: string; roles: ClientRole[] };
 
-/** Contacts that already exist for this name or VAT number, asked before a new one is created. */
-export async function findContactMatches(params: { scope: TenantScope; name?: string | null; vatNumber?: string | null; includeClients: boolean; includeSuppliers: boolean }): Promise<ContactMatch[]> {
+/** Contacts that already exist for this name, VAT number or e-mail, asked before a new one is created. */
+export async function findContactMatches(params: { scope: TenantScope; name?: string | null; vatNumber?: string | null; email?: string | null; includeClients: boolean; includeSuppliers: boolean }): Promise<ContactMatch[]> {
   const same = identityFilter(['fullName', 'companyName'], params);
   if (!same) return [];
   await ConnectDb();
@@ -413,6 +415,14 @@ export async function findContactMatches(params: { scope: TenantScope; name?: st
     ...clients.map((row) => ({ _id: String(row._id), kind: 'client' as const, name: row.fullName, roles: clientRolesOf(row.roles) })),
     ...suppliers.map((row) => ({ _id: String(row._id), kind: 'supplier' as const, name: row.fullName, roles: ['supplier' as const] })),
   ];
+}
+
+/** Client list 23 Dec 2026 §9: the one record with this e-mail (null when there is none, or more than one). */
+export async function findContactByEmail(params: { scope: TenantScope; email: string }): Promise<{ clientId: ObjectIdT | null; supplierId: ObjectIdT | null } | null> {
+  const matches = await findContactMatches({ scope: params.scope, email: params.email, includeClients: true, includeSuppliers: true });
+  if (matches.length !== 1) return null;
+  const id = new mongoose.Types.ObjectId(matches[0]._id);
+  return matches[0].kind === 'client' ? { clientId: id, supplierId: null } : { clientId: null, supplierId: id };
 }
 
 /** Category filter of the clients list; unknown values are ignored by the route. */

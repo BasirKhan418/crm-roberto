@@ -5,6 +5,7 @@ import { useState, type FormEvent } from 'react';
 import { Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { DuplicateContactNotice } from '@/components/contacts/DuplicateContactNotice';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -24,15 +25,22 @@ export function QuickClientDialog({
   open,
   onOpenChange,
   defaultEmail,
+  defaultName,
+  defaultPhone,
+  purpose = 'client',
   onCreated,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   defaultEmail?: string | null;
+  defaultName?: string | null;
+  defaultPhone?: string | null;
+  /** "contact": the sender of a tender, not (yet) a client. */
+  purpose?: 'client' | 'contact';
   onCreated: (client: QuickClient) => void;
 }) {
   const { locale } = useLocale();
-  const t = (key: string) => translate(locale, `tenderResponse.quickClient.${key}`);
+  const t = (key: string) => translate(locale, `tenderResponse.${purpose === 'contact' ? 'quickContact' : 'quickClient'}.${key}`);
   const [companyName, setCompanyName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -45,9 +53,9 @@ export function QuickClientDialog({
   if (open !== openedWith) {
     setOpenedWith(open);
     if (open) {
-      setCompanyName('');
+      setCompanyName(defaultName?.trim() ?? '');
       setEmail(defaultEmail?.trim() ?? '');
-      setPhone('');
+      setPhone(defaultPhone?.trim() ?? '');
       setCity('');
       setErrors({});
     }
@@ -68,6 +76,7 @@ export function QuickClientDialog({
       fullName: companyName.trim(),
       email: email.trim() || undefined,
       phone: phone.trim() || undefined,
+      ...(purpose === 'contact' ? { roles: ['prospect'] } : {}),
       addressDetails: city.trim() ? { city: city.trim() } : undefined,
     });
     setSaving(false);
@@ -115,6 +124,18 @@ export function QuickClientDialog({
           <DialogDescription>{t('description')}</DialogDescription>
         </DialogHeader>
         <form id="quick-client-form" className="space-y-3" noValidate onSubmit={(event) => void submit(event)}>
+          {open ? (
+            <DuplicateContactNotice
+              name={companyName}
+              email={email}
+              roles={[]}
+              onDone={() => undefined}
+              onUseExisting={(clientId, name) => {
+                onCreated({ _id: clientId, fullName: name });
+                onOpenChange(false);
+              }}
+            />
+          ) : null}
           {field('companyName', t('companyName'), companyName, setCompanyName, { autoComplete: 'organization', required: true })}
           {field('email', t('email'), email, setEmail, { type: 'email', autoComplete: 'email' })}
           {field('phone', t('phone'), phone, setPhone, { type: 'tel', autoComplete: 'tel' })}

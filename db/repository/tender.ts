@@ -6,6 +6,7 @@ import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
 import Client from "@/db/models/Client";
+import Supplier from "@/db/models/Supplier";
 import Project from "@/db/models/Project";
 import TenderDocument from "@/db/models/TenderDocument";
 import { recordAuditLog } from "@/db/repository/audit";
@@ -117,13 +118,17 @@ export type TenderAttachmentRecord = {
   uploadedBy: ObjectIdT | null;
 };
 
-export type TenderStoredFile = { storageKey: string; fileName: string; mimeType: string; sizeBytes: number; generatedAt: Date | null };
+export type TenderStoredFile = { storageKey: string; fileName: string; mimeType: string; sizeBytes: number; generatedAt: Date | null; fingerprint?: string | null };
 
 /** Client spec 21 Dec 2026 §2 (AO): the answer to the general contractor (absent on older tenders). */
 export type TenderResponseFields = {
   responseStatus?: TenderResponseStatus | null;
   response?: {
     senderEmail?: string | null;
+    senderName?: string | null;
+    senderPhone?: string | null;
+    senderClientId?: ObjectIdT | null;
+    senderSupplierId?: ObjectIdT | null;
     ccEmails?: string[];
     contact?: { name?: string | null; email?: string | null; phone?: string | null } | null;
     projectReference?: string | null;
@@ -136,6 +141,7 @@ export type TenderResponseFields = {
   } | null;
   zones?: TenderZone[];
   zonesDetectedAt?: Date | null;
+  zonesFilledAt?: Date | null;
   pricing?: { adjustmentPercent?: number; vatRate?: number; validityDays?: number; leadTime?: string | null; reservations?: string | null; updatedAt?: Date | null } | null;
   pricedFile?: TenderStoredFile | null;
   offerLetter?: TenderStoredFile | null;
@@ -223,6 +229,13 @@ export async function resolveReferences(params: {
   };
 }
 
+/** Client list 23 Dec 2026 §1: the contact linked as sender must be one of the company's. */
+export async function checkSenderLink(scope: TenantScope, sender: { senderClientId?: unknown; senderSupplierId?: unknown } | null | undefined): Promise<Failure | null> {
+  if (sender?.senderClientId && !(await Client.exists(scopedFilter(scope, "user", { _id: oid(String(sender.senderClientId)) })))) return fail(400, "tenders.invalidReference", "response.senderClientId");
+  if (sender?.senderSupplierId && !(await Supplier.exists(scopedFilter(scope, "user", { _id: oid(String(sender.senderSupplierId)) })))) return fail(400, "tenders.invalidReference", "response.senderSupplierId");
+  return null;
+}
+
 // ── create ───────────────────────────────────────────────────────────────────
 
 export async function createTender(params: {
@@ -242,6 +255,8 @@ export async function createTender(params: {
   const companyId = oid(params.companyId);
   const refs = await resolveReferences({ companyId, scope: params.scope, clientId: params.clientId, projectId: params.projectId });
   if (!refs.ok) return refs.failure;
+  const senderFailure = await checkSenderLink(params.scope, params.response);
+  if (senderFailure) return senderFailure;
 
   const duplicate = await TenderDocument.findOne({ companyId, "original.sha256": params.original.sha256, deletedAt: null })
     .select("_id")

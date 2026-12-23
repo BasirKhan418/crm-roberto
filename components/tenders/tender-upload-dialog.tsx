@@ -13,6 +13,7 @@ import { QuickClientDialog } from '@/components/clients/QuickClientDialog';
 import { EmailChipsInput } from '@/components/invoices/EmailChipsInput';
 import { useNavigationGuard } from '@/components/navigation/NavigationGuardProvider';
 import ClientPicker from '@/components/quotes/ClientPicker';
+import { EMPTY_SENDER, SenderFields, senderInput, type SenderValue } from '@/components/tenders/SenderFields';
 import { Button } from '@/components/ui/button';
 import { FileDropZone } from '@/components/ui/file-drop-zone';
 import { Input } from '@/components/ui/input';
@@ -37,7 +38,6 @@ type PendingAttachment = { localId: string; fileName: string; mimeType: string; 
 
 /** §2.2: the information typed at import (nothing is read from the e-mail). */
 type ImportInfo = {
-  senderEmail: string;
   ccEmails: string[];
   contactName: string;
   contactEmail: string;
@@ -48,7 +48,7 @@ type ImportInfo = {
   submissionDeadline: string;
   plannedStartDate: string;
 };
-const EMPTY_INFO: ImportInfo = { senderEmail: '', ccEmails: [], contactName: '', contactEmail: '', contactPhone: '', projectReference: '', siteLocation: '', lot: '', submissionDeadline: '', plannedStartDate: '' };
+const EMPTY_INFO: ImportInfo = { ccEmails: [], contactName: '', contactEmail: '', contactPhone: '', projectReference: '', siteLocation: '', lot: '', submissionDeadline: '', plannedStartDate: '' };
 
 type Duplicate = { _id: string; title: string; createdAt: string };
 
@@ -110,6 +110,7 @@ export function TenderUploadDialog({
   const pickedFile = useRef<File | null>(null);
   const attachmentsRef = useRef<HTMLInputElement>(null);
   const [info, setInfo] = useState<ImportInfo>(EMPTY_INFO);
+  const [sender, setSender] = useState<SenderValue>(EMPTY_SENDER);
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [quickClientOpen, setQuickClientOpen] = useState(false);
   const [clientRefresh, setClientRefresh] = useState(0);
@@ -117,7 +118,7 @@ export function TenderUploadDialog({
   const setField = <K extends keyof ImportInfo>(key: K, value: ImportInfo[K]) => setInfo((current) => ({ ...current, [key]: value }));
 
   // Client spec 21 Dec 2026 §1.1 (G1): closing the panel with something typed asks first.
-  const dirty = open && (Boolean(file) || Boolean(clientId) || Boolean(projectId) || attachments.length > 0 || JSON.stringify(info) !== JSON.stringify(EMPTY_INFO));
+  const dirty = open && (Boolean(file) || Boolean(clientId) || Boolean(projectId) || attachments.length > 0 || JSON.stringify(info) !== JSON.stringify(EMPTY_INFO) || JSON.stringify(sender) !== JSON.stringify(EMPTY_SENDER));
   const leaveGuard = useUnsavedChangesGuard({ isDirty: dirty && phase.kind === 'idle', enabled: open });
   const navigationGuard = useNavigationGuard();
 
@@ -131,6 +132,7 @@ export function TenderUploadDialog({
     setErrors({});
     setDuplicate(null);
     setInfo(EMPTY_INFO);
+    setSender(EMPTY_SENDER);
     setAttachments([]);
   }
 
@@ -200,7 +202,7 @@ export function TenderUploadDialog({
     else if (tenderFileProblem(file)) local.file = problemText(tenderFileProblem(file));
     if (!title.trim()) local.title = translate(locale, 'tenders.validation.titleRequired');
     const emailOk = (value: string) => !value.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
-    if (!emailOk(info.senderEmail)) local.senderEmail = translate(locale, 'tenderResponse.validation.invalidEmail');
+    if (!emailOk(sender.email)) local.senderEmail = translate(locale, 'tenderResponse.validation.invalidEmail');
     if (!emailOk(info.contactEmail)) local.contactEmail = translate(locale, 'tenderResponse.validation.invalidEmail');
     setErrors(local);
     if (attachments.some((item) => item.state === 'uploading')) return;
@@ -237,7 +239,7 @@ export function TenderUploadDialog({
       projectId: projectId || null,
       // Client spec 21 Dec 2026 §2.2.
       response: {
-        senderEmail: info.senderEmail.trim() || null,
+        ...senderInput(sender),
         ccEmails: info.ccEmails,
         contact: { name: info.contactName.trim() || null, email: info.contactEmail.trim() || null, phone: info.contactPhone.trim() || null },
         projectReference: info.projectReference.trim() || null,
@@ -356,6 +358,12 @@ export function TenderUploadDialog({
             </div>
           ) : null}
 
+          <fieldset className="space-y-3 rounded-lg border p-3" data-testid="tender-upload-sender-block">
+            <legend className="px-1 text-sm font-medium">{translate(locale, 'tenderResponse.sender.title')}</legend>
+            <p className="text-xs text-muted-foreground">{translate(locale, 'tenderResponse.sender.hint')}</p>
+            <SenderFields value={sender} onChange={setSender} emailError={errors.senderEmail} disabled={busy} onContactCreated={() => setClientRefresh((value) => value + 1)} />
+          </fieldset>
+
           <div className="space-y-1.5">
             <Label htmlFor="tender-upload-title">{t('titleLabel')}</Label>
             <Input
@@ -409,11 +417,6 @@ export function TenderUploadDialog({
           <fieldset className="space-y-3 rounded-lg border p-3" data-testid="tender-upload-info">
             <legend className="px-1 text-sm font-medium">{ti('section')}</legend>
             <p className="text-xs text-muted-foreground">{ti('sectionHint')}</p>
-            <div className="space-y-1.5">
-              <Label htmlFor="tender-upload-sender">{ti('senderEmail')}</Label>
-              <Input id="tender-upload-sender" type="email" inputMode="email" autoComplete="off" className="min-h-11 sm:min-h-9" value={info.senderEmail} maxLength={254} onChange={(event) => setField('senderEmail', event.target.value)} aria-invalid={Boolean(errors.senderEmail)} aria-describedby={errors.senderEmail ? 'tender-upload-senderEmail-error' : undefined} data-testid="tender-upload-sender" />
-              {error('senderEmail')}
-            </div>
             <EmailChipsInput id="tender-upload-cc" label={ti('ccEmails')} hint={ti('ccHint')} value={info.ccEmails} onChange={(next) => setField('ccEmails', next)} locale={locale} disabled={busy} testId="tender-upload-cc" />
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="space-y-1.5">
@@ -521,7 +524,7 @@ export function TenderUploadDialog({
       <QuickClientDialog
         open={quickClientOpen}
         onOpenChange={setQuickClientOpen}
-        defaultEmail={info.senderEmail || null}
+        defaultEmail={sender.email || null}
         onCreated={(client) => {
           setClientRefresh((value) => value + 1);
           setClientId(client._id);
