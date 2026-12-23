@@ -39,6 +39,10 @@ const orderShape = {
   status: STATUS,
   expectedDeliveryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
   deliveryAddress: z.string().nullable(),
+  // Client spec 21 Dec 2026 §5: delivered to the depot or the site, its contact, the price request it comes from.
+  deliveryTarget: z.enum(["depot", "project"]).nullable(),
+  deliveryContact: z.object({ name: z.string().nullable(), phone: z.string().nullable() }).strict().nullable(),
+  priceRequestId: z.string().nullable(),
   notes: z.string().nullable(),
   requestedBy: person,
   submittedBy: person,
@@ -51,7 +55,7 @@ const orderShape = {
   hasPdf: z.boolean(),
   pdfUrl: z.string().nullable(),
   receipts: z.array(
-    z.object({ _id: z.string(), receivedAt: iso, receivedBy: person, note: z.string().nullable(), deliveryNoteMediaId: z.string().nullable(), lines: z.array(z.object({ lineId: z.string(), quantity: z.number() }).strict()) }).strict()
+    z.object({ _id: z.string(), receivedAt: iso, receivedBy: person, note: z.string().nullable(), deliveryNoteMediaId: z.string().nullable(), condition: z.enum(["complete", "missing", "damaged"]).nullable(), remark: z.string().nullable(), photoUrl: z.string().nullable(), signatureUrl: z.string().nullable(), signedByName: z.string().nullable(), lines: z.array(z.object({ lineId: z.string(), quantity: z.number() }).strict()) }).strict()
   ),
   riskFlags: z.array(z.enum(["overdue", "short_delivery", "needed_before_expected"])),
   cancelledAt: iso.nullable(),

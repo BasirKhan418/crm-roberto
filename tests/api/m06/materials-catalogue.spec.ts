@@ -33,13 +33,18 @@ const materialShape = {
   stockOnHand: z.number(),
   stockReserved: z.number(),
   available: z.number(),
+  // Client spec 21 Dec 2026 §5.2-5.3: packaging, waste, location; the offers carry no price without the cost right.
+  packaging: z.object({ label: z.string(), contentQty: z.number() }).strict().nullable(),
+  wastagePercent: z.number(),
+  location: z.string().nullable(),
+  priceHistory: z.array(z.object({ supplierId: z.string(), supplierName: z.string(), deliveryDate: z.string().nullable(), leadDays: z.number().nullable(), accepted: z.boolean(), priceRequestId: z.string().nullable(), at: iso.nullable() }).strict()),
   lowStock: z.boolean(),
   isActive: z.boolean(),
   externalRef: z.object({ provider: z.string().nullable(), id: z.string().nullable() }).strict(),
   createdAt: iso.nullable(),
   updatedAt: iso.nullable(),
 };
-const materialWithMoney = z.object({ ...materialShape, purchasePriceExclTax: z.number() }).strict();
+const materialWithMoney = z.object({ ...materialShape, purchasePriceExclTax: z.number().nullable(), priceHistory: z.array(z.object({ supplierId: z.string(), supplierName: z.string(), deliveryDate: z.string().nullable(), leadDays: z.number().nullable(), accepted: z.boolean(), priceRequestId: z.string().nullable(), at: iso.nullable(), unitPriceExclTax: z.number() }).strict()) }).strict();
 const materialWithoutMoney = z.object(materialShape).strict();
 
 const movementShape = {
@@ -126,7 +131,7 @@ test("create → get → patch → list: full shapes, trimmed input, stock cache
   expect(materialWithMoney.parse((await patched.json()).item)).toMatchObject({ description: "BA13 standard", reorderLevel: 0, lowStock: false, stockOnHand: 0 });
 
   const listed = await send(request, "GET", `/api/materials?search=${encodeURIComponent(name)}`, admin());
-  const list = z.object({ success: z.literal(true), items: z.array(materialWithMoney), pagination }).strict().parse(await listed.json());
+  const list = z.object({ success: z.literal(true), items: z.array(materialWithMoney), pagination, filters: z.object({ categories: z.array(z.string()), suppliers: z.array(z.object({ _id: z.string(), name: z.string() }).strict()) }).strict() }).strict().parse(await listed.json());
   expect(list.items.map((row) => row._id)).toEqual([item._id]);
   expect(list.pagination).toEqual({ page: 1, limit: 20, total: 1, totalPages: 1 });
 

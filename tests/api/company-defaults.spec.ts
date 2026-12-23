@@ -49,7 +49,7 @@ test.describe("GET /api/settings/company-defaults", () => {
     const response = await send(request, "GET", URL, as(alpha));
     expect(response.status()).toBe(200);
     const body = viewSchema.parse(await response.json());
-    expect(body.variables).toEqual(["clientName", "documentNumber", "amount", "dueDate", "companyName", "link"]);
+    expect(body.variables).toEqual(["clientName", "documentNumber", "amount", "dueDate", "companyName", "link", "supplierName", "projectName"]);
     expect(body.defaults.allowedVatRates).toContain(body.defaults.defaultVatRate);
   });
 });

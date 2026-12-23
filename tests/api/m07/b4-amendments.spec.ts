@@ -16,7 +16,7 @@ const iso = z.string().datetime();
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const person = z.object({ _id: z.string(), name: z.string() }).strict().nullable();
 const STATUS = z.enum(["reported", "draft", "sent", "accepted", "refused", "cancelled", "expired"]);
-const lineBase = { _id: z.string(), action: z.enum(["add", "remove", "modify_quantity"]), workItemId: z.string().nullable(), number: z.string().nullable(), description: z.string(), unit: z.string().nullable(), quantityDelta: z.number() };
+const lineBase = { _id: z.string(), action: z.enum(["add", "remove", "modify_quantity"]), workItemId: z.string().nullable(), number: z.string().nullable(), description: z.string(), unit: z.string().nullable(), quantityDelta: z.number(), originalQuantity: z.number().nullable(), quantityBefore: z.number().nullable(), quantityAfter: z.number().nullable() };
 const lineMoney = { unitPriceExclTax: z.number().int(), vatRate: z.number(), totalExclTax: z.number().int(), vatAmount: z.number().int(), totalInclTax: z.number().int() };
 const contract = z.object({ exclTax: z.number().int().nullable(), inclTax: z.number().int().nullable() }).strict();
 const viewBase = {
@@ -30,7 +30,7 @@ const viewBase = {
   status: STATUS,
   reportedBy: person,
   reportMediaIds: z.array(z.string()),
-  suggestedLines: z.array(z.object({ description: z.string(), unit: z.string().nullable(), quantity: z.number().nullable() }).strict()),
+  suggestedLines: z.array(z.object({ description: z.string(), unit: z.string().nullable(), quantity: z.number().nullable(), catalogueItemId: z.string().nullable(), workItemId: z.string().nullable() }).strict()),
   validUntil: day.nullable(),
   sentAt: iso.nullable(),
   sentTo: z.array(z.string()),
@@ -51,6 +51,7 @@ const viewBase = {
 const withMoney = z
   .object({
     ...viewBase,
+    suggestedLines: z.array(z.object({ description: z.string(), unit: z.string().nullable(), quantity: z.number().nullable(), unitPriceExclTax: z.number().int().nullable(), catalogueItemId: z.string().nullable(), workItemId: z.string().nullable() }).strict()),
     lines: z.array(z.object({ ...lineBase, ...lineMoney }).strict()),
     totals: z.object({ netExclTax: z.number().int(), vat: z.number().int(), netInclTax: z.number().int() }).strict(),
     contractTotalsBefore: contract,
@@ -76,7 +77,7 @@ const publicSchema = z
         status: STATUS,
         validUntil: day.nullable(),
         sentAt: iso.nullable(),
-        lines: z.array(z.object({ action: z.string(), number: z.string().nullable(), description: z.string(), unit: z.string().nullable(), quantityDelta: z.number(), ...lineMoney }).strict()),
+        lines: z.array(z.object({ action: z.string(), number: z.string().nullable(), description: z.string(), unit: z.string().nullable(), quantityDelta: z.number(), originalQuantity: z.number().nullable(), quantityBefore: z.number().nullable(), quantityAfter: z.number().nullable(), ...lineMoney }).strict()),
         totals: z.object({ netExclTax: z.number(), vat: z.number(), netInclTax: z.number() }).strict(),
         contractTotalsBefore: contract,
         contractTotalsAfter: contract,

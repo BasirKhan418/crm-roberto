@@ -89,6 +89,12 @@ const scheduleSchema = z
     // Test report C6: retenue de garantie.
     retentionPercent: z.number().min(0),
     retentionReleaseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+    // Client spec 21 Dec 2026 §4.1: release after the reception, or a bank guarantee.
+    retentionMonths: z.number().nullable(),
+    retentionMode: z.enum(["retention", "bank_guarantee"]),
+    bankGuarantee: z.object({ number: z.string().nullable(), bank: z.string().nullable(), amount: z.number().nullable(), expiryDate: z.string().nullable(), documentId: z.string().nullable(), documentName: z.string().nullable(), documentUrl: z.string().nullable() }).strict().nullable(),
+    receptionDate: z.string().nullable(),
+    retentionRelease: z.object({ releaseDay: z.string().nullable(), basis: z.enum(["reception", "awaitingReception", "fixedDate", "none"]) }).strict(),
     entries: z.array(
       z
         .object({
@@ -131,7 +137,7 @@ const summarySchema = z
         invoices: z.array(z.object({ id: z.string(), number: z.string(), kind: z.string(), date: z.string(), ht: money, ttc: money, status: z.string(), paid: money, credited: money, retention: z.object({ percent: z.number(), amount: money, releasedAt: z.string().nullable() }).strict().nullable() }).strict()),
         creditNotes: z.array(z.object({ id: z.string(), number: z.string(), date: z.string(), ht: money, ttc: money, originalInvoiceId: z.string().nullable(), reason: z.string().nullable() }).strict()),
         schedule: scheduleSchema,
-        retention: z.object({ percent: z.number(), releaseDate: z.string().nullable(), withheld: money, released: money, total: money }).strict(),
+        retention: z.object({ percent: z.number(), releaseDate: z.string().nullable(), withheld: money, released: money, total: money, months: z.number().nullable(), basis: z.enum(["reception", "awaitingReception", "fixedDate", "none"]), mode: z.enum(["retention", "bank_guarantee"]), receptionDate: z.string().nullable() }).strict(),
       })
       .strict(),
   })
@@ -286,9 +292,9 @@ test("preview consumes nothing; advance → progress without progress 409 → fi
   expect(await sent.json()).toEqual({ success: true, message: "__i18n__:serverMessages.invoiceSentSuccessfully", recipients: { to: recipients, cc: ["copy@roby-b5.test"] } });
   const outbox = (await (await send(request, "GET", "/api/__test__/outbox")).json()) as { items: Array<{ to: string[]; cc: string[]; text: string | null; attachments: Array<{ filename?: string; contentType?: string; size?: number }> }> };
   const mails = outbox.items.filter((mail) => mail.text?.includes(marker));
-  expect(mails).toHaveLength(1);
-  expect(mails[0].to).toEqual(recipients);
-  expect(mails[0].cc).toEqual(["copy@roby-b5.test"]);
+  // Client spec 21 Dec 2026 §1.3 (G3): one e-mail per address (per-recipient "opened" in the send history).
+  expect(mails.flatMap((mail) => [...mail.to, ...mail.cc]).sort()).toEqual([...recipients, "copy@roby-b5.test"].sort());
+  expect(mails).toHaveLength(4);
   expect(mails[0].attachments[0]).toMatchObject({ filename: `${final.invoiceNumber}.pdf`, contentType: "application/pdf" });
   expect(mails[0].attachments[0].size ?? 0).toBeGreaterThan(1024);
   await expectValidationError(await send(request, "POST", `/api/invoices/${final._id}/send`, admin(), { to: Array.from({ length: 11 }, (_, i) => `x${i}@roby-b5.test`) }), "to");

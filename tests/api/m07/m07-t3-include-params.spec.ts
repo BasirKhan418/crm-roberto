@@ -29,6 +29,7 @@ const summaryItem = {
   source: z.enum(["quote", "amendment"]),
   status: z.string(),
   contractQuantity: z.number(),
+  originalQuantity: z.number(), // client list 23 Dec 2026 §4
   completedQuantity: z.number(),
   completedPercent: z.number(),
   invoicedQuantity: z.number(),

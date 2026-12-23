@@ -49,17 +49,20 @@ test("shape, order, seeded media + messages, no storage key", async ({ request }
 test("cursor pages: no duplicate, no gap; default 30; cap 100", async ({ request }) => {
   const full = pageSchema.parse(await (await send(request, "GET", `/api/projects/${PROJECT}/timeline?limit=100`, as(alpha))).json()).items;
   const paged: string[] = [];
+  // One record may have several events (amendment created, sent, accepted): type + event + id is unique.
+  const keys: string[] = [];
   let cursor: string | null = null;
   for (let guard = 0; guard < 50; guard += 1) {
     const page = pageSchema.parse(await (await send(request, "GET", `/api/projects/${PROJECT}/timeline?limit=3${cursor ? `&cursor=${cursor}` : ""}`, as(alpha))).json());
     paged.push(...page.items.map((item) => item.id));
+    keys.push(...page.items.map((item) => `${item.type}:${String((item.refs as Record<string, unknown>).event ?? "")}:${item.id}`));
     cursor = page.nextCursor;
     if (!cursor) break;
   }
   // Parallel specs may add items to this project while paging; the seeded part (older) must match exactly.
   const seededIds = new Set([...alpha.media.all, alpha.chat.internalMessage, alpha.chat.externalMessage]);
   expect(paged.filter((id) => seededIds.has(id))).toEqual(full.map((item) => item.id).filter((id) => seededIds.has(id)));
-  expect(new Set(paged).size).toBe(paged.length);
+  expect(new Set(keys).size).toBe(keys.length);
 
   const first = pageSchema.parse(await (await send(request, "GET", `/api/projects/${PROJECT}/timeline`, as(alpha))).json());
   expect(first.items.length).toBeLessThanOrEqual(30);

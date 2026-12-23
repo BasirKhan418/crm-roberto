@@ -22,7 +22,8 @@ function moneyKeysIn(value: unknown, at = "$", found: string[] = []): string[] {
   if (Array.isArray(value)) value.forEach((item, index) => moneyKeysIn(item, `${at}[${index}]`, found));
   else if (value && typeof value === "object") {
     for (const [key, item] of Object.entries(value)) {
-      if (MONEY_KEY.test(key) || MONEY_NAMES.has(key)) found.push(`${at}.${key}`);
+      // The list of offers itself is not money (supplier, delay); a price inside it is still found below.
+      if (key !== "priceHistory" && (MONEY_KEY.test(key) || MONEY_NAMES.has(key))) found.push(`${at}.${key}`);
       moneyKeysIn(item, `${at}.${key}`, found);
     }
   }
