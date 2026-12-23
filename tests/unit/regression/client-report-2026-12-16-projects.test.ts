@@ -57,7 +57,8 @@ describe("History: audited fields in words", () => {
     expect(auditChangeLine(audit({ field: "tags", from: "[]", to: '["toit","urgent"]' }), { locale: "en" })).toBe("Tags: – → toit, urgent");
     expect(auditChangeLine(audit({ field: "supervisorId", from: "64b7f0c2a1b2c3d4e5f60718", to: null }), options)).toBe("Responsable"); // spec 21 Dec 2026 §3.5: « Chef de chantier » is now « Responsable »
     expect(auditChangeLine(audit({ field: "budget" }), options)).toBe("Budget");
-    expect(auditChangeLine(audit({ field: "thread:64b7f0c2a1b2c3d4e5f60718" }), { locale: "en" })).toBe("Conversation");
+    // Client list 23 Dec 2026 §7: the record is named in the title (« Conversation created »), not repeated below it.
+    expect(auditChangeLine(audit({ field: "thread:64b7f0c2a1b2c3d4e5f60718" }), { locale: "en" })).toBeNull();
   });
 });
 
