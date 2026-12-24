@@ -30,6 +30,7 @@ import {
   statusChartRows,
   type UiLocale,
 } from '@/lib/construction/dashboard-widgets';
+import { monthLabel } from '@/lib/dashboard/chart-labels';
 import { translate } from '@/lib/i18n/messages';
 
 export type DashboardChartsProps = {
@@ -65,11 +66,12 @@ function MonthlyChart({ data, locale, t }: { data: DashboardMonthlyPoint[]; loca
     invoicedHT: { label: t('invoicedHT'), theme: SERIES.invoicedHT },
     paymentsTTC: { label: t('paymentsTTC'), theme: SERIES.paymentsTTC },
   } satisfies ChartConfig;
+  const rows = data.map((point) => ({ ...point, label: monthLabel(locale, point.key, point.label) }));
   return (
     <ChartCard testId="cd-chart-monthly" titleId="cd-chart-monthly-title" title={t('monthlyTitle')}>
       <div aria-hidden="true">
         <ChartContainer className={CHART_BOX} config={config}>
-          <ComposedChart data={data} margin={{ left: 4, right: 8, top: 8 }} accessibilityLayer={false}>
+          <ComposedChart data={rows} margin={{ left: 4, right: 8, top: 8 }} accessibilityLayer={false}>
             <CartesianGrid vertical={false} />
             <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={8} />
             <YAxis tickLine={false} axisLine={false} width={64} tickFormatter={(value: number) => formatMoneyAxis(locale, value)} />
@@ -105,7 +107,7 @@ function MonthlyChart({ data, locale, t }: { data: DashboardMonthlyPoint[]; loca
           </tr>
         </thead>
         <tbody>
-          {data.map((point) => (
+          {rows.map((point) => (
             <tr key={point.key}>
               <th scope="row">{point.label}</th>
               <td>{formatMoneyFull(locale, point.completedHT)}</td>

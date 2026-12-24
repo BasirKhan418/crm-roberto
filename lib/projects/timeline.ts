@@ -45,7 +45,7 @@ type ObjectIdT = mongoose.Types.ObjectId;
 
 export const TIMELINE_TYPES = ["media", "message", "stock", "audit", "progress", "amendment", "invoice", ...TIMELINE_EVENT_TYPES] as const;
 export type TimelineType = (typeof TIMELINE_TYPES)[number];
-export const TIMELINE_STOCK_TYPES = ["receipt", "consumption"] as const;
+export const TIMELINE_STOCK_TYPES = ["receipt", "consumption", "return", "site_receipt", "site_consumption"] as const;
 const AUDIT_SUMMARIES = new Set(["created", "updated", "status_changed", "deleted", "linked", "unlinked"]);
 /** Client report 16 Dec 2026: a workflow step change reads « Étape du projet modifiée », not « Activité du projet ». */
 /**

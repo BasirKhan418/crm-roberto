@@ -26,7 +26,7 @@ import type {
   FinancialMetrics,
 } from '@/hooks/useFinancialDashboard';
 import { useFinancialDashboard } from '@/hooks/useFinancialDashboard';
-import { comparisonLabel, fallbackLabel, isAllZero, itemCount, monthLabel } from '@/lib/dashboard/chart-labels';
+import { comparisonLabel, fallbackLabel, isAllZero, itemCount, monthLabel, periodLabel } from '@/lib/dashboard/chart-labels';
 import { formatCurrencyFromCents } from '@/lib/price';
 
 import { FinancialPeriodSelector } from './financial-period-selector';
@@ -478,7 +478,7 @@ export function FinancialOverviewFoundation({ showTodaySnapshot = true }: { show
               <div className="flex flex-wrap items-center gap-2">
                 <CardTitle>{t.title}</CardTitle>
                 <Badge variant="outline">{data.scope === 'own' ? t.ownScope : t.companyScope}</Badge>
-                {data.period.label ? <Badge variant="secondary">{data.period.label}</Badge> : null}
+                {data.period.label ? <Badge variant="secondary">{periodLabel(locale, data.period)}</Badge> : null}
               </div>
               <CardDescription>{t.description}</CardDescription>
             </div>

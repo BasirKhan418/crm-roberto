@@ -355,7 +355,7 @@ function DashboardPageContent() {
       </section>
 
       {isCustomizeOpen ? (
-        <BaseAddModal title={t.customizeTitle} description={t.customizeDescription} onClose={() => setIsCustomizeOpen(false)}>
+        <BaseAddModal title={t.customizeTitle} description={t.customizeDescription} onClose={() => setIsCustomizeOpen(false)} guard={false}>
           <div className="space-y-2.5">
             {draftBlockOrder.map((blockKey, index) => (
               <div key={blockKey} className="flex flex-col gap-2 rounded-xl bg-muted/40 p-2.5 sm:flex-row sm:items-center">

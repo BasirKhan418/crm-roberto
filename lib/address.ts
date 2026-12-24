@@ -55,3 +55,11 @@ export function extractClientSnapshot(raw: unknown): ClientSnapshotAddressFields
     vatNumber: s?.vatNumber ?? null,
   };
 }
+
+/**
+ * Client report 24 Dec 2026 P2-18 / P2-23: an address someone can drive to has a postal code followed by a town
+ * ("12 rue du Bois, L-1234 Luxembourg"). Used for the warnings before a site sheet or a purchase order leaves.
+ */
+export function isAddressComplete(address?: string | null): boolean {
+  return /(?:^|[\s,;(–-])(?:[A-Z]{1,2}[-\s]?)?\d{4,5}[\s,]+\p{L}{2,}/iu.test((address ?? '').trim());
+}

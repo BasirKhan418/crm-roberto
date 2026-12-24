@@ -136,6 +136,8 @@ export type PublicAmendmentPayload = {
     decision: { decision: "accepted" | "refused" | null; signerName: string | null; signedAt: string | null };
   };
   pdfUrl: string | null;
+  /** Client report 24 Dec 2026 P2-14: photos of the reported works, shown before the signature (short presigned links). */
+  photoUrls: string[];
 };
 
 async function companyBranding(companyId: ObjectIdT, userId: ObjectIdT, fallbackName: string): Promise<PublicAmendmentPayload["company"]> {
@@ -189,6 +191,9 @@ async function publicPayload(context: PublicContext, amendment: AmendmentRow): P
       decision: { decision: amendment.signing?.decision ?? null, signerName: amendment.signing?.signerName ?? null, signedAt: amendment.signing?.signedAt ? new Date(amendment.signing.signedAt).toISOString() : null },
     },
     pdfUrl,
+    photoUrls: await Promise.all(
+      (await reportPhotoKeys(amendment.companyId, amendment.projectId, amendment.reportMediaIds)).slice(0, 6).map((key) => getStorageDriver().presignGet({ key, expiresIn: PUBLIC_PDF_URL_SECONDS, disposition: "inline", downloadFileName: "photo.jpg", contentType: "image/jpeg" }))
+    ),
   };
 }
 

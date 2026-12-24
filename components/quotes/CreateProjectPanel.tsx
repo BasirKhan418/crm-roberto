@@ -141,7 +141,7 @@ export function CreateProjectPanel({ quote, open, onOpenChange }: { quote: Quote
       includeMaterialsFromQuote: state.includeMaterialsFromQuote,
       // Without a typed address the server takes the client's (same values as the prefill).
       ...(Object.values(site).some((value) => value.trim() !== '') ? { siteAddress: site } : {}),
-      ...(users ? { supervisorId: supervisorValue || null, teamUserIds: state.teamUserIds } : {}),
+      ...(users ? { supervisorId: supervisorValue || null, teamUserIds: [...new Set([...(supervisorValue ? [supervisorValue] : []), ...state.teamUserIds])] } : {}),
     };
     const result = await sendBusinessRequest<{ project: { _id: string; number: string }; alreadyExisted: boolean; workItemCount: number }>(
       `/api/quotes/${quote._id}/create-project`,
@@ -288,12 +288,15 @@ export function CreateProjectPanel({ quote, open, onOpenChange }: { quote: Quote
               <legend className="text-sm font-medium">{p('team')}</legend>
               <ul className="grid max-h-48 grid-cols-1 gap-1 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
                 {team.map((user) => {
-                  const checked = state.teamUserIds.includes(user._id);
+                  // P3-15: the person in charge is always part of the team.
+                  const isManager = user._id === supervisorValue;
+                  const checked = isManager || state.teamUserIds.includes(user._id);
                   return (
                     <li key={user._id}>
                       <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded px-1 text-sm hover:bg-muted">
                         <Checkbox
                           checked={checked}
+                          disabled={isManager}
                           data-testid={`quote-project-team-${user._id}`}
                           onCheckedChange={(next) => set('teamUserIds', next ? [...state.teamUserIds, user._id] : state.teamUserIds.filter((id) => id !== user._id))}
                         />

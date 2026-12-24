@@ -457,7 +457,7 @@ export default function ProjectDetailPage() {
           ) : null}
           {available.clientReports ? (
             <TabsContent value="clientReports">
-              <ProjectClientReportsTab projectId={project._id} locked={readOnly} />
+              <ProjectClientReportsTab projectId={project._id} projectName={[project.number, project.name].filter(Boolean).join(' — ')} locked={readOnly} />
             </TabsContent>
           ) : null}
           {available.amendments ? (

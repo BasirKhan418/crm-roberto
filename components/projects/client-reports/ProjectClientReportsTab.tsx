@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-import { CalendarClockIcon, EyeIcon, FileTextIcon, Loader2Icon, PlusIcon, SaveIcon, SendIcon, Trash2Icon, XIcon } from 'lucide-react';
+import { CalendarClockIcon, EyeIcon, FileTextIcon, Loader2Icon, PlusIcon, SaveIcon, SendIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useLocale } from '@/components/providers/locale-provider';
@@ -26,13 +26,14 @@ import { businessToday } from '@/lib/calendar/view';
 import { CLIENT_REPORT_FREQUENCIES, type ClientReportFrequency } from '@/lib/client-reports/constants';
 import { dayText } from '@/lib/client-reports/helpers';
 import { translate } from '@/lib/i18n/messages';
+import { translatePlural } from '@/lib/i18n/plural';
 import { hasModuleActionAccess } from '@/lib/module-access';
 import { checkRecipients, type SendRecipients } from '@/lib/send/recipients';
 import { cn } from '@/lib/utils';
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 
-const percentText = (value: number, locale: 'en' | 'fr') => `${new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { maximumFractionDigits: 1 }).format(value)} %`;
+const percentText = (value: number, locale: 'en' | 'fr') => `${new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { maximumFractionDigits: 2 }).format(value)} %`;
 const parseNumber = (text: string): number | null => {
   const value = Number(text.trim().replace(/\s/g, '').replace(',', '.'));
   return text.trim() === '' || !Number.isFinite(value) ? null : value;
@@ -43,7 +44,7 @@ const parseNumber = (text: string): number | null => {
  * never an automatic send), « Générer un compte rendu maintenant » (a draft built from the site data), the draft's
  * preview → edit → send (shared send window, À + Cc), and the history (date, recipients, PDF).
  */
-export function ProjectClientReportsTab({ projectId, locked }: { projectId: string; locked?: boolean }) {
+export function ProjectClientReportsTab({ projectId, projectName, locked }: { projectId: string; projectName: string; locked?: boolean }) {
   const { locale } = useLocale();
   const t: T = (key, vars) => translate(locale, `clientReports.ui.${key}`, vars);
   const { user } = useAuthMe();
@@ -86,7 +87,7 @@ export function ProjectClientReportsTab({ projectId, locked }: { projectId: stri
           {t('generateNow')}
         </Button>
       ) : null}
-      {draft ? <DraftEditor key={draft._id} projectId={projectId} report={draft} canWrite={canWrite} onChanged={() => mutate()} t={t} locale={locale} /> : null}
+      {draft ? <DraftEditor key={draft._id} projectId={projectId} projectName={projectName} report={draft} canWrite={canWrite} onChanged={() => mutate()} t={t} locale={locale} /> : null}
       <section className="space-y-2" aria-labelledby="client-reports-history">
         <h3 id="client-reports-history" className="text-base font-semibold">
           {t('history')}
@@ -196,21 +197,24 @@ type DraftState = {
   lateDays: string;
 };
 
+/** 0 is the grey hint of the field, never typed text (client report 24 Dec 2026 P1-12). */
+const numberOrEmpty = (value: number) => (value === 0 ? '' : String(value).replace('.', ','));
+
 function stateOf(report: ClientReportItem): DraftState {
   return {
     message: report.message ?? '',
-    globalPercent: String(report.globalPercent).replace('.', ','),
-    sections: report.sections.map((section) => ({ label: section.label, percent: String(section.percent).replace('.', ',') })),
+    globalPercent: numberOrEmpty(report.globalPercent),
+    sections: report.sections.map((section) => ({ label: section.label, percent: numberOrEmpty(section.percent) })),
     photoIds: report.photoIds,
     extraWorks: report.extraWorks,
-    weatherStopDays: String(report.weatherStopDays),
+    weatherStopDays: numberOrEmpty(report.weatherStopDays),
     reservations: report.reservations ?? '',
     plannedEnd: report.forecast.plannedEnd ?? '',
-    lateDays: String(report.forecast.lateDays),
+    lateDays: numberOrEmpty(report.forecast.lateDays),
   };
 }
 
-function DraftEditor({ projectId, report, canWrite, onChanged, t, locale }: { projectId: string; report: ClientReportItem; canWrite: boolean; onChanged: () => Promise<unknown>; t: T; locale: 'en' | 'fr' }) {
+function DraftEditor({ projectId, projectName, report, canWrite, onChanged, t, locale }: { projectId: string; projectName: string; report: ClientReportItem; canWrite: boolean; onChanged: () => Promise<unknown>; t: T; locale: 'en' | 'fr' }) {
   const [state, setState] = useState<DraftState>(() => stateOf(report));
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -220,11 +224,15 @@ function DraftEditor({ projectId, report, canWrite, onChanged, t, locale }: { pr
   const snapshot = useDirtySnapshot(state, report._id);
   const set = (patch: Partial<DraftState>) => setState((current) => ({ ...current, ...patch }));
   const candidates = report.candidatePhotoIds ?? report.photoIds;
+  const plural = (key: string, count: number) => translatePlural(locale, `clientReports.ui.${key}`, count);
+  // P2-16: every amendment the report may list, ticked or not (what was taken out stays out until it is ticked again).
+  const works = report.candidateExtraWorks ?? report.extraWorks;
+  const isListed = (work: ClientReportItem['extraWorks'][number]) => state.extraWorks.some((item) => item.amendmentId === work.amendmentId && item.title === work.title);
 
   function body() {
     return {
       message: state.message,
-      globalPercent: parseNumber(state.globalPercent) ?? undefined,
+      globalPercent: state.globalPercent.trim() === '' ? 0 : (parseNumber(state.globalPercent) ?? undefined),
       sections: state.sections.map((section) => ({ label: section.label, percent: parseNumber(section.percent) ?? 0 })),
       photoIds: state.photoIds,
       extraWorks: state.extraWorks.map((work) => ({ amendmentId: work.amendmentId, title: work.title, status: work.status })),
@@ -291,7 +299,7 @@ function DraftEditor({ projectId, report, canWrite, onChanged, t, locale }: { pr
           <Label htmlFor="client-report-global" className="min-w-40">
             {t('overall')}
           </Label>
-          <Input id="client-report-global" inputMode="decimal" className="h-10 w-24 text-right tabular-nums" value={state.globalPercent} disabled={disabled} onChange={(event) => set({ globalPercent: event.target.value })} data-testid="client-report-global" />
+          <Input id="client-report-global" inputMode="decimal" placeholder="0" className="h-10 w-24 text-right tabular-nums" value={state.globalPercent} disabled={disabled} onChange={(event) => set({ globalPercent: event.target.value })} data-testid="client-report-global" />
           <span className="text-sm text-muted-foreground">%</span>
         </div>
         <ul className="space-y-1.5">
@@ -303,6 +311,7 @@ function DraftEditor({ projectId, report, canWrite, onChanged, t, locale }: { pr
               </div>
               <Input
                 inputMode="decimal"
+                placeholder="0"
                 aria-label={t('sectionPercent', { label: section.label })}
                 className="h-10 w-20 text-right tabular-nums"
                 value={section.percent}
@@ -316,7 +325,8 @@ function DraftEditor({ projectId, report, canWrite, onChanged, t, locale }: { pr
       </div>
 
       <div className="space-y-2">
-        <h4 className="text-sm font-semibold">{t('photos', { count: state.photoIds.length })}</h4>
+        <h4 className="text-sm font-semibold">{plural('photos', state.photoIds.length)}</h4>
+        {candidates.length ? <p className="text-xs text-muted-foreground">{t('photosHint')}</p> : null}
         {candidates.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('noPhotos')}</p>
         ) : (
@@ -346,19 +356,23 @@ function DraftEditor({ projectId, report, canWrite, onChanged, t, locale }: { pr
 
       <div className="space-y-2">
         <h4 className="text-sm font-semibold">{t('extraWorks')}</h4>
-        {state.extraWorks.length === 0 ? <p className="text-sm text-muted-foreground">{t('none')}</p> : null}
-        <ul className="space-y-1">
-          {state.extraWorks.map((work, index) => (
-            <li key={`${work.amendmentId ?? 'x'}-${index}`} className="flex items-center gap-2 text-sm">
-              <span className="min-w-0 flex-1">
-                {work.title}
-                {work.status ? <span className="text-muted-foreground"> — {translate(locale, `amendments.status.${work.status}`)}</span> : null}
-              </span>
-              {canWrite ? (
-                <Button type="button" variant="ghost" size="icon" className="size-9" aria-label={t('removeExtraWork', { title: work.title })} onClick={() => set({ extraWorks: state.extraWorks.filter((_, position) => position !== index) })}>
-                  <XIcon className="size-4" aria-hidden />
-                </Button>
-              ) : null}
+        {works.length === 0 ? <p className="text-sm text-muted-foreground">{t('none')}</p> : <p className="text-xs text-muted-foreground">{t('extraWorksHint')}</p>}
+        <ul className="space-y-1" data-testid="client-report-extra-works">
+          {works.map((work, index) => (
+            <li key={`${work.amendmentId ?? 'x'}-${index}`}>
+              <label className="flex min-h-10 items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="size-4 shrink-0"
+                  checked={isListed(work)}
+                  disabled={disabled}
+                  onChange={(event) => set({ extraWorks: event.target.checked ? works.filter((item) => item === work || isListed(item)) : state.extraWorks.filter((item) => !(item.amendmentId === work.amendmentId && item.title === work.title)) })}
+                />
+                <span className={cn('min-w-0 flex-1', !isListed(work) && 'text-muted-foreground')}>
+                  {work.title}
+                  {work.status ? <span className="text-muted-foreground"> — {translate(locale, `amendments.status.${work.status}`)}</span> : null}
+                </span>
+              </label>
             </li>
           ))}
         </ul>
@@ -367,7 +381,7 @@ function DraftEditor({ projectId, report, canWrite, onChanged, t, locale }: { pr
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <Label htmlFor="client-report-weather">{t('weatherDays')}</Label>
-          <Input id="client-report-weather" inputMode="numeric" className="h-10 w-24" value={state.weatherStopDays} disabled={disabled} onChange={(event) => set({ weatherStopDays: event.target.value })} />
+          <Input id="client-report-weather" inputMode="numeric" placeholder="0" className="h-10 w-24" value={state.weatherStopDays} disabled={disabled} onChange={(event) => set({ weatherStopDays: event.target.value })} />
           {errors.weatherStopDays ? <p className="text-xs text-rose-700">{errors.weatherStopDays}</p> : null}
         </div>
         <div className="space-y-1">
@@ -377,9 +391,9 @@ function DraftEditor({ projectId, report, canWrite, onChanged, t, locale }: { pr
             <Label htmlFor="client-report-late" className="text-sm font-normal text-muted-foreground">
               {t('lateDays')}
             </Label>
-            <Input id="client-report-late" inputMode="numeric" className="h-10 w-20" value={state.lateDays} disabled={disabled} onChange={(event) => set({ lateDays: event.target.value })} data-testid="client-report-late" />
+            <Input id="client-report-late" inputMode="numeric" placeholder="0" className="h-10 w-20" value={state.lateDays} disabled={disabled} onChange={(event) => set({ lateDays: event.target.value })} data-testid="client-report-late" />
           </div>
-          <p className="text-xs text-muted-foreground">{(parseNumber(state.lateDays) ?? 0) > 0 ? t('estimateLate', { days: parseNumber(state.lateDays) ?? 0 }) : t('estimateOnTime')}</p>
+          <p className="text-xs text-muted-foreground">{(parseNumber(state.lateDays) ?? 0) > 0 ? plural('estimateLate', parseNumber(state.lateDays) ?? 0) : t('estimateOnTime')}</p>
         </div>
       </div>
       <div className="space-y-1">
@@ -437,12 +451,12 @@ function DraftEditor({ projectId, report, canWrite, onChanged, t, locale }: { pr
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      {sendOpen ? <SendDialog open={sendOpen} onOpenChange={setSendOpen} projectId={projectId} report={report} onSent={onChanged} t={t} locale={locale} /> : null}
+      {sendOpen ? <SendDialog open={sendOpen} onOpenChange={setSendOpen} projectId={projectId} projectName={projectName} report={report} onSent={onChanged} t={t} locale={locale} /> : null}
     </section>
   );
 }
 
-function SendDialog({ open, onOpenChange, projectId, report, onSent, t, locale }: { open: boolean; onOpenChange: (open: boolean) => void; projectId: string; report: ClientReportItem; onSent: () => Promise<unknown>; t: T; locale: 'en' | 'fr' }) {
+function SendDialog({ open, onOpenChange, projectId, projectName, report, onSent, t, locale }: { open: boolean; onOpenChange: (open: boolean) => void; projectId: string; projectName: string; report: ClientReportItem; onSent: () => Promise<unknown>; t: T; locale: 'en' | 'fr' }) {
   const { prefill } = useSendPrefill('client_report', projectId, open);
   const [recipients, setRecipients] = useState<SendRecipients>({ to: '', cc: [] });
   const [edited, setEdited] = useState(false);
@@ -451,7 +465,7 @@ function SendDialog({ open, onOpenChange, projectId, report, onSent, t, locale }
     setApplied(prefill);
     if (!edited) setRecipients({ to: prefill.to, cc: prefill.cc });
   }
-  const [subject, setSubject] = useState(() => t('subjectDefault', { number: report.number }));
+  const [subject, setSubject] = useState(() => t('subjectDefault', { number: report.number, project: projectName }));
   const [message, setMessage] = useState(() => t('emailDefault').replace(/\\n/g, '\n'));
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});

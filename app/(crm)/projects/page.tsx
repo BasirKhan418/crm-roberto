@@ -496,7 +496,7 @@ export default function ProjectsPage() {
                     {project.progressPercent != null ? <ProjectProgressBar percent={project.progressPercent} /> : null}
                     <div className="flex items-center justify-between gap-2">
                       <UserAvatarStack people={project.team ?? []} max={4} label={t('colTeam')} />
-                      <MoneyOrHidden euros={project.budget?.amountExclTax} className="text-xs font-semibold" />
+                      <MoneyOrHidden euros={project.budget?.contractExclTax} className="text-xs font-semibold" />
                     </div>
                     <CustomFieldCardValues columns={cfColumns} row={project} />
                   </Link>
@@ -542,7 +542,7 @@ export default function ProjectsPage() {
                       <TableCell className="whitespace-nowrap text-xs">{dates(project)}</TableCell>
                       {canViewFinancials ? (
                         <TableCell className="text-right">
-                          <MoneyOrHidden euros={project.budget?.amountExclTax} fallback={t('notSet')} />
+                          <MoneyOrHidden euros={project.budget?.contractExclTax} fallback={t('notSet')} />
                         </TableCell>
                       ) : null}
                       <TableCell className="min-w-28 text-xs text-muted-foreground">{project.progressPercent != null ? <ProjectProgressBar percent={project.progressPercent} /> : t('notSet')}</TableCell>
@@ -578,7 +578,7 @@ export default function ProjectsPage() {
       )}
 
       {isMobile ? (
-        <ResponsivePanel open={filtersOpen} onOpenChange={setFiltersOpen} title={t('filtersTitle')} testId="project-filters-panel">
+        <ResponsivePanel open={filtersOpen} onOpenChange={setFiltersOpen} title={t('filtersTitle')} testId="project-filters-panel" guard={false}>
           <div className="space-y-4 pt-2">
             {filterPanel}
             <Button type="button" className="w-full" onClick={() => setFiltersOpen(false)}>

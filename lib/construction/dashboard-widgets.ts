@@ -92,9 +92,9 @@ export type KpiTileVariant = "default" | "red-bold" | "orange-bold" | "green";
 
 export type KpiFootnote = {
   /** API key of the footnote value (testid cd-kpi-<apiKey>). */
-  apiKey: "remainingToInvoiceOnContractHT" | "invoicedInPeriodHT" | "paymentsReceivedToDateTTC" | "marginIndicator";
+  apiKey: "remainingToInvoiceOnContractHT" | "invoicedInPeriodHT" | "paymentsReceivedToDateTTC" | "marginIndicator" | "closedOutstandingTTC";
   /** i18n key under construction.kpi. */
-  labelKey: "remainingToInvoice" | "invoicedInPeriod" | "paymentsToDate" | "margin";
+  labelKey: "remainingToInvoice" | "invoicedInPeriod" | "paymentsToDate" | "margin" | "closedOutstanding";
   cents: number;
 };
 
@@ -171,6 +171,7 @@ export function buildKpiTiles(kpis: DashboardKpis, statuses?: readonly Dashboard
   const payments = tile("paymentsReceivedTTC", "payments", "money", money.paymentsReceivedTTC);
   payments.footnote = { apiKey: "paymentsReceivedToDateTTC", labelKey: "paymentsToDate", cents: money.paymentsReceivedToDateTTC };
   const outstanding = tile("outstandingTTC", "outstanding", "money", money.outstandingTTC);
+  if (money.closedOutstandingTTC) outstanding.footnote = { apiKey: "closedOutstandingTTC", labelKey: "closedOutstanding", cents: money.closedOutstandingTTC };
   const notInvoiced = tile(
     "completedNotInvoicedHT",
     "notInvoiced",

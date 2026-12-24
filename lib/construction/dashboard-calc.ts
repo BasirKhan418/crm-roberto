@@ -193,10 +193,14 @@ export function computeProjectDashboardFinancials(inputs: DashboardProjectInputs
   };
 }
 
-/** The work items' contract value; the budget when the chantier has no work item at all (made by hand, I12). */
+/**
+ * The work items' contract value; the budget when the chantier has no work item at all (made by hand, I12). Client
+ * report 24 Dec 2026 P1-06: a chantier made by hand whose only work items come from accepted amendments is its budget
+ * plus those amendments, like its page and the list.
+ */
 export function contractOf(inputs: Pick<DashboardProjectInputs, "workItems" | "budgetHT">, workItemsCT: number): number {
-  if (inputs.workItems.length > 0 || workItemsCT > 0) return workItemsCT;
-  return typeof inputs.budgetHT === "number" && inputs.budgetHT > 0 ? inputs.budgetHT : workItemsCT;
+  if (inputs.workItems.some((item) => item.source !== "amendment")) return workItemsCT;
+  return typeof inputs.budgetHT === "number" && inputs.budgetHT > 0 ? inputs.budgetHT + workItemsCT : workItemsCT;
 }
 
 export type ProjectFlows = { completedHT: number; invoicedHT: number; paymentsTTC: number };

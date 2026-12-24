@@ -91,16 +91,18 @@ export function ClientProgressReportPdf({ data }: { data: ClientReportPdfData })
         </View>
         {data.message ? <Text style={styles.paragraph}>{data.message}</Text> : null}
 
-        <View wrap={false}>
-          <Text style={styles.sectionTitle}>{data.progress.title}</Text>
-          <View style={styles.overall}>
+        <View>
+          <Text style={styles.sectionTitle} minPresenceAhead={60}>
+            {data.progress.title}
+          </Text>
+          <View style={styles.overall} wrap={false}>
             <Text style={styles.overallValue}>{data.progress.overallText}</Text>
             <View style={styles.barTrack}>
               <View style={[styles.bar, { width: width(data.progress.overall) }]} />
             </View>
           </View>
           {data.progress.sections.map((section, index) => (
-            <View key={index} style={styles.sectionRow}>
+            <View key={index} style={styles.sectionRow} wrap={false}>
               <Text style={styles.sectionLabel}>{section.label}</Text>
               <View style={styles.barTrack}>
                 <View style={[styles.bar, { width: width(section.percent) }]} />
@@ -139,7 +141,7 @@ export function ClientProgressReportPdf({ data }: { data: ClientReportPdfData })
                 <View key={index} style={styles.photo} wrap={false}>
                   {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image */}
                   <Image src={photo.dataUrl} style={styles.photoImage} />
-                  <Text style={styles.caption}>{photo.caption}</Text>
+                  {photo.caption ? <Text style={styles.caption}>{photo.caption}</Text> : null}
                 </View>
               ))}
             </View>

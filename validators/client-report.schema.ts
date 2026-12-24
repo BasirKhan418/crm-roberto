@@ -19,7 +19,7 @@ export const updateClientReportSchema = z
     reservations: text(4000).optional(),
     weatherStopDays: z.number({ message: i18nKey("clientReports.validation.invalidDays") }).int(i18nKey("clientReports.validation.invalidDays")).min(0, i18nKey("clientReports.validation.invalidDays")).max(3650, i18nKey("clientReports.validation.invalidDays")).optional(),
     globalPercent: percent.optional(),
-    sections: z.array(z.object({ label: z.string().trim().min(1).max(300), percent }).strip()).max(200).optional(),
+    sections: z.array(z.object({ label: z.string().trim().min(1).max(300), percent }).strip()).max(2000).optional(),
     photoIds: z.array(objectId).max(CLIENT_REPORT_PHOTOS_MAX, i18nKey("clientReports.validation.tooManyPhotos")).optional(),
     extraWorks: z.array(z.object({ amendmentId: objectId.nullable().optional(), title: z.string().trim().min(1).max(300), status: z.string().trim().max(40).nullable().optional() }).strip()).max(50).optional(),
     forecast: z

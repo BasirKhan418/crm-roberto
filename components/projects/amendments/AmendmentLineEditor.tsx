@@ -18,7 +18,7 @@ import type { AmendmentLineAction } from '@/lib/construction/constants';
 import { editedLineQuantities, emptyLine, linesFromView, toLineBodies, type EditorLine } from '@/lib/construction/ui-amendments';
 import type { ProgressSummaryRow } from '@/lib/construction/ui-progress';
 import { translate } from '@/lib/i18n/messages';
-import { formatQuantityWithUnit } from '@/lib/materials/ui-format';
+import { formatQuantityWithUnit, normalizedPriceText } from '@/lib/materials/ui-format';
 import { cn } from '@/lib/utils';
 import { updateAmendmentSchema } from '@/validators/amendment.schema';
 
@@ -186,7 +186,7 @@ export function AmendmentLineEditor({
                     <Input id={`${id}-quantity`} className="min-h-11" inputMode="decimal" autoComplete="off" value={line.quantityText} onChange={(event) => patch(index, { quantityText: event.target.value })} aria-invalid={Boolean(errorFor('quantityDelta'))} data-testid={`${id}-quantity`} />
                   </Field>
                   <Field id={`${id}-price`} label={t('unitPrice')} error={errorFor('unitPriceExclTax')}>
-                    <Input id={`${id}-price`} className="min-h-11" inputMode="decimal" autoComplete="off" value={line.priceText} onChange={(event) => patch(index, { priceText: event.target.value })} aria-invalid={Boolean(errorFor('unitPriceExclTax'))} data-testid={`${id}-price`} />
+                    <Input id={`${id}-price`} className="min-h-11" inputMode="decimal" autoComplete="off" value={line.priceText} onChange={(event) => patch(index, { priceText: event.target.value })} onBlur={(event) => patch(index, { priceText: normalizedPriceText(event.target.value, locale) })} aria-invalid={Boolean(errorFor('unitPriceExclTax'))} data-testid={`${id}-price`} />
                   </Field>
                   <Field id={`${id}-vat`} label={t('vatRate')} error={errorFor('vatRate')}>
                     <Input id={`${id}-vat`} className="min-h-11" inputMode="decimal" autoComplete="off" value={line.vatText} onChange={(event) => patch(index, { vatText: event.target.value })} aria-invalid={Boolean(errorFor('vatRate'))} data-testid={`${id}-vat`} />

@@ -9,6 +9,7 @@
  */
 import { useMemo, useState } from 'react';
 
+import { normalizedPriceText } from '@/lib/materials/ui-format';
 import { ClipboardListIcon, PencilIcon, PlusIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -27,6 +28,7 @@ import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useWorkItems } from '@/hooks/useWorkItems';
 import { parseEurosToCents, parsePositiveQuantityText, parseVatRateText } from '@/lib/construction/billing-ui';
+import { unitText } from '@/lib/units/display';
 import { translate } from '@/lib/i18n/messages';
 import type { WorkItemView } from '@/lib/projects/serialize-work-item';
 import { formatLineQuantity } from '@/lib/quote-calculations';
@@ -207,6 +209,7 @@ export function WorkItemsTab({ projectId, canEdit, canAdd = false, canSetPrices 
                     value={addDraft.unitPrice}
                     aria-invalid={addErrors.unitPrice ? true : undefined}
                     onChange={(event) => setAddDraft((draft) => ({ ...draft, unitPrice: event.target.value }))}
+                    onBlur={(event) => setAddDraft((draft) => ({ ...draft, unitPrice: normalizedPriceText(event.target.value, locale) }))}
                   />
                   {fieldError('unitPrice')}
                 </div>
@@ -333,7 +336,7 @@ export function WorkItemsTab({ projectId, canEdit, canAdd = false, canSetPrices 
                   {item.description}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  {formatLineQuantity(item.contractQuantity, locale)} {item.unit?.trim() || '—'}
+                  {formatLineQuantity(item.contractQuantity, locale)} {unitText(item.unit) || '—'}
                   {showMoney && item.unitPriceExcludingTax !== undefined ? (
                     <>
                       {' × '}
@@ -375,7 +378,7 @@ export function WorkItemsTab({ projectId, canEdit, canAdd = false, canSetPrices 
                   <TableRow key={item._id} data-testid={`work-item-${item._id}`} data-kind={item.kind}>
                     <TableCell className="font-mono text-xs">{item.number ?? ''}</TableCell>
                     <TableCell className="max-w-md whitespace-normal break-words" style={indent(item)}>{item.description}</TableCell>
-                    <TableCell>{item.unit?.trim() || '—'}</TableCell>
+                    <TableCell>{unitText(item.unit) || '—'}</TableCell>
                     <TableCell className="text-right">{formatLineQuantity(item.contractQuantity, locale)}</TableCell>
                     {showMoney ? (
                       <TableCell className="text-right">{item.unitPriceExcludingTax !== undefined ? <PriceDisplay cents={item.unitPriceExcludingTax} locale={priceLocale} /> : null}</TableCell>

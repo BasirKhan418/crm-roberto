@@ -7,6 +7,7 @@ import { fetchJson } from '@/hooks/useCustomFields';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { useProjects } from '@/hooks/useProjects';
 import { hasModuleActionAccess } from '@/lib/route-access';
+import { isReadOnlyProjectStatus } from '@/lib/projects/status';
 import { cn } from '@/lib/utils';
 
 /** True when the signed-in person may list projects (the picker hides itself otherwise). */
@@ -29,6 +30,7 @@ export function ProjectSelect({
   className,
   testId,
   enabled = true,
+  includeClosed = false,
 }: {
   id?: string;
   value: string;
@@ -40,11 +42,16 @@ export function ProjectSelect({
   className?: string;
   testId?: string;
   enabled?: boolean;
+  /** A filter: the closed and cancelled projects can be looked up too. */
+  includeClosed?: boolean;
 }) {
   const canPick = useCanPickProject();
   const { projects } = useProjects({ limit: 100, sortBy: 'number', sortOrder: 'desc' }, enabled && canPick);
   if (!canPick) return null;
-  const listed = (projects ?? []).some((project) => project._id === value);
+  // Client report 24 Dec 2026 I4: a cancelled or closed project is read-only, nothing new can be put on it. The one
+  // already chosen stays visible.
+  const choices = (projects ?? []).filter((project) => includeClosed || project._id === value || !isReadOnlyProjectStatus(project.status));
+  const listed = choices.some((project) => project._id === value);
   return (
     <select
       id={id}
@@ -55,7 +62,7 @@ export function ProjectSelect({
     >
       <option value="">{noneLabel}</option>
       {value && !listed ? <option value={value}>{currentLabel ?? value}</option> : null}
-      {(projects ?? []).map((project) => (
+      {choices.map((project) => (
         <option key={project._id} value={project._id}>
           {`${project.number} · ${project.name}`}
         </option>

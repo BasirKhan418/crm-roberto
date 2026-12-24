@@ -21,6 +21,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { NumberInput } from '@/components/ui/number-input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
@@ -459,7 +460,7 @@ export function InternalEventForm({
                 <>
                   <label className="flex items-center gap-2 text-sm">
                     {t('interval')}
-                    <Input type="number" min={1} max={52} className="h-11 w-20 sm:h-9" value={state.interval} onChange={(event) => set('interval', Math.max(1, Math.min(52, Number(event.target.value) || 1)))} data-testid="internal-interval" />
+                    <NumberInput min={1} max={52} className="h-11 w-20 sm:h-9" value={state.interval} onValueChange={(next) => (next === null ? undefined : set('interval', next))} data-testid="internal-interval" />
                     {t(`intervalUnit.${state.frequency}`)}
                   </label>
                   <div className="space-y-1">

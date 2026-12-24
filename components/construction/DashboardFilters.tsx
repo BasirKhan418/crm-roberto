@@ -335,7 +335,7 @@ function MobileFilters({ filters, period, onChange, users, clients, t, locale }:
         ))}
       </div>
 
-      <ResponsivePanel open={open} onOpenChange={setOpen} title={t('filters.title')} testId="cd-filter-sheet">
+      <ResponsivePanel open={open} onOpenChange={setOpen} title={t('filters.title')} testId="cd-filter-sheet" guard={false}>
         <div className="space-y-4 pt-1">
           <div data-testid="cd-filter-period">
             <FinancialPeriodSelector

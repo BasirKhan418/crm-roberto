@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useFieldArray, useForm, useWatch, type Resolver } from 'react-hook-form';
 
@@ -8,7 +9,6 @@ import { AlertTriangleIcon, ImageIcon, Loader2Icon, PlusIcon, Trash2Icon } from 
 import { toast } from 'sonner';
 
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
-import { AbandonFormDialog } from '@/components/navigation/AbandonFormDialog';
 import { CatalogueSearchInput } from '@/components/catalogue/CatalogueSearchInput';
 import { useLocale } from '@/components/providers/locale-provider';
 import { MediaUploader, type MediaUploaderHandle } from '@/components/projects/media/MediaUploader';
@@ -25,7 +25,7 @@ import { useAmendmentUiText } from '@/components/projects/amendments/amendment-s
 import { translate } from '@/lib/i18n/messages';
 import { translatePlural } from '@/lib/i18n/plural';
 import { uploadPendingThenSave } from '@/lib/media/pending-uploads';
-import { toDecimalText } from '@/lib/materials/ui-format';
+import { toDecimalText, toPriceText, normalizedPriceText } from '@/lib/materials/ui-format';
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { formatEuros } from '@/lib/tenders/pricing';
 import { cn } from '@/lib/utils';
@@ -66,18 +66,18 @@ export function ReportExtraWorkPanel({
   // Browser re-test 22 Dec 2026: closing a started report (X, Escape, click outside) asks first; nothing typed is lost
   // silently.
   const [dirty, setDirty] = useState(false);
-  const [confirmClose, setConfirmClose] = useState(false);
-  const requestOpenChange = (next: boolean) => {
-    if (!next && dirty) {
-      setConfirmClose(true);
-      return;
-    }
-    if (!next) setDirty(false);
-    onOpenChange(next);
-  };
   return (
-    <>
-    <ResponsivePanel open={open} onOpenChange={requestOpenChange} title={t('reportTitle')} description={projectLabel ? `${projectLabel} · ${t('reportDescription')}` : t('reportDescription')} testId="amendment-report-panel">
+    <ResponsivePanel
+      open={open}
+      guard={{ dirty }}
+      onOpenChange={(next) => {
+        if (!next) setDirty(false);
+        onOpenChange(next);
+      }}
+      title={t('reportTitle')}
+      description={projectLabel ? `${projectLabel} · ${t('reportDescription')}` : t('reportDescription')}
+      testId="amendment-report-panel"
+    >
       {open ? (
         <ReportForm
           projectId={projectId}
@@ -91,22 +91,13 @@ export function ReportExtraWorkPanel({
         />
       ) : null}
     </ResponsivePanel>
-    <AbandonFormDialog
-      open={confirmClose}
-      onOpenChange={setConfirmClose}
-      documentKind="extraWork"
-      onConfirm={() => {
-        setDirty(false);
-        onOpenChange(false);
-      }}
-    />
-    </>
   );
 }
 
 function ReportForm({ projectId, prefill, onDone, onDirtyChange }: { projectId: string; prefill: ExtraWorkPrefill | null; onDone: () => void; onDirtyChange: (dirty: boolean) => void }) {
   const { locale } = useLocale();
   const t = useAmendmentUiText(locale);
+  const router = useRouter();
   const { user } = useAuthMe();
   // §3.4: « voir les prix » — /api/me already removes projectFinancials for a user whose switch is off.
   const withPrices = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'projectFinancials', action: 'view' });
@@ -124,7 +115,7 @@ function ReportForm({ projectId, prefill, onDone, onDirtyChange }: { projectId: 
       ? {
           title: translate(locale, 'amendments.ui.overrunTitle', { description: prefill.description }),
           description: '',
-          lines: [{ key: newLineKey(), description: prefill.description, unit: prefill.unit ?? '', quantityText: prefill.quantity ? toDecimalText(prefill.quantity, locale) : '', priceText: typeof prefill.unitPriceExclTax === 'number' ? toDecimalText(prefill.unitPriceExclTax / 100, locale) : '', catalogueItemId: null, workItemId: prefill.workItemId }],
+          lines: [{ key: newLineKey(), description: prefill.description, unit: prefill.unit ?? '', quantityText: prefill.quantity ? toDecimalText(prefill.quantity, locale) : '', priceText: typeof prefill.unitPriceExclTax === 'number' ? toPriceText(prefill.unitPriceExclTax / 100, locale) : '', catalogueItemId: null, workItemId: prefill.workItemId }],
         }
       : { title: '', description: '', lines: [{ key: newLineKey(), description: '', unit: '', quantityText: '', priceText: '', catalogueItemId: null, workItemId: null }] },
   });
@@ -196,7 +187,13 @@ function ReportForm({ projectId, prefill, onDone, onDirtyChange }: { projectId: 
       return false;
     }
     guard.allowLeave();
-    toast.success(t('reported'));
+    // Client report 24 Dec 2026 P2-13: where to find it again.
+    const reportId = result.data.item?._id;
+    toast.success(t('reported'), {
+      description: t('reportedHint'),
+      duration: 10_000,
+      ...(reportId ? { action: { label: t('seeReport'), onClick: () => router.push(`/projects/${projectId}/amendments/${reportId}`) } } : {}),
+    });
     onDone();
     return true;
   }
@@ -252,7 +249,7 @@ function ReportForm({ projectId, prefill, onDone, onDirtyChange }: { projectId: 
                           description.onChange(hit.name);
                           setValue(`lines.${index}.unit` as const, hit.unit ?? getValues(`lines.${index}.unit` as const));
                           setValue(`lines.${index}.catalogueItemId` as const, hit.source === 'catalogue' ? hit.id : null);
-                          if (withPrices && hit.unitPriceExclTax !== null) setValue(`lines.${index}.priceText` as const, toDecimalText(hit.unitPriceExclTax / 100, locale), { shouldDirty: true });
+                          if (withPrices && hit.unitPriceExclTax !== null) setValue(`lines.${index}.priceText` as const, toPriceText(hit.unitPriceExclTax / 100, locale), { shouldDirty: true });
                         }}
                         locale={locale}
                         className="min-h-11"
@@ -282,7 +279,7 @@ function ReportForm({ projectId, prefill, onDone, onDirtyChange }: { projectId: 
                         autoComplete="off"
                         readOnly={Boolean(watched?.[index]?.workItemId)}
                         title={watched?.[index]?.workItemId ? t('contractPriceHint') : undefined}
-                        {...register(`lines.${index}.priceText` as const)}
+                        {...register(`lines.${index}.priceText` as const, { onBlur: (event) => setValue(`lines.${index}.priceText` as const, normalizedPriceText(event.target.value, locale)) })}
                         data-testid={`amendment-report-line-${index}-price`}
                       />
                     </div>

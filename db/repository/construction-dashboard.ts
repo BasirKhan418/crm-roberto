@@ -36,7 +36,6 @@ import ProgressEntry from "@/db/models/ProgressEntry";
 import Project from "@/db/models/Project";
 import ProjectAssignment from "@/db/models/ProjectAssignment";
 import PurchaseOrder from "@/db/models/PurchaseOrder";
-import StockMovement from "@/db/models/StockMovement";
 import TimeEntry from "@/db/models/TimeEntry";
 import User from "@/db/models/User";
 import WorkItem from "@/db/models/WorkItem";
@@ -85,7 +84,7 @@ import { escapeRegex } from "@/lib/custom-fields/values";
 import type { WorkflowStepLike } from "@/lib/workflows/constants";
 import { buildRollingMonthRanges, getDefaultFinancialPeriodSelection, resolveFinancialPeriod, type FinancialPeriodRange } from "@/lib/financial-periods";
 import { createI18nKey } from "@/lib/i18n/messages";
-import { materialCostCentsExpression } from "@/lib/materials/overview";
+import { projectMaterialCosts } from "@/db/repository/project-material-flow";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import type { ConstructionDashboardQuery } from "@/validators/construction-dashboard.schema";
 
@@ -157,6 +156,7 @@ type ProjectRow = {
   startDate?: Date | null;
   endDate?: Date | null;
   supervisorId?: ObjectIdT | null;
+  teamUserIds?: ObjectIdT[];
   clientName?: string | null;
   supervisorName?: string | null;
   /** Budget excl. VAT in euros (Project.budget.amountExclTax), the contract of a chantier made without a quote. */
@@ -223,7 +223,7 @@ async function loadProjects(companyId: ObjectIdT, tenant: TenantScope, match: Re
   return Project.aggregate<ProjectRow>([
     { $match: match },
     { $limit: DASHBOARD_DEFAULTS.maxProjects + 1 },
-    { $project: { _id: 1, number: 1, name: 1, status: 1, workflowStep: 1, clientId: 1, startDate: 1, endDate: 1, supervisorId: 1, budget: 1 } },
+    { $project: { _id: 1, number: 1, name: 1, status: 1, workflowStep: 1, clientId: 1, startDate: 1, endDate: 1, supervisorId: 1, teamUserIds: 1, budget: 1 } },
     {
       $lookup: {
         from: Client.collection.name,
@@ -250,6 +250,7 @@ async function loadProjects(companyId: ObjectIdT, tenant: TenantScope, match: Re
         startDate: 1,
         endDate: 1,
         supervisorId: 1,
+        teamUserIds: 1,
         budgetExclTax: { $ifNull: ["$budget.amountExclTax", null] },
         clientName: { $let: { vars: { c: { $first: "$client" } }, in: { $ifNull: [{ $cond: [{ $gt: [{ $strLenCP: { $ifNull: ["$$c.companyName", ""] } }, 0] }, "$$c.companyName", "$$c.fullName"] }, null] } } },
         supervisorName: { $ifNull: [{ $first: "$supervisor.name" }, null] },
@@ -427,9 +428,8 @@ export async function getConstructionDashboard(params: {
   const any = projectIds.length > 0;
   const boundaries = progressBoundaries(clock, includeFinancials);
 
-  // Client report B6: a closed chantier leaves the default list, but its invoices are still owed. Its received /
-  // outstanding amounts keep counting in the money KPIs (never in the counts, the table or the charts). Client report
-  // 17 Dec 2026 (R12): its invoiced amount no longer does (same scope as « Marché HT »).
+  // Client report B6: a closed chantier leaves the default list, but its invoices are still owed. What is
+  // outstanding on it is shown on its own (closedOutstandingTTC); no tile adds it to its total (P2-19 of 24 Dec 2026).
   const collectionOnly: ProjectRow[] =
     includeFinancials && !query.status.includes("completed") && !(params.projectIds && params.projectIds.length === 0)
       ? await loadCollectionOnlyProjects(tenant, dashboardProjectMatch({ companyId, query: { ...query, status: ["completed"] }, projectIds: params.projectIds }))
@@ -437,7 +437,7 @@ export async function getConstructionDashboard(params: {
   const financeIds = [...projectIds, ...collectionOnly.map((row) => row._id)];
   const anyFinance = financeIds.length > 0;
 
-  const [workItemRows, progress, amendmentRows, assignmentRows, requirementRows, orderRows, invoiceRows, costRows] = await Promise.all([
+  const [workItemRows, progress, amendmentRows, assignmentRows, requirementRows, orderRows, invoiceRows, costRows, materialCosts] = await Promise.all([
     anyFinance
       ? WorkItem.find({ companyId, projectId: { $in: financeIds }, deletedAt: null }).select(WORK_ITEM_FIELDS).lean<WorkItemRow[]>()
       : Promise.resolve([] as WorkItemRow[]),
@@ -453,9 +453,9 @@ export async function getConstructionDashboard(params: {
           .lean<Array<{ projectId: ObjectIdT; userId: ObjectIdT; startDate: Date; endDate: Date }>>()
       : Promise.resolve([]),
     any
-      ? MaterialRequirement.aggregate<{ _id: ObjectIdT; projectId: ObjectIdT; status: string; requiredQty: number; reservedQty?: number; consumedQty?: number; neededBy?: Date | null; material?: { name?: string; unit?: string } | null }>([
+      ? MaterialRequirement.aggregate<{ _id: ObjectIdT; projectId: ObjectIdT; status: string; requiredQty: number; reservedQty?: number; consumedQty?: number; siteQty?: number; neededBy?: Date | null; material?: { name?: string; unit?: string } | null }>([
           { $match: { companyId, projectId: { $in: projectIds }, deletedAt: null, status: { $nin: CLOSED_REQUIREMENT_STATUSES } } },
-          { $project: { _id: 1, projectId: 1, status: 1, requiredQty: 1, reservedQty: 1, consumedQty: 1, neededBy: 1, materialId: 1 } },
+          { $project: { _id: 1, projectId: 1, status: 1, requiredQty: 1, reservedQty: 1, consumedQty: 1, siteQty: 1, neededBy: 1, materialId: 1 } },
           {
             $lookup: {
               from: Material.collection.name,
@@ -520,17 +520,10 @@ export async function getConstructionDashboard(params: {
               ],
             },
           },
-          {
-            $unionWith: {
-              coll: StockMovement.collection.name,
-              pipeline: [
-                { $match: { companyId, projectId: { $in: projectIds }, type: "consumption", occurredAt: { $lte: asOf } } },
-                { $group: { _id: "materials", cents: { $sum: materialCostCentsExpression } } },
-              ],
-            },
-          },
         ])
       : Promise.resolve([] as Array<{ cents: number }>),
+    // Client report 24 Dec 2026 P1-10: the materials cost of Finances and Rentabilité (returns deducted).
+    any && includeFinancials ? projectMaterialCosts({ companyId, projectIds, occurredAt: { $lte: asOf } }) : Promise.resolve(null),
   ]);
 
   // Credit notes and payments of the project invoices (the Billing tab's filters, loadProjectFinanceInputs).
@@ -598,6 +591,13 @@ export async function getConstructionDashboard(params: {
     assignmentRows.map((row) => ({ projectId: String(row.projectId), userId: String(row.userId), startDate: day(row.startDate)!, endDate: day(row.endDate)! })),
     asOfDay
   );
+  // Client report 24 Dec 2026 P2-19: the team of a chantier is the one of its page (the person in charge and the team),
+  // plus the people planned on it today — « 0 personne » is a chantier without a team.
+  for (const row of projects) {
+    const users = assigned.get(String(row._id)) ?? new Set<string>();
+    for (const id of [row.supervisorId, ...(row.teamUserIds ?? [])]) if (id) users.add(String(id));
+    if (users.size > 0) assigned.set(String(row._id), users);
+  }
   const absent = absentUsersOn(
     absenceRows.map((row) => ({ userId: String(row.userId), startDate: day(row.startDate)!, endDate: day(row.endDate)! })),
     asOfDay
@@ -614,7 +614,8 @@ export async function getConstructionDashboard(params: {
     unit: row.material?.unit ?? null,
     status: row.status,
     requiredQty: Number(row.requiredQty ?? 0),
-    reservedQty: Number(row.reservedQty ?? 0),
+    // Delivered on site covers the need like a reservation (client report 24 Dec 2026 P1-09).
+    reservedQty: Number(row.reservedQty ?? 0) + Number(row.siteQty ?? 0),
     consumedQty: Number(row.consumedQty ?? 0),
     neededBy: day(row.neededBy),
   }));
@@ -682,6 +683,7 @@ export async function getConstructionDashboard(params: {
   }
 
   const totals = aggregateDashboard(computed);
+  let closedOutstandingTTC = 0;
   for (const row of collectionOnly) {
     const id = String(row._id);
     const inputs: DashboardProjectInputs = {
@@ -694,13 +696,9 @@ export async function getConstructionDashboard(params: {
       budgetHT: typeof row.budgetExclTax === "number" ? Math.round(row.budgetExclTax * 100) : null,
     };
     const financials = computeProjectDashboardFinancials(inputs, asOf);
-    const flows = projectFlowsBetween(inputs, clock.period.startDate, clock.flowEndExclusive);
-    // Client report 17 Dec 2026 (R12): « Facturé HT » (and its « sur la période » line) keeps the scope of « Marché HT »
-    // (the filtered chantiers): adding the closed chantiers' invoices made the two tiles incomparable. Only the
-    // collection tiles (payments received, left to collect) still include the closed chantiers still owed (B6).
-    totals.money.paymentsReceivedToDateTTC += financials.paymentsToDateTTC;
-    totals.money.outstandingTTC += financials.outstandingTTC;
-    totals.money.paymentsReceivedTTC += flows.paymentsTTC;
+    // Client report 24 Dec 2026 P2-19: every tile covers the same chantiers; what is still owed on closed ones (B6)
+    // stays visible as its own line under « Reste à encaisser ».
+    closedOutstandingTTC += financials.outstandingTTC;
   }
   const team = computeTeam(assigned, absent);
   const alertsByProject = new Map<string, number>();
@@ -740,8 +738,8 @@ export async function getConstructionDashboard(params: {
   const totalPages = Math.max(1, Math.ceil(total / query.limit));
   const items = tableRows.slice((query.page - 1) * query.limit, query.page * query.limit);
 
-  const costs = costRows.reduce((sum, row) => sum + (Number(row.cents) || 0), 0);
-  const money = includeFinancials ? { ...totals.money, marginIndicator: totals.money.completedHT - costs } : undefined;
+  const costs = costRows.reduce((sum, row) => sum + (Number(row.cents) || 0), 0) + Math.round((materialCosts?.costs ?? []).reduce((sum, row) => sum + row.amount, 0) * 100);
+  const money = includeFinancials ? { ...totals.money, closedOutstandingTTC, marginIndicator: totals.money.completedHT - costs } : undefined;
   const months = includeFinancials ? buildRollingMonthRanges(new Date(asOf.getTime() + 1), DASHBOARD_DEFAULTS.monthlyPoints) : [];
 
   // Test report v3 C3: the chart follows the chantier journey (steps), like the list and the chantier page.

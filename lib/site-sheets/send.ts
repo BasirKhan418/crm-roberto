@@ -64,6 +64,7 @@ export async function sendSiteSheet(params: {
       logoUrl: company.logoUrl,
       companyId: params.companyId,
       replyTo: company.email,
+      pdfNote: translate(params.locale, "siteSheet.email.pdfNote"),
       attachments: [{ filename: fileName, content: pdf, contentType: "application/pdf" }],
     });
   } catch (error) {

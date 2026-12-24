@@ -95,7 +95,7 @@ export function ProjectBoard({
             {item.progressPercent != null ? <ProjectProgressBar percent={item.progressPercent} /> : null}
             <div className="flex items-center justify-between gap-2">
               <UserAvatarStack people={item.team ?? []} max={3} label={t('colTeam')} />
-              <MoneyOrHidden euros={item.budget?.amountExclTax} className="text-xs font-semibold" />
+              <MoneyOrHidden euros={item.budget?.contractExclTax} className="text-xs font-semibold" />
             </div>
           </>
         );

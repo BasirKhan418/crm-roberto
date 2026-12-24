@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { createProject, listProjects, withProjectProgress } from "@/db/repository/project";
+import { withProjectContracts } from "@/db/repository/project-contract";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { customFieldListConditions, customFieldsForCreate } from "@/lib/custom-fields/route-helpers";
 import { canViewProjectFinancials } from "@/lib/financials/access";
@@ -32,7 +33,8 @@ export async function GET(request: NextRequest) {
       customFilters: cf.conditions,
       canViewFinancials: canView,
     });
-    const items = await withProjectProgress(auth.companyObjectId, result.items, canView);
+    const progressed = await withProjectProgress(auth.companyObjectId, result.items, canView);
+    const items = canView ? await withProjectContracts(auth.companyObjectId, progressed) : progressed;
     return NextResponse.json({ success: true, items: stripFinancials("project", items, canView), pagination: result.pagination });
   } catch (error) {
     return internalError("GET /api/projects", error);

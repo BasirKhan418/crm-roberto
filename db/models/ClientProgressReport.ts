@@ -28,6 +28,8 @@ const ClientProgressReportSchema = new mongoose.Schema(
       type: [{ _id: false, amendmentId: { type: ObjectId, default: null }, title: { type: String, maxlength: 300 }, status: { type: String, maxlength: 40 } }],
       default: [],
     },
+    // Client report 24 Dec 2026 P2-16: what the user took out of this report; the next reports leave it out too.
+    excludedAmendmentIds: { type: [{ type: ObjectId, ref: "Amendment" }], default: [] },
     weatherStopDays: { type: Number, default: 0, min: 0 },
     reservations: { type: String, default: null, maxlength: 4000 },
     forecast: {

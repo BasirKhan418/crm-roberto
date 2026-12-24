@@ -19,6 +19,7 @@ import { createActivityLog } from "@/db/repository/activity";
 import { recordAuditLog, recordEntityFieldDiff } from "@/db/repository/audit";
 import { getCompanySettings } from "@/db/repository/company-settings";
 import { nextSequence } from "@/db/repository/counter";
+import { projectContracts } from "@/db/repository/project-contract";
 import { applyInitialWorkflowStep, getActiveWorkflow } from "@/db/repository/workflow";
 import { emitActivityChanged } from "@/lib/activity-events";
 import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
@@ -478,7 +479,9 @@ export async function listProjects(params: {
   const filter = visibleProjectFilter(companyId, params.access, extra);
   const direction = query.sortOrder === "asc" ? 1 : -1;
   if (query.sortBy === "progress") return listProjectsByProgress(companyId, params.scope, filter, query, direction, Boolean(params.canViewFinancials));
-  const sortField = query.sortBy === "budget" ? (params.canViewFinancials ? "budget.amountExclTax" : "updatedAt") : query.sortBy;
+  // P1-06: the amount sorted is the amount shown (contract incl. accepted amendments), computed, not stored.
+  if (query.sortBy === "budget" && params.canViewFinancials) return listProjectsByContract(companyId, params.scope, filter, query, direction);
+  const sortField = query.sortBy === "budget" ? "updatedAt" : query.sortBy;
   const sort: Record<string, 1 | -1> = { [sortField]: direction, _id: direction };
   const [rows, total] = await Promise.all([
     Project.find(filter)
@@ -509,20 +512,39 @@ async function listProjectsByProgress(
 ): Promise<{ items: ProjectView[]; pagination: PaginationMeta }> {
   const ids = await Project.find(filter).sort({ updatedAt: -1, _id: -1 }).limit(PROGRESS_SORT_MAX).select("_id").lean<Array<{ _id: mongoose.Types.ObjectId }>>();
   const sums = new Map((await workItemProgressOf(companyId, ids.map((row) => row._id))).map((sum) => [sum.projectId, sum]));
-  const ranked = ids
-    .map((row, index) => {
-      const sum = sums.get(String(row._id));
-      return { id: row._id, index, progress: sum && sum.count > 0 ? projectProgress(sum, canViewFinancials) : null };
-    })
+  const valueOf = (id: mongoose.Types.ObjectId) => {
+    const sum = sums.get(String(id));
+    return sum && sum.count > 0 ? projectProgress(sum, canViewFinancials) : null;
+  };
+  return rankedPage(companyId, scope, filter, query, direction, ids.map((row) => ({ id: row._id, value: valueOf(row._id) })));
+}
+
+async function listProjectsByContract(companyId: mongoose.Types.ObjectId, scope: TenantScope, filter: Record<string, unknown>, query: ProjectListQuery, direction: 1 | -1) {
+  const rows = await Project.find(filter).sort({ updatedAt: -1, _id: -1 }).limit(PROGRESS_SORT_MAX).select("_id budget.amountExclTax").lean<Array<Pick<ProjectRow, "_id" | "budget">>>();
+  const contracts = await projectContracts(companyId, rows);
+  return rankedPage(companyId, scope, filter, query, direction, rows.map((row) => ({ id: row._id, value: contracts.get(String(row._id))?.contractExclTax ?? null })));
+}
+
+/** The requested page of projects ranked by a computed value (projects without one last). */
+async function rankedPage(
+  companyId: mongoose.Types.ObjectId,
+  scope: TenantScope,
+  filter: Record<string, unknown>,
+  query: ProjectListQuery,
+  direction: 1 | -1,
+  values: Array<{ id: mongoose.Types.ObjectId; value: number | null }>
+): Promise<{ items: ProjectView[]; pagination: PaginationMeta }> {
+  const ranked = values
+    .map((row, index) => ({ ...row, index }))
     .sort((a, b) => {
-      if (a.progress === null || b.progress === null) return a.progress === b.progress ? a.index - b.index : a.progress === null ? 1 : -1;
-      return a.progress === b.progress ? a.index - b.index : (a.progress - b.progress) * direction;
+      if (a.value === null || b.value === null) return a.value === b.value ? a.index - b.index : a.value === null ? 1 : -1;
+      return a.value === b.value ? a.index - b.index : (a.value - b.value) * direction;
     });
   const pageIds = ranked.slice((query.page - 1) * query.limit, query.page * query.limit).map((row) => row.id);
   const rows = pageIds.length ? await Project.find({ ...filter, _id: { $in: pageIds } }).select("-workflowHistory -materialsPlan -equipmentPlan -description").lean<ProjectRow[]>() : [];
   const position = new Map(pageIds.map((id, index) => [String(id), index]));
   rows.sort((a, b) => (position.get(String(a._id)) ?? 0) - (position.get(String(b._id)) ?? 0));
-  return { items: await enrich(companyId, scope, rows), pagination: buildPagination(query.page, query.limit, ids.length) };
+  return { items: await enrich(companyId, scope, rows), pagination: buildPagination(query.page, query.limit, values.length) };
 }
 
 /** `progressPercent` (0–100) of the projects that have work items; the others have none to show. */

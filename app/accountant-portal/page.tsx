@@ -6,6 +6,7 @@ import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, XAx
 
 import { FinancialPeriodSelector } from '@/components/dashboard/financial-period-selector';
 import { useLocale } from '@/components/providers/locale-provider';
+import { monthLabel, periodLabel } from '@/lib/dashboard/chart-labels';
 import EmptyState from '@/components/ui/EmptyState';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
@@ -184,6 +185,7 @@ function MonthlyTrendChart({ data, loading, locale, title, description, empty, r
   revenueLabel: string;
   expensesLabel: string;
 }) {
+  const rows = data.map((row) => ({ ...row, label: monthLabel(locale === 'fr' ? 'fr' : 'en', row.key, row.label) }));
   const priceLocale = locale === 'fr' ? 'fr-FR' : 'en-IE';
   const chartConfig = {
     revenueExclVatCents: { label: revenueLabel, color: '#0f766e' },
@@ -203,7 +205,7 @@ function MonthlyTrendChart({ data, loading, locale, title, description, empty, r
           <ChartEmptyState message={empty} />
         ) : (
           <ChartContainer className="h-72 w-full" config={chartConfig}>
-            <LineChart data={data} margin={{ left: 8, right: 8, top: 8 }}>
+            <LineChart data={rows} margin={{ left: 8, right: 8, top: 8 }}>
               <CartesianGrid vertical={false} />
               <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={24} />
               <YAxis
@@ -470,7 +472,7 @@ export default function AccountantPortalDashboardPage() {
             <div className="space-y-2">
               <div className="space-y-2">
                 <CardTitle className="text-2xl tracking-tight text-slate-950 dark:text-slate-50 sm:text-3xl">
-                  {data?.period.label || t.snapshotTitle}
+                  {data?.period.label ? periodLabel(locale, data.period) : t.snapshotTitle}
                 </CardTitle>
                 <CardDescription className="max-w-2xl text-sm leading-6">{t.snapshotSubtitle}</CardDescription>
               </div>
@@ -515,9 +517,9 @@ export default function AccountantPortalDashboardPage() {
       ) : data ? (
         <>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <DashboardMetricCard label={t.revenue} cents={data.metrics.totalRevenueExclVatCents} priceLocale={priceLocale} footer={data.period.label} icon={LineChartIcon} tone="sky" />
-            <DashboardMetricCard label={t.expenses} cents={data.metrics.totalExpensesExclVatCents} priceLocale={priceLocale} footer={data.period.label} icon={ReceiptText} tone="amber" />
-            <DashboardMetricCard label={t.grossProfit} cents={data.metrics.grossProfitCents} priceLocale={priceLocale} footer={data.period.label} icon={BadgeEuro} tone="emerald" />
+            <DashboardMetricCard label={t.revenue} cents={data.metrics.totalRevenueExclVatCents} priceLocale={priceLocale} footer={periodLabel(locale, data.period)} icon={LineChartIcon} tone="sky" />
+            <DashboardMetricCard label={t.expenses} cents={data.metrics.totalExpensesExclVatCents} priceLocale={priceLocale} footer={periodLabel(locale, data.period)} icon={ReceiptText} tone="amber" />
+            <DashboardMetricCard label={t.grossProfit} cents={data.metrics.grossProfitCents} priceLocale={priceLocale} footer={periodLabel(locale, data.period)} icon={BadgeEuro} tone="emerald" />
             <DashboardMetricCard label={t.collectedVat} cents={data.metrics.collectedVatCents} priceLocale={priceLocale} icon={ReceiptText} tone="sky" />
             <DashboardMetricCard label={t.deductibleVat} cents={data.metrics.deductibleVatCents} priceLocale={priceLocale} icon={BadgeEuro} tone="violet" />
             <DashboardMetricCard label={t.vatBalance} cents={data.metrics.vatBalanceCents} priceLocale={priceLocale} icon={FileClock} tone="rose" />
@@ -549,7 +551,7 @@ export default function AccountantPortalDashboardPage() {
               </CardHeader>
               <CardContent className="space-y-2">
                 <div className="text-3xl font-semibold tracking-tight text-slate-950 dark:text-slate-50">{data.openTicketsAssignedCount}</div>
-                <p className="text-xs text-muted-foreground">{data.period.label}</p>
+                <p className="text-xs text-muted-foreground">{periodLabel(locale, data.period)}</p>
               </CardContent>
             </Card>
           </div>

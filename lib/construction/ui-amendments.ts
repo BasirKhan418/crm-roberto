@@ -6,7 +6,7 @@
  */
 import type { AmendmentLineAction } from "@/lib/construction/constants";
 import { parseSignedQuantityText } from "@/lib/materials/ui-format";
-import { formatDecimalInput, parseDecimalInput, parseEuroInputToCents, parseVatInput } from "@/lib/tenders/review-editor";
+import { formatCentsInput, formatDecimalInput, parseDecimalInput, parseEuroInputToCents, parseVatInput } from "@/lib/tenders/review-editor";
 
 export type EditorLine = {
   key: string;
@@ -62,7 +62,7 @@ export function linesFromView(lines: readonly ViewLine[], locale: "en" | "fr"): 
     description: line.action === "add" ? line.description : "",
     unit: line.action === "add" ? (line.unit ?? "") : "",
     quantityText: formatDecimalInput(line.action === "remove" ? Math.abs(line.quantityDelta) : line.quantityDelta, locale, 3),
-    priceText: line.action === "add" && typeof line.unitPriceExclTax === "number" ? formatDecimalInput(line.unitPriceExclTax / 100, locale, 2) : "",
+    priceText: line.action === "add" && typeof line.unitPriceExclTax === "number" ? formatCentsInput(line.unitPriceExclTax, locale) : "",
     vatText: line.action === "add" && typeof line.vatRate === "number" ? formatDecimalInput(line.vatRate, locale, 2) : "",
   }));
 }

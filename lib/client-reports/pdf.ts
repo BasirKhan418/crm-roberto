@@ -13,6 +13,7 @@ import { clientReportPhotos, type ClientReportView } from "@/db/repository/clien
 import { finalizeCompanyPdf } from "@/db/repository/trial-documents";
 import { dayText } from "@/lib/client-reports/helpers";
 import { translate, type TranslationLocale } from "@/lib/i18n/messages";
+import { translatePlural } from "@/lib/i18n/plural";
 import { ClientProgressReportPdf, type ClientReportPdfData } from "@/lib/pdf/ClientProgressReportPdf";
 import { companyBlock } from "@/lib/pdf/company-block";
 import { renderPdfToBuffer } from "@/lib/pdf/pdfkit-sync-deflate";
@@ -22,7 +23,7 @@ type IdLike = string | mongoose.Types.ObjectId;
 const has = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
 
 export function formatPercent(value: number, locale: TranslationLocale): string {
-  return `${new Intl.NumberFormat(locale === "fr" ? "fr-FR" : "en-GB", { maximumFractionDigits: 1 }).format(value)} %`;
+  return `${new Intl.NumberFormat(locale === "fr" ? "fr-FR" : "en-GB", { maximumFractionDigits: 2 }).format(value)} %`;
 }
 
 export type ClientReportProject = { number: string | null; name: string; address: string | null; clientName: string | null };
@@ -57,16 +58,17 @@ export function clientReportPdfData(params: {
 }): ClientReportPdfData {
   const { report, project, locale } = params;
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `clientReports.pdf.${key}`, vars);
+  const plural = (key: string, count: number) => translatePlural(locale, `clientReports.pdf.${key}`, count);
   const period = report.periodFrom ? t("period", { from: dayText(report.periodFrom), to: dayText(report.periodTo) }) : t("periodUntil", { to: dayText(report.periodTo) });
   const blocks: ClientReportPdfData["blocks"] = [];
   blocks.push({
     title: t("extraWorks"),
     lines: report.extraWorks.length ? report.extraWorks.map((work) => `• ${work.title}${work.status ? ` — ${translate(locale, `amendments.status.${work.status}`)}` : ""}`) : [t("none")],
   });
-  blocks.push({ title: t("weather"), lines: [report.weatherStopDays > 0 ? t("weatherDays", { count: report.weatherStopDays }) : t("weatherNone")] });
+  blocks.push({ title: t("weather"), lines: [report.weatherStopDays > 0 ? plural("weatherDays", report.weatherStopDays) : t("weatherNone")] });
   blocks.push({ title: t("reservations"), lines: report.reservations ? report.reservations.split("\n").filter(has) : [t("none")] });
   const plannedEnd = report.forecast.plannedEnd ? dayText(report.forecast.plannedEnd) : null;
-  const estimate = report.forecast.lateDays > 0 ? t("forecastLate", { days: report.forecast.lateDays }) : t("forecastOnTime");
+  const estimate = report.forecast.lateDays > 0 ? plural("forecastLate", report.forecast.lateDays) : t("forecastOnTime");
   return {
     title: clientReportTitle(report, locale),
     company: params.company,
@@ -86,7 +88,7 @@ export function clientReportPdfData(params: {
     },
     blocks,
     forecast: { title: t("forecast"), lines: [plannedEnd ? t("plannedEnd", { date: plannedEnd }) : t("noPlannedEnd"), estimate], note: t("estimateNote") },
-    photos: params.photos.length ? { title: t("photos"), items: params.photos, more: params.morePhotos > 0 ? t("morePhotos", { count: params.morePhotos }) : null } : null,
+    photos: params.photos.length ? { title: t("photos"), items: params.photos, more: params.morePhotos > 0 ? plural("morePhotos", params.morePhotos) : null } : null,
     footer: [params.company.name, ...params.company.rows].join(" · "),
   };
 }
@@ -108,7 +110,7 @@ export async function renderClientReportPdf(params: { companyId: IdLike; report:
       continue;
     }
     const image = await loadPdfPhoto(source);
-    if (image) photos.push({ dataUrl: `data:${image.mimeType};base64,${image.bytes.toString("base64")}`, caption: source.name });
+    if (image) photos.push({ dataUrl: `data:${image.mimeType};base64,${image.bytes.toString("base64")}`, caption: source.caption });
     else more += 1;
   }
   const element = (logoUrl: string | null) =>

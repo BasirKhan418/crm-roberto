@@ -58,11 +58,12 @@ import {
   type FinanceWorkItem,
 } from "@/lib/construction/project-finance";
 import { getBillingSettings } from "@/lib/construction/settings";
-import { sendAmendmentEmail } from "@/lib/email";
+import { sendAmendmentEmail, sendExtraWorkReportedEmail } from "@/lib/email";
 import { usesVehiclesCompany } from "@/lib/industry/company-industry";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
 import { projectReadOnlyFailure } from "@/lib/projects/write-guard";
-import { notifyUsers } from "@/lib/notifications/notify";
+import { activeRecipients, localeOf, notifyUsers } from "@/lib/notifications/notify";
+import { companyBlock } from "@/lib/pdf/company-block";
 import { managerIdsFor } from "@/lib/notifications/recipients";
 import { renderAmendmentPdf } from "@/lib/pdf/render-amendment";
 import type { ProjectAccessRow } from "@/lib/projects/access";
@@ -70,6 +71,7 @@ import { getStorageDriver } from "@/lib/storage/driver";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import { withDisplayNumbers } from "@/lib/work-items/display-numbers";
 import { resolveTermOverride } from "@/lib/terminology";
+import { withCompanyTerms } from "@/lib/terminology-server";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
 import type { AmendmentLineBody, AmendmentListQuery, CreateAmendmentInput, ReportAmendmentInput, SendAmendmentInput, UpdateAmendmentInput } from "@/validators/amendment.schema";
 
@@ -635,6 +637,31 @@ async function notifyReported(params: { companyId: ObjectIdT; project: ProjectAc
     message: (locale) => translate(locale, "amendments.notification.reportedMessage", { name: params.actor.name || "", title: params.amendment.title, project: projectLabel }),
     push: true,
   });
+  // Client report 24 Dec 2026 P2-13: an e-mail to the person in charge (the managers when there is none), never to the
+  // person who reported.
+  const supervisor = params.project.supervisorId ? String(params.project.supervisorId) : null;
+  const targets = (supervisor ? [supervisor] : managers.map(String)).filter((id) => id !== params.actor.userId);
+  const recipients = await activeRecipients(params.companyId, targets);
+  if (recipients.length === 0) return;
+  const company = await companyBlock(params.companyId);
+  await withCompanyTerms(params.companyId, async () => {
+    for (const recipient of recipients) {
+      if (!recipient.email || recipient.notificationPrefs?.email === false) continue;
+      const locale = localeOf(recipient.locale);
+      await sendExtraWorkReportedEmail({
+        to: recipient.email,
+        recipientName: recipient.name ?? "",
+        companyName: company.name,
+        logoUrl: company.logoUrl,
+        companyId: params.companyId,
+        reporter: params.actor.name || "",
+        title: params.amendment.title,
+        project: projectLabel,
+        url: `${appBaseUrl()}/projects/${String(params.project._id)}/amendments/${String(params.amendment._id)}`,
+        locale,
+      }).catch((error) => console.error("[amendments] report e-mail failed", error));
+    }
+  });
 }
 
 /**
@@ -849,13 +876,13 @@ export async function companyLocaleOf(companyId: ObjectIdT): Promise<"en" | "fr"
   return owner?.locale === "en" ? "en" : "fr";
 }
 
-/** Thumbnail keys of the report photos (ready, this project), in the stored order. */
+/** Keys of the report photos (ready, this project), in the stored order: the large jpg, else the thumbnail (client report 24 Dec 2026 P3-08). */
 export async function reportPhotoKeys(companyId: ObjectIdT, projectId: ObjectIdT, ids: readonly ObjectIdT[] | undefined): Promise<string[]> {
   if (!ids || ids.length === 0) return [];
   const rows = await ProjectMedia.find({ _id: { $in: ids }, companyId, projectId, deletedAt: null, "thumbnail.storageKey": { $type: "string" } })
-    .select("_id thumbnail.storageKey")
-    .lean<Array<{ _id: ObjectIdT; thumbnail?: { storageKey?: string | null } | null }>>();
-  const byId = new Map(rows.map((row) => [String(row._id), row.thumbnail?.storageKey ?? null]));
+    .select("_id thumbnail.storageKey display.storageKey")
+    .lean<Array<{ _id: ObjectIdT; thumbnail?: { storageKey?: string | null } | null; display?: { storageKey?: string | null } | null }>>();
+  const byId = new Map(rows.map((row) => [String(row._id), row.display?.storageKey || row.thumbnail?.storageKey || null]));
   return ids.map((id) => byId.get(String(id))).filter((key): key is string => Boolean(key));
 }
 

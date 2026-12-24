@@ -8,6 +8,7 @@ import { LockIcon, RefreshCwIcon } from 'lucide-react';
 
 import DashboardAlerts from '@/components/construction/DashboardAlerts';
 import DashboardFilters from '@/components/construction/DashboardFilters';
+import { projectStatusLabel } from '@/components/projects/ProjectStatusBadge';
 import DashboardKpis, { type KpiAction } from '@/components/construction/DashboardKpis';
 import DashboardProjects from '@/components/construction/DashboardProjects';
 import CrmShell from '@/components/crm-shell';
@@ -147,6 +148,12 @@ function ConstructionDashboardContent() {
           <div className="min-w-0">
             <h1 className="font-heading text-2xl font-bold tracking-tight">{t('title')}</h1>
             <p className="mt-0.5 text-sm text-muted-foreground">{t('subtitle')}</p>
+            {/* Client report 24 Dec 2026 P2-19: the chantiers every tile covers. */}
+            {data ? (
+              <p className="mt-1 text-xs font-medium text-foreground/80" data-testid="cd-scope">
+                {t(data.filters.supervisorId || data.filters.clientId || data.filters.search ? 'page.scopeFiltered' : 'page.scope', { statuses: data.filters.status.map((status) => projectStatusLabel(locale, status).toLowerCase()).join(', ') })}
+              </p>
+            ) : null}
             <p className="mt-1 min-h-5 text-xs text-muted-foreground" data-testid="cd-as-of">
               {asOf ? t('page.asOf', { date: asOf.date }) : null}
               {generated ? ` · ${t('page.updatedAt', { time: generated.time })}` : null}

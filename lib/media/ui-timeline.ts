@@ -61,7 +61,7 @@ export function timelineIcon(item: TimelineEntry): TimelineIcon {
     return 'photo';
   }
   if (item.type === 'message') return 'message';
-  if (item.type === 'stock') return item.refs.movementType === 'consumption' ? 'consumption' : 'receipt';
+  if (item.type === 'stock') return item.refs.movementType === 'consumption' || item.refs.movementType === 'site_consumption' ? 'consumption' : 'receipt';
   return 'audit';
 }
 

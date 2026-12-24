@@ -128,6 +128,15 @@ export function ProjectFinanceTab({ projectId, cancelled = false, onEditBudget }
           </div>
         </section>
       ))}
+      {profitability.deliveredNotInvoiced > 0 ? (
+        <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl border border-sky-300 bg-sky-50 px-3 py-2 text-sm text-sky-950 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100" data-testid="finance-delivered-not-invoiced">
+          <span>
+            <span className="font-semibold">{p('ui.deliveredNotInvoiced')}</span>
+            <span className="block text-xs">{p('ui.deliveredNotInvoicedHint')}</span>
+          </span>
+          <span className="font-semibold tabular-nums">{amount(profitability.deliveredNotInvoiced)}</span>
+        </div>
+      ) : null}
       {costDefined && profitability.amendmentsExclTax !== 0 ? (
         <p className="text-xs text-muted-foreground" data-testid="finance-amendments-hint">
           {p('ui.amendmentsHint', { amount: euroText(profitability.amendmentsExclTax, locale) })} {defineCost}

@@ -122,13 +122,13 @@ export default function NotesPage() {
       deleting: 'Deleting...',
       deleteNote: 'Delete note',
       allNotes: 'All notes',
-      taskBoard: 'Task board',
+      taskBoard: 'Notes to follow up',
       searchPlaceholder: 'Search by title or description...',
       all: 'All',
       clientsOnly: 'Clients only',
       suppliersOnly: 'Suppliers only',
       empty: 'No notes found. Start by adding your first business note.',
-      emptyTaskSection: 'No tasks in this section.',
+      emptyTaskSection: 'No notes in this section.',
       followUp: 'Follow-up',
       overdue: 'Overdue',
       today: 'Today',
@@ -136,13 +136,13 @@ export default function NotesPage() {
       statusOverdue: 'Overdue',
       statusToday: 'Today',
       statusUpcoming: 'Upcoming',
-      summaryOverdue: 'Overdue tasks',
+      summaryOverdue: 'Overdue notes',
       summaryToday: 'Due today',
-      summaryUpcoming: 'Upcoming tasks',
-      actionableEmpty: 'No follow-up tasks on this page. Add a follow-up date to make notes actionable.',
+      summaryUpcoming: 'Upcoming notes',
+      actionableEmpty: 'No notes to follow up on this page. Add a follow-up date to make notes actionable.',
       viewDetails: 'View details',
       seeMore: 'See more',
-      taskDetails: 'Task details',
+      taskDetails: 'Note details',
       taskDetailsDesc: 'Review full note details and take action.',
       page: 'Page',
       of: 'of',
@@ -186,13 +186,13 @@ export default function NotesPage() {
       deleting: 'Suppression...',
       deleteNote: 'Supprimer la note',
       allNotes: 'Toutes les notes',
-      taskBoard: 'Tableau des tâches',
+      taskBoard: 'Suivi des notes',
       searchPlaceholder: 'Rechercher par titre ou description...',
       all: 'Tout',
       clientsOnly: 'Clients seulement',
       suppliersOnly: 'Fournisseurs seulement',
       empty: 'Aucune note trouvée. Commencez par ajouter votre première note.',
-      emptyTaskSection: 'Aucune tâche dans cette section.',
+      emptyTaskSection: 'Aucune note dans cette section.',
       followUp: 'Suivi',
       overdue: 'En retard',
       today: "Aujourd'hui",
@@ -200,13 +200,13 @@ export default function NotesPage() {
       statusOverdue: 'En retard',
       statusToday: "Aujourd'hui",
       statusUpcoming: 'À venir',
-      summaryOverdue: 'Tâches en retard',
-      summaryToday: "Tâches d'aujourd'hui",
-      summaryUpcoming: 'Tâches à venir',
-      actionableEmpty: 'Aucune tâche de suivi sur cette page. Ajoutez une date de suivi pour rendre la note actionnable.',
+      summaryOverdue: 'Notes en retard',
+      summaryToday: "Notes d'aujourd'hui",
+      summaryUpcoming: 'Notes à venir',
+      actionableEmpty: 'Aucune note à suivre sur cette page. Ajoutez une date de suivi pour rendre la note actionnable.',
       viewDetails: 'Voir détails',
       seeMore: 'Voir plus',
-      taskDetails: 'Détails de la tâche',
+      taskDetails: 'Détails de la note',
       taskDetailsDesc: 'Consultez la note complète et agissez rapidement.',
       page: 'Page',
       of: 'sur',
@@ -371,8 +371,9 @@ export default function NotesPage() {
 
   useEffect(() => {
     const options = form.linkedType === 'client' ? clients : suppliers;
-    if (options.length > 0 && !options.some((item) => item._id === form.linkedId)) {
-      setForm((prev) => ({ ...prev, linkedId: options[0]._id }));
+    // Client report 24 Dec 2026 P2-20: nothing is chosen for the user; only a record that no longer exists is cleared.
+    if (options.length > 0 && form.linkedId && !options.some((item) => item._id === form.linkedId)) {
+      setForm((prev) => ({ ...prev, linkedId: '' }));
     }
   }, [form.linkedType, form.linkedId, clients, suppliers]);
 
@@ -382,8 +383,8 @@ export default function NotesPage() {
     }
 
     const options = editForm.linkedType === 'client' ? clients : suppliers;
-    if (options.length > 0 && !options.some((item) => item._id === editForm.linkedId)) {
-      setEditForm((prev) => ({ ...prev, linkedId: options[0]._id }));
+    if (options.length > 0 && editForm.linkedId && !options.some((item) => item._id === editForm.linkedId)) {
+      setEditForm((prev) => ({ ...prev, linkedId: '' }));
     }
   }, [isEditOpen, editForm.linkedType, editForm.linkedId, clients, suppliers]);
 

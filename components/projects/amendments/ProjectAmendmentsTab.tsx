@@ -186,8 +186,8 @@ function NewAmendmentDialog({ projectId }: { projectId: string }) {
           setOpen(true);
           return;
         }
-        if (typed) setAbandonOpen(true);
-        else close();
+        // X, Escape, click outside: the window's own guard asked already (components/ui/window-guard.tsx).
+        close();
       }}
     >
       <DialogTrigger asChild>

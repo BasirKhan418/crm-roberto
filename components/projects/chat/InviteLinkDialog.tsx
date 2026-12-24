@@ -59,7 +59,7 @@ export function InviteLinkDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+    <Dialog guard={false} open onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogContent
         className="sm:max-w-lg"
         data-testid="ext-link-dialog"

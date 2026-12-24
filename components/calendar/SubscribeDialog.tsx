@@ -68,6 +68,7 @@ export function SubscribeDialog({ open, onOpenChange }: { open: boolean; onOpenC
 
   return (
     <Dialog
+      guard={false}
       open={open}
       onOpenChange={(next) => {
         if (!next) setUrl(null);

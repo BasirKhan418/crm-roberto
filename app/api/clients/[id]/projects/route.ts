@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import Client from "@/db/models/Client";
 import { isValidId, listProjects } from "@/db/repository/project";
+import { withProjectContracts } from "@/db/repository/project-contract";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { canViewProjectFinancials } from "@/lib/financials/access";
 import { stripFinancials } from "@/lib/financials/strip";
@@ -29,9 +30,10 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const input = projectListQueryInput(request.nextUrl.searchParams);
     const parsed = projectListQuerySchema.safeParse({ ...input, clientId: id });
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
-    const result = await listProjects({ companyId: auth.companyObjectId, scope: auth.tenant, access: projectAccessOf(auth), query: parsed.data });
     const canView = await canViewProjectFinancials(auth);
-    return NextResponse.json({ success: true, items: stripFinancials("project", result.items, canView), pagination: result.pagination });
+    const result = await listProjects({ companyId: auth.companyObjectId, scope: auth.tenant, access: projectAccessOf(auth), query: parsed.data, canViewFinancials: canView });
+    const items = canView ? await withProjectContracts(auth.companyObjectId, result.items) : result.items;
+    return NextResponse.json({ success: true, items: stripFinancials("project", items, canView), pagination: result.pagination });
   } catch (error) {
     return internalError("GET /api/clients/[id]/projects", error);
   }

@@ -6,6 +6,7 @@
  * The company always comes from the amendment record (public flows: never from the request).
  */
 import type { DocumentProps } from "@react-pdf/renderer";
+import { unitText } from "@/lib/units/display";
 import { finalizeCompanyPdf } from "@/db/repository/trial-documents";
 import { renderPdfToBuffer } from "@/lib/pdf/pdfkit-sync-deflate";
 import mongoose from "mongoose";
@@ -138,7 +139,7 @@ export async function renderAmendmentPdf(input: AmendmentPdfInput): Promise<Buff
   const quantitiesText = (line: AmendmentPdfInput["amendment"]["lines"][number]): string | null => {
     const quantities = storedLineQuantities(line);
     if (!quantities) return null;
-    const quantity = (value: number) => [formatQuantity(value, locale), line.unit].filter(Boolean).join(" ");
+    const quantity = (value: number) => [formatQuantity(value, locale), unitText(line.unit)].filter(Boolean).join(" ");
     // The PDF font has no « − » (U+2212): it printed « (+/) ».
     const part = (key: string, value: string) => `${translate(locale, `amendments.quantities.${key}`)} : ${value}`.replace(/\u2212/g, "-");
     return [
@@ -167,7 +168,7 @@ export async function renderAmendmentPdf(input: AmendmentPdfInput): Promise<Buff
       number: line.number ?? "",
       description: line.description,
       quantity: `${line.quantityDelta > 0 && line.action !== "add" ? "+" : ""}${formatQuantity(line.quantityDelta, locale)}`,
-      unit: line.unit ?? "",
+      unit: unitText(line.unit),
       unitPrice: cents(line.unitPriceExclTax),
       vat: `${String(line.vatRate).replace(".", locale === "fr" ? "," : ".")} %`,
       total: cents(line.totalExclTax),

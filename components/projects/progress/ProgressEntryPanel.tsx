@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
 import { recordProgress } from '@/hooks/useProjectProgress';
 import { QUICK_PERCENTS, checkProgressInput, defaultInputMode, isLumpSum, type ProgressInputMode, type ProgressSummaryRow } from '@/lib/construction/ui-progress';
+import { unitText } from '@/lib/units/display';
 import { translate } from '@/lib/i18n/messages';
 import { formatQuantity, formatQuantityWithUnit, toDecimalText } from '@/lib/materials/ui-format';
 import { cn } from '@/lib/utils';
@@ -66,7 +67,7 @@ function EntryForm({ projectId, item, allowOverrun, onSaved, onReportExtraWork }
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
-  const unit = item.unit ?? '';
+  const unit = unitText(item.unit);
   const qty = (value: number) => formatQuantityWithUnit(locale, value, item.unit);
   const check = checkProgressInput({ mode, text, contractQuantity: item.contractQuantity, completedQuantity: item.completedQuantity, invoicedQuantity: item.invoicedQuantity, allowOverrun });
   const checkMessage = check.state === 'invalid' ? translate(locale, check.messageKey, { quantity: check.messageKey === 'progress.ui.belowInvoiced' ? qty(item.invoicedQuantity) : qty(item.contractQuantity) }) : null;

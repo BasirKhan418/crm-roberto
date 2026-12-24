@@ -2,6 +2,7 @@
  * Site journal: pure helpers (client-safe, unit tested). Days are "YYYY-MM-DD" Luxembourg calendar days stored as
  * 00:00 UTC (lib/calendar/view.ts), like the planning and progress dates.
  */
+import { unitText } from "@/lib/units/display";
 import { addDays, dayDate, isDayString } from "@/lib/calendar/view";
 
 import {
@@ -190,5 +191,5 @@ export function reportWorkItemLabel(
   if (line.completed) return `${name} · ${options.doneLabel}`;
   if (typeof line.quantity !== "number") return name;
   const quantity = new Intl.NumberFormat(options.locale === "fr" ? "fr-FR" : "en-GB", { maximumFractionDigits: 3 }).format(line.quantity);
-  return `${name} · +${quantity}${item.unit ? ` ${item.unit}` : ""}`;
+  return `${name} · +${quantity}${item.unit ? ` ${unitText(item.unit)}` : ""}`;
 }

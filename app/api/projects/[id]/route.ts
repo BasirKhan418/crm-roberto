@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { getProject, softDeleteProject, updateProject, withProjectProgress } from "@/db/repository/project";
+import { withProjectContracts } from "@/db/repository/project-contract";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { customFieldsForUpdate } from "@/lib/custom-fields/route-helpers";
 import { canViewProjectFinancials } from "@/lib/financials/access";
@@ -11,7 +12,6 @@ import { getClientIp } from "@/utils/api/request";
 import { buildValidationError } from "@/utils/api/validation";
 import { updateProjectSchema, type CreateProjectInput } from "@/validators/project.schema";
 import mongoose from "mongoose";
-import Amendment from "@/db/models/Amendment";
 import Project from "@/db/models/Project";
 import { documentVehicle, vehicleSet, withoutVehicleKeys } from "@/lib/vehicles/document-link";
 
@@ -27,16 +27,8 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     if (!project) return notFound();
     const canView = await canViewProjectFinancials(auth);
     const [progressed] = await withProjectProgress(auth.companyObjectId, [project], canView);
-    // Client report I3: the overview shows « Budget initial + avenants »; accepted amendments are in cents.
-    let item = progressed;
-    if (canView && typeof progressed.budget?.amountExclTax === "number") {
-      const [row] = await Amendment.aggregate<{ cents: number }>([
-        { $match: { companyId: auth.companyObjectId, projectId: new mongoose.Types.ObjectId(String(progressed._id)), status: "accepted", deletedAt: null } },
-        { $group: { _id: null, cents: { $sum: { $ifNull: ["$totals.netExclTax", 0] } } } },
-      ]);
-      const amendmentsExclTax = Math.round(Number(row?.cents) || 0) / 100;
-      if (amendmentsExclTax !== 0) item = { ...progressed, budget: { ...progressed.budget, amendmentsExclTax } };
-    }
+    // P1-06: the same contract amount as the list, the board and « Rentabilité ».
+    const [item] = canView ? await withProjectContracts(auth.companyObjectId, [progressed]) : [progressed];
     return NextResponse.json({ success: true, item: stripFinancials("project", item, canView) });
   } catch (error) {
     return internalError("GET /api/projects/[id]", error);

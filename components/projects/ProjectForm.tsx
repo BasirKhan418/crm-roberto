@@ -213,7 +213,7 @@ export function ProjectForm({
     }
     if (users) {
       body.supervisorId = state.supervisorId || null;
-      body.teamUserIds = state.teamUserIds;
+      body.teamUserIds = [...new Set([...(state.supervisorId ? [state.supervisorId] : []), ...state.teamUserIds])];
     }
     if (isEdit && project && String(project.clientId) === state.clientId) delete body.clientId;
     const result = await sendBusinessRequest<{ item: ProjectListItem }>(isEdit ? `/api/projects/${project!._id}` : '/api/projects', isEdit ? 'PATCH' : 'POST', body);
@@ -418,12 +418,15 @@ export function ProjectForm({
               <p className="text-xs text-muted-foreground">{t('teamHint')}</p>
               <ul className="grid max-h-48 grid-cols-1 gap-1 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
                 {knownTeam.map((user) => {
-                  const checked = state.teamUserIds.includes(user._id);
+                  // P3-15: the person in charge is always part of the team.
+                  const isManager = user._id === state.supervisorId;
+                  const checked = isManager || state.teamUserIds.includes(user._id);
                   return (
                     <li key={user._id}>
                       <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded px-1 text-sm hover:bg-muted">
                         <Checkbox
                           checked={checked}
+                          disabled={isManager}
                           data-testid={`project-form-team-${user._id}`}
                           onCheckedChange={(next) =>
                             set('teamUserIds', next ? [...state.teamUserIds, user._id] : state.teamUserIds.filter((id) => id !== user._id))

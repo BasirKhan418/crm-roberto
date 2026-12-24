@@ -15,7 +15,7 @@ type RouteParams = { params: Promise<{ id: string }> };
 export async function PUT(request: NextRequest, { params }: RouteParams) {
   try {
     const { id } = await params;
-    const gate = await clientReportGate(request, id, "settings");
+    const gate = await clientReportGate(request, id, "settings", { write: true });
     if (!gate.ok) return gate.response;
     const parsed = clientReportSettingsSchema.safeParse((await readJson(request)) ?? {});
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });

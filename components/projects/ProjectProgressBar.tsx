@@ -14,7 +14,7 @@ export function ProjectProgressBar({ percent, className }: { percent: number; cl
       <div className="h-1.5 min-w-12 flex-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={translate(locale, 'projects.ui.colProgress')} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
         <div className="h-full rounded-full bg-emerald-600" style={{ width: `${value}%` }} />
       </div>
-      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatPercentNumber(locale, value, 0)}</span>
+      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatPercentNumber(locale, value)}</span>
     </div>
   );
 }

@@ -56,7 +56,7 @@ export function PhotoPickerDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+    <Dialog guard={false} open onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogContent
         className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
         data-testid="chat-photo-picker"

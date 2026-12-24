@@ -29,7 +29,12 @@ export function nextReportDue(params: { frequency: ClientReportFrequency; everyD
 
 export type SectionSource = { _id: string; kind: string; parentId: string | null; description: string; number: string | null; contractQuantity: number; completedQuantity: number; completedPercent: number; contractValue?: number; completedValue?: number };
 
-/** One row per top-level section (items outside any section are grouped as « Autres travaux »). */
+const ROW_LABEL_MAX = 300;
+
+/**
+ * One row per top-level section, and one per line outside any section (client report 24 Dec 2026 P3-16: never a single
+ * « Autres travaux » row that says nothing; `otherLabel` only names a line without any text).
+ */
 export function sectionPercents(items: readonly SectionSource[], otherLabel: string): Array<{ workItemId: string | null; label: string; percent: number }> {
   const byId = new Map(items.map((item) => [item._id, item]));
   const topOf = (item: SectionSource): SectionSource | null => {
@@ -45,9 +50,10 @@ export function sectionPercents(items: readonly SectionSource[], otherLabel: str
   items.forEach((item, order) => {
     if (item.kind !== "item") return;
     const top = topOf(item);
-    const key = top?._id ?? "__other__";
-    const label = top ? [top.number, top.description].filter(Boolean).join(" ") : otherLabel;
-    const group = groups.get(key) ?? { workItemId: top?._id ?? null, label, contract: 0, done: 0, order };
+    const row = top ?? item;
+    const key = row._id;
+    const label = [row.number, row.description.split("\n")[0].trim()].filter(Boolean).join(" ").slice(0, ROW_LABEL_MAX) || otherLabel;
+    const group = groups.get(key) ?? { workItemId: row._id, label, contract: 0, done: 0, order };
     // Value-weighted when the money is known; otherwise each line counts the same (its own %).
     if (typeof item.contractValue === "number" && item.contractValue > 0) {
       group.contract += item.contractValue;
@@ -60,7 +66,7 @@ export function sectionPercents(items: readonly SectionSource[], otherLabel: str
   });
   return [...groups.values()]
     .sort((a, b) => a.order - b.order)
-    .map((group) => ({ workItemId: group.workItemId, label: group.label, percent: group.contract > 0 ? Math.round((group.done / group.contract) * 1000) / 10 : 0 }));
+    .map((group) => ({ workItemId: group.workItemId, label: group.label, percent: group.contract > 0 ? Math.round((group.done / group.contract) * 10000) / 100 : 0 }));
 }
 
 /**

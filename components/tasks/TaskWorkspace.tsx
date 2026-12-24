@@ -395,7 +395,7 @@ export function TaskWorkspace({
       </ResponsivePanel>
 
       {isMobile ? (
-        <ResponsivePanel open={filtersOpen} onOpenChange={setFiltersOpen} title={t('filtersTitle')}>
+        <ResponsivePanel open={filtersOpen} onOpenChange={setFiltersOpen} title={t('filtersTitle')} guard={false}>
           <div className="space-y-4 pt-2">
             {filterFields}
             <Button type="button" className="w-full" onClick={() => setFiltersOpen(false)}>

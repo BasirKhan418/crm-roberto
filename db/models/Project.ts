@@ -49,6 +49,20 @@ const ProjectSchema = new mongoose.Schema(
     status: { type: String, enum: PROJECT_STATUSES, default: "draft" },
     workflowStep: { type: String, default: null },
     workflowHistory: { type: [WorkflowHistoryEntrySchema], default: [] },
+    // Client report 24 Dec 2026 P2-03: the general contractor of the works (from the tender of the quote).
+    generalContractor: {
+      type: new mongoose.Schema(
+        {
+          clientId: { type: mongoose.Schema.Types.ObjectId, ref: "Client", default: null },
+          name: { type: String, trim: true, default: null, maxlength: 200 },
+          contactName: { type: String, trim: true, default: null, maxlength: 120 },
+          email: { type: String, trim: true, default: null, maxlength: 254 },
+          phone: { type: String, trim: true, default: null, maxlength: 40 },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
     siteAddress: {
       street: { type: String, default: null },
       postalCode: { type: String, default: null },

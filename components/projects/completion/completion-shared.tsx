@@ -2,6 +2,7 @@
 
 import { createContext, useContext, type ReactNode } from 'react';
 
+import { unitText } from '@/lib/units/display';
 import { formatPlanningDay } from '@/components/planning/planning-shared';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import type { CompletionAmendmentLine, CompletionWorkLine } from '@/hooks/useCompletionReports';
@@ -73,9 +74,9 @@ export function CompletionWorkTable({ lines, locale, idPrefix }: { lines: Comple
             <p className="font-medium break-words">{[line.number, line.description].filter(Boolean).join(' · ')}</p>
             <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
               <dt className="text-muted-foreground">{t('work.contract')}</dt>
-              <dd className="text-right tabular-nums">{`${quantity(locale, line.contractQuantity)} ${line.unit ?? ''}`.trim()}</dd>
+              <dd className="text-right tabular-nums">{`${quantity(locale, line.contractQuantity)} ${unitText(line.unit) || ''}`.trim()}</dd>
               <dt className="text-muted-foreground">{t('work.completed')}</dt>
-              <dd className="text-right tabular-nums">{`${quantity(locale, line.completedQuantity)} ${line.unit ?? ''}`.trim()}</dd>
+              <dd className="text-right tabular-nums">{`${quantity(locale, line.completedQuantity)} ${unitText(line.unit) || ''}`.trim()}</dd>
               <dt className="text-muted-foreground">{t('work.percent')}</dt>
               <dd className="text-right tabular-nums">{percent(locale, line.completedPercent)}</dd>
               {showAmounts && typeof line.contractAmountExclTax === 'number' ? (
@@ -121,8 +122,8 @@ export function CompletionWorkTable({ lines, locale, idPrefix }: { lines: Comple
               <tr key={line.workItemId ?? `${line.number}-${index}`} className="border-t">
                 <td className="px-3 py-2 whitespace-nowrap">{line.number ?? '—'}</td>
                 <td className="px-3 py-2">{line.description}</td>
-                <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{`${quantity(locale, line.contractQuantity)} ${line.unit ?? ''}`.trim()}</td>
-                <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{`${quantity(locale, line.completedQuantity)} ${line.unit ?? ''}`.trim()}</td>
+                <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{`${quantity(locale, line.contractQuantity)} ${unitText(line.unit) || ''}`.trim()}</td>
+                <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{`${quantity(locale, line.completedQuantity)} ${unitText(line.unit) || ''}`.trim()}</td>
                 <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{percent(locale, line.completedPercent)}</td>
                 {showAmounts ? (
                   <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">

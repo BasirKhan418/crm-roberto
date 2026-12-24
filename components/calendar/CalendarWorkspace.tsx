@@ -16,7 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { replaceQueryParam } from '@/hooks/business-query';
 import { prefetchCalendar, useCalendar, type CalendarFeedItem } from '@/hooks/useCalendar';
 import { useCompanyUsers } from '@/hooks/useCompanyUsers';
-import { useProjects } from '@/hooks/useProjects';
+import { useProjects, openProjects } from '@/hooks/useProjects';
 import { usePlanningSettings, useTeams } from '@/hooks/usePlanningSettings';
 import { useTaskAssignees } from '@/hooks/useTasks';
 import { AGENDA_MODES, sourcesOfMode, type AgendaMode } from '@/lib/calendar/feed-rules';
@@ -511,7 +511,7 @@ export function CalendarWorkspace({
           item={panelItem}
           draft={formOpen ? draft : null}
           users={users}
-          projects={permissions.canViewProjects ? projects.map((project) => ({ _id: project._id, number: project.number, name: project.name })) : null}
+          projects={permissions.canViewProjects ? openProjects(projects).map((project) => ({ _id: project._id, number: project.number, name: project.name })) : null}
           canViewClients={permissions.canViewClients}
           canEdit={permissions.canEdit}
           canDelete={permissions.canDelete}

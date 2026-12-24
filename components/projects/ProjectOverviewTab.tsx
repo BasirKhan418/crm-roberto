@@ -95,17 +95,17 @@ export function ProjectOverviewTab({
           )}
           {project.budget?.amountExclTax !== undefined ? (
             <Info label={t(usesVehicles(me) ? 'budgetAmountGarage' : 'budgetAmount')}>
-              {typeof project.budget?.amountExclTax === 'number' && project.budget.amendmentsExclTax ? (
+              {typeof project.budget?.initialExclTax === 'number' && project.budget.amendmentsExclTax ? (
                 <span className="block" data-testid="project-budget-with-amendments">
-                  <MoneyOrHidden euros={project.budget.amountExclTax + project.budget.amendmentsExclTax} />
+                  <MoneyOrHidden euros={project.budget.contractExclTax} />
                   <span className="block text-xs text-muted-foreground">
-                    {locale === 'fr' ? 'Initial' : 'Initial'} <MoneyOrHidden euros={project.budget.amountExclTax} />{' '}
+                    {locale === 'fr' ? 'Initial' : 'Initial'} <MoneyOrHidden euros={project.budget.initialExclTax} />{' '}
                     {project.budget.amendmentsExclTax > 0 ? '+' : '−'} {locale === 'fr' ? 'avenants' : 'amendments'}{' '}
                     <MoneyOrHidden euros={Math.abs(project.budget.amendmentsExclTax)} />
                   </span>
                 </span>
               ) : (
-                <MoneyOrHidden euros={project.budget?.amountExclTax} fallback={notSet} />
+                <MoneyOrHidden euros={project.budget?.contractExclTax ?? project.budget?.amountExclTax} fallback={notSet} />
               )}
             </Info>
           ) : null}
@@ -161,6 +161,15 @@ export function ProjectOverviewTab({
             </>
           )}
         </section>
+
+        {/* Client report 24 Dec 2026 P2-03: who the works are done for. */}
+        {project.generalContractor?.name ? (
+          <section className="space-y-1 rounded-2xl border bg-card p-4" aria-labelledby="project-general-contractor" data-testid="project-general-contractor">
+            <h2 id="project-general-contractor" className="text-base font-semibold">{translate(locale, 'quoteTerms.generalContractor')}</h2>
+            <p className="text-sm font-medium">{project.generalContractor.name}</p>
+            <p className="text-sm text-muted-foreground">{[project.generalContractor.contactName !== project.generalContractor.name ? project.generalContractor.contactName : null, project.generalContractor.phone, project.generalContractor.email].filter(Boolean).join(' · ')}</p>
+          </section>
+        ) : null}
 
         {/* Garage: work in the workshop, the address block only when one was entered. */}
         {!usesVehicles(me) || (site && (site.street || site.city)) ? (

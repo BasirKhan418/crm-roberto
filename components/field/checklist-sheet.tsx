@@ -246,7 +246,7 @@ export function ChecklistSheet({
   const title = checklist ? `${checklist.project?.number ?? ''} ${checklist.title}`.trim() : t('title');
 
   return (
-    <ResponsivePanel open={open} onOpenChange={onOpenChange} title={title} description={checklist?.project?.name ?? undefined} testId="checklist-sheet">
+    <ResponsivePanel open={open} onOpenChange={onOpenChange} title={title} description={checklist?.project?.name ?? undefined} testId="checklist-sheet" guard={false}>
       {error ? (
         <div className="space-y-2">
           <ErrorMessage message={(error as ApiError).status === 404 ? t('notFound') : t('loadFailed')} />

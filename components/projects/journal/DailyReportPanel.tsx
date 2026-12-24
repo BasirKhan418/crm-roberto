@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 
 import {
   CheckCheckIcon,
@@ -23,6 +23,7 @@ import {
   journalT,
   longDay,
 } from "@/components/projects/journal/journal-shared";
+import { useNavigationGuard } from "@/components/navigation/NavigationGuardProvider";
 import { useLocale } from "@/components/providers/locale-provider";
 import {
   AlertDialog,
@@ -57,8 +58,8 @@ type UserOption = { _id: string; name: string };
  * read view (actions: edit, validate, unlock for managers, delete a draft, PDF); a day without one opens the form
  * directly (when the caller may write). A validated report is read-only.
  *
- * Client report 18 Dec 2026 I13: closing the panel (X, click outside, Escape, swipe down) while the form holds photos
- * that are not saved in the report asks for a confirmation first; leaving the page warns the same way.
+ * Client report 24 Dec 2026 P1-11: closing the panel (X, click outside, Escape, swipe down) with anything typed or any
+ * photo not saved asks with the common 3-button window, like leaving the page.
  */
 export function DailyReportPanel({
   projectId,
@@ -79,33 +80,13 @@ export function DailyReportPanel({
 }) {
   const { locale } = useLocale();
   const t = journalT(locale);
-  const [unsavedPhotos, setUnsavedPhotos] = useState(0);
-  const [confirmClose, setConfirmClose] = useState(false);
-  const reportUnsaved = useCallback(
-    (count: number) => setUnsavedPhotos(count),
-    [],
-  );
-  const requestOpenChange = (open: boolean) => {
-    if (!open && unsavedPhotos > 0) {
-      setConfirmClose(true);
-      return;
-    }
-    onOpenChange(open);
-  };
-  useEffect(() => {
-    if (!day || unsavedPhotos === 0) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [day, unsavedPhotos]);
+  const guard = useNavigationGuard();
   return (
-    <>
       <ResponsivePanel
         open={Boolean(day)}
-        onOpenChange={requestOpenChange}
+        // The form registers its own guard (DailyReportForm): it knows what was saved and how to save.
+        guard={false}
+        onOpenChange={(open) => (open ? onOpenChange(true) : guard.requestLeave(() => onOpenChange(false)))}
         title={
           day
             ? t("ui.reportOf", { date: longDay(locale, day) })
@@ -123,43 +104,9 @@ export function DailyReportPanel({
             users={users}
             onChanged={onChanged}
             onClose={() => onOpenChange(false)}
-            onUnsavedPhotosChange={reportUnsaved}
           />
         ) : null}
       </ResponsivePanel>
-      <AlertDialog
-        open={confirmClose}
-        onOpenChange={(open) => (open ? null : setConfirmClose(false))}
-      >
-        <AlertDialogContent data-testid="daily-report-close-confirm">
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("ui.closeUnsavedTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {translatePlural(
-                locale,
-                "dailyReports.ui.closeUnsavedDescription",
-                unsavedPhotos,
-              )}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel data-testid="daily-report-close-stay">
-              {t("ui.closeUnsavedStay")}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                setConfirmClose(false);
-                setUnsavedPhotos(0);
-                onOpenChange(false);
-              }}
-              data-testid="daily-report-close-discard"
-            >
-              {t("ui.closeUnsavedConfirm")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
   );
 }
 
@@ -171,7 +118,6 @@ function DayContent({
   users,
   onChanged,
   onClose,
-  onUnsavedPhotosChange,
 }: {
   projectId: string;
   day: string;
@@ -180,7 +126,6 @@ function DayContent({
   users: UserOption[] | null;
   onChanged: () => void;
   onClose: () => void;
-  onUnsavedPhotosChange: (count: number) => void;
 }) {
   const { locale } = useLocale();
   const t = journalT(locale);
@@ -206,7 +151,6 @@ function DayContent({
         day={day}
         initial={item}
         users={users}
-        onUnsavedPhotosChange={onUnsavedPhotosChange}
         onSaved={async () => {
           setEditing(false);
           await mutate();
@@ -248,6 +192,12 @@ function DayContent({
     }
     await mutate();
   }
+
+  const addedItems = item.workItems.filter((workItem) =>
+    (item.progressLines ?? []).some(
+      (line) => line.workItemId === workItem._id && (line.completed || Boolean(line.quantity)),
+    ),
+  );
 
   return (
     <div className="space-y-4 pt-2">
@@ -333,6 +283,22 @@ function DayContent({
                 : t("ui.validateDescription")}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {/* Client report 24 Dec 2026 P3-18: the quantities this validation adds to the progress. */}
+          {confirm === "validate" && addedItems.length > 0 ? (
+            <div className="space-y-1 text-sm" data-testid="daily-report-validate-quantities">
+              <p className="font-medium">{t("ui.validateQuantities")}</p>
+              <ul className="max-h-48 list-disc overflow-y-auto pl-5">
+                {addedItems.map((workItem) => (
+                  <li key={workItem._id}>
+                    {reportWorkItemLabel(workItem, item.progressLines, {
+                      locale,
+                      doneLabel: t("form.progressCompleted"),
+                    })}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel>{t("ui.cancel")}</AlertDialogCancel>
             <AlertDialogAction

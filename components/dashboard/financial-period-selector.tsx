@@ -4,6 +4,7 @@ import { useId, useMemo } from 'react';
 
 import { useLocale } from '@/components/providers/locale-provider';
 import { Input } from '@/components/ui/input';
+import { NumberInput } from '@/components/ui/number-input';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -139,14 +140,12 @@ export function FinancialPeriodSelector({ value, onChange }: FinancialPeriodSele
           </div>
           <div className="space-y-1">
             <Label htmlFor={ids.year} className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">{t.yearLabel}</Label>
-            <Input
+            <NumberInput
               id={ids.year}
-              type="number"
-              inputMode="numeric"
               min={2000}
               max={9999}
-              value={String(value.year ?? new Date().getUTCFullYear())}
-              onChange={(event) => onChange({ ...value, year: Number(event.target.value || new Date().getUTCFullYear()) })}
+              value={value.year ?? new Date().getUTCFullYear()}
+              onValueChange={(year) => (year === null ? undefined : onChange({ ...value, year }))}
             />
           </div>
         </>
@@ -173,14 +172,12 @@ export function FinancialPeriodSelector({ value, onChange }: FinancialPeriodSele
           </div>
           <div className="space-y-1">
             <Label htmlFor={ids.year} className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">{t.yearLabel}</Label>
-            <Input
+            <NumberInput
               id={ids.year}
-              type="number"
-              inputMode="numeric"
               min={2000}
               max={9999}
-              value={String(value.year ?? new Date().getUTCFullYear())}
-              onChange={(event) => onChange({ ...value, year: Number(event.target.value || new Date().getUTCFullYear()) })}
+              value={value.year ?? new Date().getUTCFullYear()}
+              onValueChange={(year) => (year === null ? undefined : onChange({ ...value, year }))}
             />
           </div>
         </>
@@ -189,14 +186,12 @@ export function FinancialPeriodSelector({ value, onChange }: FinancialPeriodSele
       {value.kind === 'year' ? (
         <div className="space-y-1">
           <Label htmlFor={ids.year} className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">{t.yearLabel}</Label>
-          <Input
+          <NumberInput
             id={ids.year}
-            type="number"
-            inputMode="numeric"
             min={2000}
             max={9999}
-            value={String(value.year ?? new Date().getUTCFullYear())}
-            onChange={(event) => onChange({ ...value, year: Number(event.target.value || new Date().getUTCFullYear()) })}
+            value={value.year ?? new Date().getUTCFullYear()}
+            onValueChange={(year) => (year === null ? undefined : onChange({ ...value, year }))}
           />
         </div>
       ) : null}

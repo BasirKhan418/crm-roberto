@@ -102,7 +102,8 @@ const styles = StyleSheet.create({
   impactLabel: { width: "40%", paddingRight: 6 },
   impactValue: { width: "30%", textAlign: "right" },
   photos: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  photo: { width: 150, height: 112, objectFit: "cover", borderRadius: 4, borderWidth: 1, borderColor: "#e2e8f0" },
+  // Client report 24 Dec 2026 P3-08: two large photos per row.
+  photo: { width: 250, height: 187, objectFit: "cover", borderRadius: 4, borderWidth: 1, borderColor: "#e2e8f0" },
   signatureBox: { marginTop: 12, borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10 },
   signatureImage: { width: 220, height: 90, objectFit: "contain", marginTop: 6 },
 });
@@ -225,14 +226,18 @@ export function AmendmentPdfTemplate({ data }: { data: AmendmentPdfData }) {
         </View>
 
         {data.photos.length > 0 ? (
-          <View style={styles.section} wrap={false}>
-            <Text style={styles.sectionTitle}>{t.photos}</Text>
-            <View style={styles.photos}>
-              {data.photos.map((photo, index) => (
-                // eslint-disable-next-line jsx-a11y/alt-text
-                <Image key={`photo-${index}`} style={styles.photo} src={{ data: photo, format: "jpg" }} />
-              ))}
-            </View>
+          <View style={styles.section}>
+            {Array.from({ length: Math.ceil(data.photos.length / 2) }, (_, row) => (
+              <View key={`photos-${row}`} wrap={false} style={{ marginBottom: 8 }}>
+                {row === 0 ? <Text style={styles.sectionTitle}>{t.photos}</Text> : null}
+                <View style={styles.photos}>
+                  {data.photos.slice(row * 2, row * 2 + 2).map((photo, index) => (
+                    // eslint-disable-next-line jsx-a11y/alt-text
+                    <Image key={`photo-${row}-${index}`} style={styles.photo} src={{ data: photo, format: "jpg" }} />
+                  ))}
+                </View>
+              </View>
+            ))}
           </View>
         ) : null}
 

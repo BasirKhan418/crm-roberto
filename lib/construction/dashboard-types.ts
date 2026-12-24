@@ -49,6 +49,7 @@ export const DASHBOARD_MONEY_KEYS = [
   "paymentsReceivedTTC",
   "paymentsReceivedToDateTTC",
   "outstandingTTC",
+  "closedOutstandingTTC",
   "completedNotInvoicedHT",
   "remainingToInvoiceOnContractHT",
   "marginIndicator",
@@ -68,6 +69,8 @@ export type DashboardMoneyKpis = {
   paymentsReceivedTTC: number;
   paymentsReceivedToDateTTC: number;
   outstandingTTC: number;
+  /** Still owed on closed chantiers outside the filter: shown next to outstandingTTC, never added to it. */
+  closedOutstandingTTC?: number;
   completedNotInvoicedHT: number;
   remainingToInvoiceOnContractHT: number;
   /** K17: Σ completedHT − Σ project costs ≤ asOf (M03 profitability). */

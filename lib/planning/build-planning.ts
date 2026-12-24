@@ -130,13 +130,11 @@ export type PlanningResult = {
   totals: { activeSites: number; upcomingSites: number; assignedEmployees: number; absentToday: number; availableToday: number };
 };
 
-const round1 = (value: number) => Math.round(value * 10) / 10;
-
-/** Progress of one project (0–100, one decimal). See the file comment for the two weightings. */
+/** Progress of one project (0–100, two decimals like « Suivi › Avancement »: client report 24 Dec 2026 P3-14). See the file comment for the two weightings. */
 export function projectProgress(progress: WorkItemProgressInput | undefined, canViewFinancials: boolean): number {
   if (!progress || progress.count <= 0) return 0;
   const raw = canViewFinancials && progress.amount > 0 ? progress.weightedAmount / progress.amount : progress.percentSum / progress.count;
-  return round1(Math.min(100, Math.max(0, raw)));
+  return Math.round(Math.min(100, Math.max(0, raw)) * 100) / 100;
 }
 
 /** Range overlap with open bounds (null start = since ever, null end = forever). */

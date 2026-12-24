@@ -192,7 +192,7 @@ export function TaskDetailPanel({
   return (
     <ResponsivePanel open onOpenChange={(open) => !open && onClose()} title={task.title} description={t('title')} testId="task-detail" className="sm:max-w-2xl data-[side=right]:sm:max-w-2xl">
       <div className="space-y-6 pt-2">
-        <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-wrap items-end gap-3" data-guard-ignore>
           <div className="space-y-1">
             <Label htmlFor="task-status-select" className="text-xs">{t('status')}</Label>
             <select

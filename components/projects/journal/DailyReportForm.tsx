@@ -2,7 +2,6 @@
 
 import {
   useCallback,
-  useEffect,
   useId,
   useMemo,
   useRef,
@@ -11,6 +10,7 @@ import {
 
 import { ImageIcon, Loader2Icon, PlusIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
+import { unitText } from "@/lib/units/display";
 import { useDirtySnapshot, useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 
 import {
@@ -83,15 +83,12 @@ export function DailyReportForm({
   initial,
   users,
   onSaved,
-  onUnsavedPhotosChange,
 }: {
   projectId: string;
   day: string;
   initial: DailyReportDetailItem | null;
   users: UserOption[] | null;
   onSaved: (item: DailyReportItem) => void;
-  /** Client report 18 Dec 2026 I13: photos picked or uploaded here that the saved report does not hold yet. */
-  onUnsavedPhotosChange?: (count: number) => void;
 }) {
   const { locale } = useLocale();
   const t = journalT(locale);
@@ -225,10 +222,6 @@ export function DailyReportForm({
     mediaIds,
     savedMediaIds,
   });
-  useEffect(() => {
-    onUnsavedPhotosChange?.(unsavedPhotos);
-  }, [onUnsavedPhotosChange, unsavedPhotos]);
-  useEffect(() => () => onUnsavedPhotosChange?.(0), [onUnsavedPhotosChange]);
   const newPhotoCount = mediaIds.filter(
     (id) => !(initial?.photos ?? []).some((photo) => photo._id === id),
   ).length;
@@ -284,7 +277,7 @@ export function DailyReportForm({
   // Client spec 21 Dec 2026 §1.1 (G1): any change not saved yet (text, lists, photos) is protected.
   const snapshot = useDirtySnapshot(bodyWith(mediaIds), day);
   useUnsavedChangesGuard({
-    isDirty: snapshot.dirty || pendingPhotos > 0,
+    isDirty: snapshot.dirty || unsavedPhotos > 0,
     onSave: () => save(),
   });
 
@@ -350,7 +343,6 @@ export function DailyReportForm({
       return false;
     }
     setSavedMediaIds(outcome.mediaIds);
-    onUnsavedPhotosChange?.(0);
     toast.success(t("ui.saved"));
     snapshot.markClean(bodyWith(outcome.mediaIds));
     onSaved(result.data.item);
@@ -683,7 +675,7 @@ export function DailyReportForm({
                                   aria-label={f("progressTodayFor", { item: item.number ?? item.description })}
                                   data-testid={`daily-report-progress-qty-${item._id}`}
                                 />
-                                <span className="text-muted-foreground">{item.unit ?? ""}</span>
+                                <span className="text-muted-foreground">{unitText(item.unit)}</span>
                               </label>
                             ) : null}
                             <label className="flex min-h-10 items-center gap-1.5">

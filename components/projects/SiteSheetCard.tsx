@@ -21,7 +21,7 @@ import { translate } from '@/lib/i18n/messages';
 import { hasModuleActionAccess } from '@/lib/module-access';
 import { checkRecipients, type SendRecipients } from '@/lib/send/recipients';
 
-type SiteSheetInfo = { startDate: string | null; siteLead: { name: string; email: string | null; phone: string | null } | null; autoSend: { enabled: boolean; time: string; sentFor: string | null } };
+type SiteSheetInfo = { startDate: string | null; siteLead: { name: string; email: string | null; phone: string | null } | null; autoSend: { enabled: boolean; time: string; sentFor: string | null }; missing?: { phones: string[]; address: boolean } };
 
 async function getJson<R>(url: string): Promise<R> {
   const response = await fetch(url, { cache: 'no-store' });
@@ -66,6 +66,7 @@ export function SiteSheetCard({ projectId, locked }: { projectId: string; locked
       </h2>
       <p className="text-sm text-muted-foreground">{t('description')}</p>
       <p className="text-sm">{data?.siteLead ? t('siteLead', { name: data.siteLead.name, phone: data.siteLead.phone ?? '—' }) : t('noSiteLead')}</p>
+      {locked ? null : <MissingInfo missing={data?.missing} t={t} />}
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" className="min-h-11" asChild>
           <a href={`/api/projects/${projectId}/site-sheet/pdf`} target="_blank" rel="noopener noreferrer" data-testid="site-sheet-preview">
@@ -74,7 +75,7 @@ export function SiteSheetCard({ projectId, locked }: { projectId: string; locked
           </a>
         </Button>
         {canSend ? (
-          <Button type="button" className="min-h-11" onClick={() => setSendOpen(true)} data-testid="site-sheet-send">
+          <Button type="button" className="min-h-11" onClick={() => { void mutate(); setSendOpen(true); }} data-testid="site-sheet-send">
             <SendIcon className="size-4" aria-hidden />
             {t('send')}
           </Button>
@@ -105,12 +106,27 @@ export function SiteSheetCard({ projectId, locked }: { projectId: string; locked
           {t('autoSentFor', { date: data.autoSend.sentFor.slice(0, 10).split('-').reverse().join('/') })}
         </p>
       ) : null}
-      {sendOpen ? <SiteSheetSendDialog projectId={projectId} open={sendOpen} onOpenChange={setSendOpen} t={t} locale={locale} /> : null}
+      {sendOpen ? <SiteSheetSendDialog projectId={projectId} open={sendOpen} onOpenChange={setSendOpen} missing={data?.missing} t={t} locale={locale} /> : null}
     </section>
   );
 }
 
-function SiteSheetSendDialog({ projectId, open, onOpenChange, t, locale }: { projectId: string; open: boolean; onOpenChange: (open: boolean) => void; t: (key: string, vars?: Record<string, string | number>) => string; locale: 'en' | 'fr' }) {
+/** Client report 24 Dec 2026 P2-18: phones or address missing on the sheet, said before it leaves (never blocks). */
+function MissingInfo({ missing, t }: { missing: SiteSheetInfo['missing']; t: (key: string, vars?: Record<string, string | number>) => string }) {
+  if (!missing || (!missing.address && missing.phones.length === 0)) return null;
+  return (
+    <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100" role="status" data-testid="site-sheet-missing">
+      <p className="font-medium">{t('missingTitle')}</p>
+      <ul className="list-disc pl-5">
+        {missing.address ? <li>{t('missingAddress')}</li> : null}
+        {missing.phones.length ? <li>{t('missingPhones', { names: missing.phones.join(', ') })}</li> : null}
+      </ul>
+      <p className="mt-1 text-xs">{t('missingHint')}</p>
+    </div>
+  );
+}
+
+function SiteSheetSendDialog({ projectId, open, onOpenChange, missing, t, locale }: { projectId: string; open: boolean; onOpenChange: (open: boolean) => void; missing: SiteSheetInfo['missing']; t: (key: string, vars?: Record<string, string | number>) => string; locale: 'en' | 'fr' }) {
   const { prefill } = useSendPrefill('site_sheet', projectId, open);
   const [recipients, setRecipients] = useState<SendRecipients>({ to: '', cc: [] });
   const [edited, setEdited] = useState(false);
@@ -148,6 +164,7 @@ function SiteSheetSendDialog({ projectId, open, onOpenChange, t, locale }: { pro
           <DialogDescription>{t('sendDescription')}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
+          <MissingInfo missing={missing} t={t} />
           <RecipientsField
             value={recipients}
             onChange={(next) => {

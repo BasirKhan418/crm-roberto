@@ -41,6 +41,8 @@ type Payload = {
     decision: { decision: 'accepted' | 'refused' | null; signerName: string | null; signedAt: string | null };
   };
   pdfUrl: string | null;
+  /** The photos of the extra works (P2-14), short-lived links. */
+  photoUrls?: string[];
 };
 
 type Unavailable = 'not_found' | 'expired' | 'cancelled' | 'already_decided' | 'unknown';
@@ -200,6 +202,21 @@ function Ready({ token, data, locale, onDecided, onUnavailable }: { token: strin
             );
           })}
         </ol>
+        {data.photoUrls?.length ? (
+          <div className="mt-4" data-testid="public-amendment-photos">
+            <h3 className="text-sm font-semibold text-slate-950">{t('photos')}</h3>
+            <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+              {data.photoUrls.map((url, index) => (
+                <li key={url}>
+                  <a href={url} target="_blank" rel="noopener noreferrer">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- short presigned link of a private photo */}
+                    <img src={url} alt={t('photoAlt', { index: index + 1 })} className="max-h-80 w-full rounded-lg border object-contain" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         <dl className="mt-4 grid gap-2 rounded-xl bg-slate-50 p-3 text-sm sm:grid-cols-3" data-testid="public-amendment-totals">
           <div>
             <dt className="text-slate-600">

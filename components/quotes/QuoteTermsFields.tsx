@@ -73,6 +73,10 @@ export function QuoteSiteFields({
         <Label htmlFor="quote-tender-lot">{t('tenderLot')}</Label>
         <Input id="quote-tender-lot" {...noAutofill('quote-tender-lot')} value={value.tenderLot} maxLength={120} onChange={(event) => onChange({ ...value, tenderLot: event.target.value })} data-testid="quote-tender-lot" />
       </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="quote-lead-time">{t('leadTime')}</Label>
+        <Input id="quote-lead-time" {...noAutofill('quote-lead-time')} value={value.leadTime} maxLength={300} placeholder={t('leadTimePlaceholder')} onChange={(event) => onChange({ ...value, leadTime: event.target.value })} data-testid="quote-lead-time" />
+      </div>
     </div>
   );
 }
@@ -191,6 +195,7 @@ export function QuotePaymentFields({
               <Input
                 id="quote-retention-percent"
                 inputMode="decimal"
+                placeholder="0"
                 value={value.retentionPercent}
                 onChange={(event) => onChange({ ...value, retentionPercent: event.target.value })}
                 aria-invalid={Boolean(errors.retentionPercent)}
@@ -243,6 +248,7 @@ export function QuoteGlobalDiscountField({
         <Input
           id="quote-global-discount"
           inputMode="decimal"
+          placeholder="0"
           value={value.globalDiscountPercent}
           onChange={(event) => onChange({ ...value, globalDiscountPercent: event.target.value })}
           aria-invalid={Boolean(errors.globalDiscountPercent)}

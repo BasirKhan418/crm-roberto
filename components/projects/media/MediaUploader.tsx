@@ -113,6 +113,7 @@ export function MediaUploader({
   const { register, handleSubmit, formState, control, reset } = form;
   const phase = useWatch({ control, name: 'phase' });
   const workItemId = useWatch({ control, name: 'workItemId' });
+  const commentText = useWatch({ control, name: 'comment' });
   const categories = mode === 'problem' ? problemCategoriesFor(garage) : mediaCategoriesFor({ garage });
   const fieldError = (name: keyof UploaderDetails) => {
     const message = formState.errors[name]?.message;
@@ -249,7 +250,8 @@ export function MediaUploader({
   }
 
   const statusText = (chip: UploadChip) => (chip.status === 'uploading' ? t('status.uploading', { percent: chip.progress }) : t(`status.${chip.status}`));
-  const submitLabel = pending.length === 0 ? (mode === 'problem' ? t('submitProblem') : t('submitComment')) : mode === 'problem' ? t('submitProblem') : t('submit');
+  // Client report 24 Dec 2026 P3-18: « Enregistrer le commentaire » only once there is a comment and no file.
+  const submitLabel = mode === 'problem' ? t('submitProblem') : pending.length === 0 && commentText?.trim() ? t('submitComment') : t('submit');
 
   return (
     <form

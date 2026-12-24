@@ -35,7 +35,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
 import { amendmentAction, deleteAmendment, patchAmendment, useAmendment, type AmendmentView, type ContractPreview } from '@/hooks/useProjectAmendments';
 import { useProjectProgress } from '@/hooks/useProjectProgress';
-import { amendmentActionButtons, amendmentLinesFromReport, storedLineQuantities } from '@/lib/construction/ui-amendments';
+import { amendmentActionButtons, amendmentLinesFromReport, storedLineQuantities, suggestedReportTotal } from '@/lib/construction/ui-amendments';
 import { translate, type TranslationLocale } from '@/lib/i18n/messages';
 import { formatQuantityWithUnit } from '@/lib/materials/ui-format';
 import { formatEuros } from '@/lib/tenders/pricing';
@@ -234,6 +234,12 @@ export function AmendmentDetail({ projectId, amendmentId, rights }: { projectId:
                   </li>
                 ))}
               </ul>
+              {/* Client report 24 Dec 2026 P3-08. */}
+              {rights.canViewFinancials && suggestedReportTotal(item.suggestedLines) !== null ? (
+                <p className="text-sm font-semibold" data-testid="amendment-report-estimate">
+                  {t('reportEstimate')} {formatEuros(suggestedReportTotal(item.suggestedLines) as number)} {t('exclTax')}
+                </p>
+              ) : null}
             </div>
           ) : null}
           {canConvertReport ? (
