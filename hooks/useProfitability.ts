@@ -9,6 +9,8 @@ import type { ProfitabilityResult } from '@/lib/profitability/compute';
 export type ProfitabilityGroupBy = 'project' | 'client' | 'month';
 export type ProfitabilityRowItem = ProfitabilityResult & { key: string; label: string; number?: string; clientName?: string | null; projectCount: number };
 export type ProjectProfitabilityItem = ProfitabilityResult & {
+  /** Client report 24 Dec 2026 P2-26. */
+  deliveredNotInvoiced: number;
   projectId: string;
   number: string;
   name: string;

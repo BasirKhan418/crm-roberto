@@ -78,6 +78,8 @@ const pageEn = {
   page: {
     asOf: 'As of {date}',
     updatedAt: 'Updated at {time}',
+    scope: 'All figures cover the same projects: {statuses}.',
+    scopeFiltered: 'All figures cover the same projects: {statuses}, with the filters chosen below.',
     refresh: 'Refresh',
     refreshing: 'Refreshing…',
     loading: 'Loading the construction dashboard…',
@@ -167,6 +169,8 @@ const pageFr = {
   page: {
     asOf: 'Au {date}',
     updatedAt: 'Mis à jour à {time}',
+    scope: 'Tous les chiffres portent sur les mêmes chantiers : {statuses}.',
+    scopeFiltered: 'Tous les chiffres portent sur les mêmes chantiers : {statuses}, avec les filtres choisis ci-dessous.',
     refresh: 'Actualiser',
     refreshing: 'Actualisation…',
     loading: 'Chargement du tableau de bord chantiers…',
@@ -276,10 +280,11 @@ const widgetsEn = {
     remainingToInvoice: 'Left to invoice (excl. VAT): {amount}',
     invoicedInPeriod: 'In period (excl. VAT): {amount}',
     paymentsToDate: 'To date (incl. VAT): {amount}',
+    closedOutstanding: 'Also owed on closed projects: {amount}',
     margin: 'Work done − recorded costs (excl. VAT): {amount}',
     completedOfContract: '{pct} of contract',
     // Client report 17 Dec 2026 (R12): which chantiers « Contract » and « Invoiced » cover.
-    scope: { default: 'Ongoing projects', all: 'All projects', custom: 'Filtered projects' },
+    scope: { default: 'Planned, ongoing or paused projects', all: 'All projects', custom: 'Filtered projects' },
   },
   alerts: {
     title: 'Alerts',
@@ -352,10 +357,11 @@ const widgetsFr = {
     remainingToInvoice: 'Reste à facturer HT : {amount}',
     invoicedInPeriod: 'Sur la période HT : {amount}',
     paymentsToDate: 'À ce jour TTC : {amount}',
+    closedOutstanding: 'En plus, chantiers terminés : {amount}',
     margin: 'Réalisé − coûts enregistrés (HT) : {amount}',
     completedOfContract: '{pct} du marché',
     // Client report 17 Dec 2026 (R12): les chantiers couverts par « Marché HT » et « Facturé HT ».
-    scope: { default: 'Chantiers en cours', all: 'Tous les chantiers', custom: 'Chantiers filtrés' },
+    scope: { default: 'Chantiers planifiés, en cours ou en pause', all: 'Tous les chantiers', custom: 'Chantiers filtrés' },
   },
   alerts: {
     title: 'Alertes',

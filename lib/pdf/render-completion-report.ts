@@ -6,6 +6,7 @@
  * A remote logo that fails to load is dropped and the render retried once (quote PDF pattern).
  */
 import type { DocumentProps } from "@react-pdf/renderer";
+import { unitText } from "@/lib/units/display";
 import { finalizeCompanyPdf } from "@/db/repository/trial-documents";
 import { renderPdfToBuffer } from "@/lib/pdf/pdfkit-sync-deflate";
 import type mongoose from "mongoose";
@@ -191,7 +192,7 @@ export async function renderCompletionReportPdf(params: {
     work: report.workSnapshot.map((row) => ({
       number: row.number ?? "",
       description: row.description || labels.none,
-      unit: row.unit ?? "",
+      unit: unitText(row.unit),
       contractQty: formatNumber(row.contractQuantity, locale),
       completedQty: formatNumber(row.completedQuantity, locale),
       percent: formatNumber(row.completedPercent, locale, 2),

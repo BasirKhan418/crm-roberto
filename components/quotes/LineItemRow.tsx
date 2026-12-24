@@ -1,19 +1,19 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 
 import { Trash2Icon } from 'lucide-react';
 
 import { computeQuoteLine, deriveUnitPriceFromDiscount, lineMentionOf, lineMentionText } from '@/lib/quote-calculations';
 import { translate } from '@/lib/i18n/messages';
 import { lineCellClass, lineGridClass, lineKind, sectionNumberPatch, type LineCell, type StructuredLineFields } from '@/lib/quotes/structured-editor';
-import { formatCentsInput, formatDecimalInput, parseEuroInputToCents, parseQuantityInput } from '@/lib/tenders/review-editor';
 import { useLocale } from '@/components/providers/locale-provider';
 import { useAdaptiveDropdownPosition } from '@/hooks/use-adaptive-dropdown-position';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { isImageAttachment, Thumbnail } from '@/components/ui/thumbnail';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumberInput } from '@/components/ui/number-input';
 import { UNIT_DATALIST_ID } from '@/components/ui/unit-datalist';
 import { noAutofill } from '@/lib/no-autofill';
 
@@ -54,11 +54,6 @@ interface LineItemRowProps {
   subtotalCents?: number;
   /** M04/F3: Tab / Shift+Tab on a price cell; returns true when it moved the focus itself. */
   onPriceTab?: (index: number, backwards: boolean) => boolean;
-  /**
-   * Client report 17 Dec 2026 (B3): the quote's overall discount (%). A line without its own discount shows it, greyed,
-   * in the "Remise %" column so every discounted line reads "3,00 %" like the tender. It is applied once, on the total.
-   */
-  inheritedDiscountPercent?: number;
 }
 
 
@@ -72,12 +67,7 @@ function getEffectiveBaseUnitPrice(row: QuoteLineItem): number {
   return Math.max(0, Math.round(unit));
 }
 
-function isValidQuantity(text: string): boolean {
-  const parsed = parseQuantityInput(text);
-  return typeof parsed === 'number' && parsed > 0;
-}
-
-export default function LineItemRow({ row, index, products, onChange, onDelete, structured = false, subtotalCents, onPriceTab, inheritedDiscountPercent = 0 }: LineItemRowProps) {
+export default function LineItemRow({ row, index, products, onChange, onDelete, structured = false, subtotalCents, onPriceTab }: LineItemRowProps) {
   const { locale } = useLocale();
   const t = {
     en: {
@@ -130,15 +120,6 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
     strategy: 'fixed',
   });
 
-  const [isEditingDiscount, setIsEditingDiscount] = useState(false);
-  const [discountInputDraft, setDiscountInputDraft] = useState('0');
-  const [isEditingDiscountAmount, setIsEditingDiscountAmount] = useState(false);
-  const [discountAmountInputDraft, setDiscountAmountInputDraft] = useState('0.00');
-  const [isEditingUnitPrice, setIsEditingUnitPrice] = useState(false);
-  const [unitPriceInputDraft, setUnitPriceInputDraft] = useState('0.00');
-  const [isEditingQuantity, setIsEditingQuantity] = useState(false);
-  const [quantityInputDraft, setQuantityInputDraft] = useState('');
-
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     if (!term) {
@@ -157,24 +138,6 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
   });
 
   const lineMention = lineMentionOf({ kind: row.kind, mention: row.mention, unitPriceExcludingTax: row.unitPriceExcludingTax, baseUnitPriceExcludingTax: row.baseUnitPriceExcludingTax });
-
-  const discountInputValue = isEditingDiscount
-    ? discountInputDraft
-    : formatDecimalInput(Number(computed.discountPercentage.toFixed(2)), locale, 2);
-  // B3: no own line discount → show the quote's overall discount, greyed (informative; applied once on the total).
-  const showsInheritedDiscount =
-    !isEditingDiscount && inheritedDiscountPercent > 0 && computed.discountPercentage === 0 && computed.totalExcludingTax > 0;
-  const inheritedDiscountLabel = new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(inheritedDiscountPercent);
-  const discountAmountInputValue = isEditingDiscountAmount
-    ? discountAmountInputDraft
-    : formatCentsInput(computed.discountAmountExcludingTax, locale);
-  const unitPriceInputValue = isEditingUnitPrice
-    ? unitPriceInputDraft
-    : formatCentsInput(getEffectiveBaseUnitPrice(row), locale);
-  // M04/F3: quantities accept a comma or a dot and up to 3 decimals ("12,5"); legacy integers print unchanged.
-  const quantityInputValue = isEditingQuantity ? quantityInputDraft : formatDecimalInput(row.quantity, locale, 3);
-  const quantityInvalid = isEditingQuantity && !isValidQuantity(quantityInputDraft);
-  const priceInvalid = isEditingUnitPrice && typeof parseEuroInputToCents(unitPriceInputDraft) !== 'number' && unitPriceInputDraft.trim() !== '';
 
   useEffect(() => {
     function handleOutside(event: PointerEvent) {
@@ -207,48 +170,14 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
     setIsOpen(false);
   }
 
-  function handleDiscountChange(value: string) {
-    const base = getEffectiveBaseUnitPrice(row);
-    // Accepts "2,5" as well as "2.5" (French decimal comma).
-    const discount = Math.min(100, Math.max(0, Number(value.trim().replace(',', '.')) || 0));
-
-    onChange(index, {
-      baseUnitPriceExcludingTax: base,
-      discountPercentage: discount,
-      unitPriceExcludingTax: deriveUnitPriceFromDiscount(base, discount),
-    });
+  function setDiscount(base: number, percent: number) {
+    onChange(index, { baseUnitPriceExcludingTax: base, discountPercentage: percent, unitPriceExcludingTax: deriveUnitPriceFromDiscount(base, percent) });
   }
 
-  function handleDiscountAmountChange(value: string) {
+  function handleDiscountAmountChange(cents: number) {
     const base = getEffectiveBaseUnitPrice(row);
-    const qty = Number(row.quantity) > 0 ? Number(row.quantity) : 1;
-    const maxDiscountAmount = base * qty;
-    // Accepts "12,50" as well as "12.50" (French decimal comma).
-    const requested = parseEuroInputToCents(value) ?? 0;
-    const clamped = Math.min(maxDiscountAmount, Math.max(0, requested));
-    const discountPercent = maxDiscountAmount > 0 ? (clamped / maxDiscountAmount) * 100 : 0;
-
-    onChange(index, {
-      baseUnitPriceExcludingTax: base,
-      discountPercentage: discountPercent,
-      unitPriceExcludingTax: deriveUnitPriceFromDiscount(base, discountPercent),
-    });
-  }
-
-  function handleUnitPriceChange(value: string) {
-    const parsed = parseEuroInputToCents(value);
-    if (parsed === undefined) {
-      return;
-    }
-    const normalizedBasePrice = Math.max(0, parsed ?? 0);
-    const currentDiscount = Math.min(100, Math.max(0, Number(row.discountPercentage) || 0));
-
-    onChange(index, {
-      // Keep the current discount when base price changes, and recompute negotiated unit price.
-      baseUnitPriceExcludingTax: normalizedBasePrice,
-      unitPriceExcludingTax: deriveUnitPriceFromDiscount(normalizedBasePrice, currentDiscount),
-      discountPercentage: currentDiscount,
-    });
+    const gross = computed.totalExcludingTaxBeforeDiscount;
+    setDiscount(base, gross > 0 ? (Math.min(gross, cents) / gross) * 100 : 0);
   }
 
   if (kind === 'section' || kind === 'subtotal') {
@@ -258,9 +187,9 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
         data-testid={`quote-line-${index}`}
         data-kind={kind}
         className="rounded-xl border border-border/70 bg-secondary/40 p-3 md:p-3.5"
-        style={isSection ? { marginLeft: `${Math.min(6, row.level ?? 0) * 12}px` } : undefined}
       >
-        <div className="grid grid-cols-[1fr_auto] items-center gap-2 md:grid-cols-[0.6fr_4fr_1.4fr_auto]">
+        {/* Client report 24 Dec 2026 P2-06: the grid of the lines, so the subtotal excl. VAT sits in « Total HT ». */}
+        <div className={`grid grid-cols-[1fr_auto] items-center gap-2 ${lineGridClass(true)}`}>
           {isSection ? (
             <>
               <Input
@@ -269,7 +198,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
                 value={row.number ?? ''}
                 maxLength={40}
                 placeholder={s('number')}
-                className="col-span-2 font-semibold md:col-span-1"
+                className="col-span-2 px-1.5 font-semibold md:col-span-1"
                 onChange={(event) => onChange(index, sectionNumberPatch(event.target.value))}
               />
               <Input
@@ -278,17 +207,18 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
                 value={row.name}
                 maxLength={4000}
                 placeholder={s('sectionPlaceholder')}
-                className="font-semibold"
+                className="col-span-2 font-semibold md:col-span-5 md:ml-[var(--section-indent)] md:w-auto xl:col-span-7"
+                style={{ '--section-indent': `${Math.min(6, row.level ?? 0) * 12}px` } as CSSProperties}
                 onChange={(event) => onChange(index, { name: event.target.value, productId: null, productImageUrl: null })}
               />
             </>
           ) : (
-            <p className="font-medium italic md:col-span-2">
+            <p className="font-medium italic md:col-span-6 xl:col-span-8">
               {row.name?.trim() || translate(locale, row.number ? 'quoteStructure.subtotalOf' : 'quoteStructure.subtotal', { number: row.number ?? '' })}
             </p>
           )}
           {/* Client report 16 Dec 2026: no "0,00 €" on a section that has no article yet. */}
-          <div className="col-span-2 flex items-center justify-between gap-2 md:col-span-1 md:justify-end" data-testid={`quote-line-subtotal-${index}`}>
+          <div className="col-span-2 flex items-center justify-between gap-2 md:col-span-2 md:justify-end xl:col-span-1" data-testid={`quote-line-subtotal-${index}`}>
             {subtotalCents === undefined ? null : (
               <>
                 <span className="text-xs text-muted-foreground md:sr-only">{s('sectionSubtotal')}</span>
@@ -296,6 +226,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
               </>
             )}
           </div>
+          <span className="hidden md:col-span-3 md:block xl:col-span-1" aria-hidden />
           <Button
             type="button"
             variant="ghost"
@@ -379,6 +310,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
             <Input
               data-testid="quote-line-number"
               aria-label={s('numberLabel', { line: index + 1 })}
+              className="px-1.5"
               value={row.number ?? ''}
               maxLength={40}
               onChange={(event) => onChange(index, { number: event.target.value.trim() === '' ? null : event.target.value })}
@@ -459,6 +391,8 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
             <Input
               data-testid="quote-line-unit"
               aria-label={s('unitLabel', { line: lineLabel })}
+              // The arrow of the suggestions took half of the cell (« Forf » cut, client report 24 Dec 2026 P3-05).
+              className="px-1.5 [&::-webkit-calendar-picker-indicator]:hidden!"
               value={row.unit ?? ''}
               maxLength={20}
               list={UNIT_DATALIST_ID}
@@ -468,115 +402,74 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
 
         <div className={cell('quantity')}>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.qty}</p>
-          <Input
+          <NumberInput
             data-testid="quote-line-qty"
-            inputMode="decimal"
             aria-label={`${t.qty} ${lineLabel}`}
-            aria-invalid={quantityInvalid || undefined}
-            title={quantityInvalid ? s('quantityInvalid') : undefined}
-            className={quantityInvalid ? 'border-destructive' : undefined}
-            value={quantityInputValue}
-            onFocus={() => {
-              setIsEditingQuantity(true);
-              setQuantityInputDraft(quantityInputValue);
-            }}
-            onChange={(event) => {
-              const next = event.target.value;
-              setIsEditingQuantity(true);
-              setQuantityInputDraft(next);
-              const parsed = parseQuantityInput(next);
-              if (typeof parsed === 'number' && parsed > 0) {
-                onChange(index, { quantity: parsed });
-              }
-            }}
-            onBlur={() => setIsEditingQuantity(false)}
+            decimals={3}
+            min={0.001}
+            value={row.quantity}
+            onValueChange={(quantity) => (quantity === null ? undefined : onChange(index, { quantity }))}
           />
         </div>
 
         <div data-testid={`quote-line-price-${index}`} className={cell('unitPrice')}>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.unitPrice}</p>
-          <Input
+          <NumberInput
             data-testid="quote-line-unit-price"
             data-price-index={index}
-            inputMode="decimal"
             aria-label={`${t.unitPrice} ${lineLabel}`}
-            aria-invalid={priceInvalid || undefined}
-            title={priceInvalid ? s('priceInvalid') : undefined}
-            className={`text-right ${priceInvalid ? 'border-destructive' : ''}`}
-            value={unitPriceInputValue}
-            onFocus={(event) => {
-              setIsEditingUnitPrice(true);
-              setUnitPriceInputDraft(unitPriceInputValue);
-              if (structured) event.currentTarget.select();
-            }}
-            onChange={(event) => {
-              setIsEditingUnitPrice(true);
-              setUnitPriceInputDraft(event.target.value);
-            }}
+            className="text-right"
+            decimals={2}
+            fixed
+            value={getEffectiveBaseUnitPrice(row) / 100}
+            // The current discount percentage is kept when the price changes.
+            onValueChange={(euros) => setDiscount(Math.round((euros ?? 0) * 100), Math.min(100, Math.max(0, Number(row.discountPercentage) || 0)))}
             onKeyDown={(event) => {
               if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey || !onPriceTab) return;
               if (onPriceTab(index, event.shiftKey)) event.preventDefault();
-            }}
-            onBlur={() => {
-              setIsEditingUnitPrice(false);
-              handleUnitPriceChange(unitPriceInputDraft);
             }}
           />
         </div>
 
         <div className={cell('discountPercent')}>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.discount}</p>
-          <Input
+          <NumberInput
             data-testid="quote-line-discount-pct"
             aria-label={`${t.discount} ${lineLabel}`}
-            inputMode="decimal"
-            className={`text-right ${showsInheritedDiscount ? 'italic text-muted-foreground' : ''}`}
-            title={showsInheritedDiscount ? (locale === 'fr' ? 'Remise globale du devis' : 'Overall quote discount') : undefined}
-            data-inherited-discount={showsInheritedDiscount ? 'true' : undefined}
-            value={showsInheritedDiscount ? inheritedDiscountLabel : discountInputValue}
-            onFocus={() => {
-              setIsEditingDiscount(true);
-              setDiscountInputDraft(discountInputValue);
-            }}
-            onChange={(event) => setDiscountInputDraft(event.target.value)}
-            onBlur={() => {
-              setIsEditingDiscount(false);
-              handleDiscountChange(discountInputDraft);
-            }}
+            className="text-right"
+            decimals={2}
+            max={100}
+            // Client report 24 Dec 2026 P2-07: the overall discount of the quote is shown in the summary only.
+            value={computed.discountPercentage}
+            onValueChange={(percent) => setDiscount(getEffectiveBaseUnitPrice(row), percent ?? 0)}
           />
         </div>
 
         <div className={cell('discountAmount')}>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.discountAmount}</p>
-          <Input
+          <NumberInput
+            data-testid="quote-line-discount-amount"
             aria-label={`${t.discountAmount} ${lineLabel}`}
-            inputMode="decimal"
             className={`text-right ${computed.discountAmountExcludingTax > 0 ? 'text-destructive' : ''}`}
-            value={discountAmountInputValue}
-            onFocus={() => {
-              setIsEditingDiscountAmount(true);
-              setDiscountAmountInputDraft(discountAmountInputValue);
-            }}
-            onChange={(event) => setDiscountAmountInputDraft(event.target.value)}
-            onBlur={() => {
-              setIsEditingDiscountAmount(false);
-              handleDiscountAmountChange(discountAmountInputDraft);
-            }}
+            decimals={2}
+            fixed
+            value={computed.discountAmountExcludingTax / 100}
+            onValueChange={(euros) => handleDiscountAmountChange(Math.round((euros ?? 0) * 100))}
           />
         </div>
 
         <div className={cell('vat')}>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.vatRate}</p>
-          <Input
+          <NumberInput
             data-testid="quote-line-vat"
             aria-label={`${t.vatRate} ${lineLabel}`}
-            type="number"
-            min={0}
             max={100}
-            step="0.1"
+            decimals={2}
+            showZero
+            emptyValue={0}
             className="text-right"
             value={row.vatRate}
-            onChange={(event) => onChange(index, { vatRate: Number(event.target.value) || 0 })}
+            onValueChange={(next) => onChange(index, { vatRate: next ?? 0 })}
           />
         </div>
 

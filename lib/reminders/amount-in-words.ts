@@ -32,6 +32,8 @@ function frBelow100(n: number): string {
   if (rem === 1 && tens !== 80) {
     return `${base} et un`;
   }
+  // « soixante et onze » (client report 24 Dec 2026 P2-12).
+  if (n === 71) return 'soixante et onze';
   return `${base}-${FR_UNITS[rem]}`;
 }
 
@@ -49,7 +51,14 @@ function frInteger(n: number): string {
 
   const thousands = Math.floor(n / 1000);
   const rem = n % 1000;
-  const thousandsPart = thousands === 1 ? 'mille' : `${frBelow1000(thousands)} mille`;
+  if (thousands >= 1000) {
+    const millions = Math.floor(n / 1_000_000);
+    const rest = n % 1_000_000;
+    const part = `${frBelow1000(millions)} million${millions > 1 ? 's' : ''}`;
+    return rest === 0 ? part : `${part} ${frInteger(rest)}`;
+  }
+  // « cent » and « vingt » take no « s » before « mille »: deux cent mille, quatre-vingt mille.
+  const thousandsPart = thousands === 1 ? 'mille' : `${frBelow1000(thousands).replace(/(cent|vingt)s$/, '$1')} mille`;
   if (rem === 0) return thousandsPart;
   return `${thousandsPart} ${frBelow1000(rem)}`;
 }
@@ -91,6 +100,12 @@ function enInteger(n: number): string {
   if (n === 0) return 'zero';
   if (n < 1000) return enBelow1000(n);
 
+  if (n >= 1_000_000) {
+    const rest = n % 1_000_000;
+    const part = `${enBelow1000(Math.floor(n / 1_000_000))} million`;
+    return rest === 0 ? part : `${part} ${rest < 100 ? 'and ' : ''}${enInteger(rest)}`;
+  }
+
   const thousands = Math.floor(n / 1000);
   const rem = n % 1000;
   const thousandsPart = `${enBelow1000(thousands)} thousand`;
@@ -104,13 +119,14 @@ export function amountCentsToWords(cents: number, locale: Locale): string {
   const euros = Math.floor(safe / 100);
   const rem = safe % 100;
 
-  if (euros > 999_999) {
+  if (euros > 999_999_999) {
     return '';
   }
 
   if (locale === 'fr') {
     const whole = frInteger(euros);
-    const euroWord = euros <= 1 ? 'euro' : 'euros';
+    // « un million d'euros », « deux millions d'euros ».
+    const euroWord = euros <= 1 ? 'euro' : /million(s)?$/.test(whole) ? "d'euros" : 'euros';
     if (rem === 0) {
       return `${whole} ${euroWord}`;
     }

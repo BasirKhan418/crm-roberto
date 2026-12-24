@@ -57,6 +57,7 @@ type StoredInvoice = {
     invoicedToDate?: number | null;
     remainingToInvoice?: number | null;
     workBilled?: number | null;
+    overallPercent?: number | null;
     originalInvoiceNumber?: string | null;
   } | null;
 };
@@ -67,7 +68,18 @@ const text = (value: unknown): string | null => (typeof value === "string" && va
 /** Fields to add to the Invoice `.select()` of a PDF render. */
 export const PROJECT_BILLING_PDF_FIELDS = "invoiceKind progressLines advanceRecovery creditNoteReason billingSnapshot retention projectId";
 
-/** §4.2: Σ(cumulative % × contract value) / Σ contract value of the situation's lines; null when no value. */
+/**
+ * Client report 24 Dec 2026 P1-07: overall progress = work billed to date ÷ contract with its accepted amendments
+ * (30,66 € on 56,16 € = 54,59 %), like « Suivi › Avancement ». Advances are not work done, so they are left out.
+ */
+export function billedProgressPercent(workBilledToDate: number, contractTotal: number): number | null {
+  if (!(contractTotal > 0)) return null;
+  return Math.round((Math.max(0, workBilledToDate) / contractTotal) * 10000) / 100;
+}
+
+/**
+ * Situations issued before 24 Dec 2026 only: the figure their PDF was issued with (an issued invoice never changes).
+ * §4.2: Σ(cumulative % × contract value) / Σ contract value of the situation's lines; null when no value. */
 export function overallProgressPercent(lines: ReadonlyArray<Record<string, unknown>>): number | null {
   let contract = 0;
   let done = 0;
@@ -123,7 +135,7 @@ export function projectBillingPdfDataOf(invoice: StoredInvoice): ProjectBillingP
       : null,
     originalInvoiceNumber: text(snapshot?.originalInvoiceNumber),
     creditNoteReason: text(invoice.creditNoteReason),
-    overallPercent: kind === "progress" || kind === "final" ? overallProgressPercent(invoice.progressLines ?? []) : null,
+    overallPercent: kind === "progress" || kind === "final" ? (typeof snapshot?.overallPercent === "number" ? snapshot.overallPercent : overallProgressPercent(invoice.progressLines ?? [])) : null,
     retention:
       (kind === "progress" || kind === "final") && invoice.retention && num(invoice.retention.amount) > 0
         ? { percent: num(invoice.retention.percent), amount: num(invoice.retention.amount), released: Boolean(invoice.retention.releasedAt) }

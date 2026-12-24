@@ -5,10 +5,19 @@ import { Dialog as SheetPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { useWindowGuard, useWindowGuardRef, WindowGuardProvider, type WindowGuardOption } from "@/components/ui/window-guard"
 import { XIcon } from "lucide-react"
 
-function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />
+/** `guard`: see components/ui/window-guard.tsx (asks before closing a window that was changed). */
+function Sheet({ open, defaultOpen, onOpenChange, guard, children, ...props }: React.ComponentProps<typeof SheetPrimitive.Root> & { guard?: WindowGuardOption }) {
+  const state = useWindowGuard({ open, defaultOpen, onOpenChange, guard })
+  return (
+    <WindowGuardProvider attach={state.attach}>
+      <SheetPrimitive.Root data-slot="sheet" {...props} open={state.open} onOpenChange={state.onOpenChange}>
+        {children}
+      </SheetPrimitive.Root>
+    </WindowGuardProvider>
+  )
 }
 
 function SheetTrigger({
@@ -50,15 +59,18 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  ref,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
 }) {
+  const contentRef = useWindowGuardRef(ref)
   return (
     <SheetPortal>
       <SheetOverlay className={side === "right" ? "md:bg-black/30" : undefined} />
       <SheetPrimitive.Content
+        ref={contentRef}
         data-slot="sheet-content"
         data-side={side}
         className={cn(

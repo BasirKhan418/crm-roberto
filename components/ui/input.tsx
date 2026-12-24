@@ -1,5 +1,8 @@
+"use client"
+
 import * as React from "react"
 
+import { isNumericField, selectOnReach } from "@/components/ui/numeric-select"
 import { cn } from "@/lib/utils"
 
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
@@ -12,6 +15,7 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
         className
       )}
       {...props}
+      {...(isNumericField(type, props.inputMode) ? selectOnReach(props) : {})}
     />
   )
 }

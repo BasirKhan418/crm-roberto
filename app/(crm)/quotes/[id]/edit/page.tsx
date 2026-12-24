@@ -96,6 +96,7 @@ export default function EditQuotePage() {
             siteAddress: (payload.data as QuoteFormData).siteAddress ?? null,
             tenderReference: (payload.data as QuoteFormData).tenderReference ?? null,
             tenderLot: (payload.data as QuoteFormData).tenderLot ?? null,
+            leadTime: (payload.data as QuoteFormData).leadTime ?? null,
             plannedStartDate: (payload.data as QuoteFormData).plannedStartDate ?? null,
             plannedEndDate: (payload.data as QuoteFormData).plannedEndDate ?? null,
             paymentSchedule: (payload.data as QuoteFormData).paymentSchedule ?? [],

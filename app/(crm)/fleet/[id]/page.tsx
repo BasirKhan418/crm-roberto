@@ -29,6 +29,7 @@ import {
 import { Button } from '@/components/ui/button';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/input';
+import { NumberInput } from '@/components/ui/number-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { useAuthMe } from '@/hooks/useAuthMe';
@@ -354,11 +355,11 @@ function DeadlinesSection({ item, canManage, locale, onSaved }: { item: FleetIte
                 </label>
                 <label className="space-y-1 text-xs text-muted-foreground">
                   {t('detail.leadDays')}
-                  <Input type="number" min={0} max={365} className="h-11 w-24 sm:h-9" value={row.leadDays} disabled={!canManage || saving} onChange={(event) => patch(row.key, { leadDays: Math.max(0, Math.min(365, Number(event.target.value) || 0)) })} />
+                  <NumberInput max={365} showZero emptyValue={0} className="h-11 w-24 sm:h-9" value={row.leadDays} disabled={!canManage || saving} onValueChange={(next) => patch(row.key, { leadDays: next ?? 0 })} />
                 </label>
                 <label className="space-y-1 text-xs text-muted-foreground" title={t('detail.intervalHint')}>
                   {t('detail.interval')}
-                  <Input type="number" min={0} max={120} className="h-11 w-24 sm:h-9" value={row.intervalMonths} disabled={!canManage || saving} onChange={(event) => patch(row.key, { intervalMonths: Math.max(0, Math.min(120, Number(event.target.value) || 0)) })} />
+                  <NumberInput max={120} className="h-11 w-24 sm:h-9" value={row.intervalMonths} disabled={!canManage || saving} onValueChange={(next) => patch(row.key, { intervalMonths: next ?? 0 })} />
                 </label>
                 {canManage ? (
                   <div className="ml-auto flex gap-1">

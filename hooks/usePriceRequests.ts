@@ -4,6 +4,7 @@ import useSWR, { useSWRConfig } from 'swr';
 
 import { buildKey, type QueryValue } from '@/hooks/business-query';
 import { fetchJson, type ApiError } from '@/hooks/useCustomFields';
+import type { OverOrder } from '@/lib/materials/over-order';
 import type { Pagination } from '@/hooks/useMaterials';
 
 /** Client spec 21 Dec 2026 §5.3: a price request as db/repository/price-request.ts PriceRequestView returns it. */
@@ -28,6 +29,8 @@ export type PriceRequestSupplier = {
   offer: PriceRequestOffer | null;
   offerFile: { name: string; url: string; size: number } | null;
   decidedAt: string | null;
+  /** When the refusal e-mail left (null = none was sent). */
+  declineEmailSentAt: string | null;
   purchaseOrder: { _id: string; number: string } | null;
   badges: { fastest: boolean; cheapest: boolean; tooLate: boolean; complete: boolean; total?: number | null };
 };
@@ -47,6 +50,13 @@ export type PriceRequestItem = {
   createdAt: string | null;
 };
 
+/** P2-22: where the order of an accepted offer would be delivered, and what to check before it leaves. */
+export type AcceptPreview = {
+  depot: { address: string | null; contact: { name: string | null; phone: string | null } | null };
+  project: { address: string | null; contact: { name: string | null; phone: string | null } | null } | null;
+  overOrders: OverOrder[];
+};
+
 export type OfferProposal = {
   unitPrices: Array<number | null>;
   totalExclTax: number | null;
@@ -64,8 +74,8 @@ export function usePriceRequests(params: Record<string, QueryValue>, enabled = t
 }
 
 export function usePriceRequest(id: string | null) {
-  const { data, error, isLoading, mutate } = useSWR<{ item: PriceRequestItem; withPrices: boolean }>(id ? `/api/price-requests/${id}` : null, fetchJson, { revalidateOnFocus: false });
-  return { request: data?.item ?? null, withPrices: data?.withPrices ?? false, isLoading, error: error as ApiError | undefined, mutate };
+  const { data, error, isLoading, mutate } = useSWR<{ item: PriceRequestItem; withPrices: boolean; delivery?: AcceptPreview | null }>(id ? `/api/price-requests/${id}` : null, fetchJson, { revalidateOnFocus: false });
+  return { request: data?.item ?? null, withPrices: data?.withPrices ?? false, delivery: data?.delivery ?? null, isLoading, error: error as ApiError | undefined, mutate };
 }
 
 export function useRefreshPriceRequests() {

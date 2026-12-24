@@ -4,6 +4,7 @@
  * client, line structure, overall discount, vehicle / project links. The caller creates it with createDraftInvoice
  * (lib/invoice-number.ts): no number of the series until the invoice is issued.
  */
+import { unitText } from "@/lib/units/display";
 import type mongoose from 'mongoose';
 
 import Client from '@/db/models/Client';
@@ -91,7 +92,8 @@ export async function quoteToDraftInvoicePayload(params: {
     // sections/notes are zero-amount lines, so the invoice totals equal the quote totals.
     lineItems: quote.lineItems.map((line) => {
       const plain = plainOf(line);
-      return { ...plain, ...lineStructureOf(plain as Parameters<typeof lineStructureOf>[0]) };
+      const structure = lineStructureOf(plain as Parameters<typeof lineStructureOf>[0]);
+      return { ...plain, ...structure, ...(structure.unit ? { unit: unitText(structure.unit) } : {}) };
     }),
     totalExcludingTax: quote.totalExcludingTax,
     totalVat: quote.totalVat,

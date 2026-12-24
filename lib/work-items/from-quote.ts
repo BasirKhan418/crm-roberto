@@ -1,10 +1,11 @@
 /**
  * M04/B6: quote lines → work items (pure). One work item per quote line in quote order; subtotal rows are
  * display-only and skipped; a missing kind is "item" (legacy lines). Parents: the innermost open section of a
- * lower level (same rule as the tender review). Money in cents (M04-D27): the net unit price of the line and its
- * total, never recomputed, so the work items add up to the quote total exactly.
+ * lower level (same rule as the tender review). Money in cents (M04-D27): the net total of the line and the net price
+ * of one unit (netUnitPrice), so the work items add up to the quote total exactly.
  */
-import { normalizeQuoteLineKind } from "@/lib/quote-calculations";
+import { roundToDecimals } from "@/lib/money";
+import { applyGlobalDiscountToLines, normalizeQuoteLineKind } from "@/lib/quote-calculations";
 import type { WorkItemKind } from "@/lib/work-items/constants";
 
 export type QuoteLineForWorkItem = {
@@ -62,30 +63,42 @@ export function autoNumbersOf(lines: ReadonlyArray<Pick<QuoteLineForWorkItem, "k
 }
 
 /**
+ * Client report 24 Dec 2026 P1-01: the net price of one unit so that quantity × price gives the net amount of the
+ * line to the cent (960,30 € ÷ 450 = 213,4 cents). A project bills quantity × price (lib/construction/project-finance.ts
+ * lineValue): with the price rounded to the cent it billed 958,50 €. A price that already gives the amount is kept.
+ */
+export function netUnitPrice(amountExcludingTax: number, quantity: number, unitPriceExcludingTax: number): number {
+  const units = roundQuantity(quantity);
+  if (!(units > 0) || Math.round(roundToDecimals(units * unitPriceExcludingTax, 4)) === amountExcludingTax) return unitPriceExcludingTax;
+  return roundToDecimals(amountExcludingTax / units, 6);
+}
+
+/**
  * Client report 17 Dec 2026 B3/B4: a quote with an overall discount gives work items at the NET price, so the project
- * contract equals the quote's total excl. VAT after the discount. Each article's unit price loses the percentage
- * (rounded to the cent); the rounding left over is put on the largest article of quantity 1 (a lump sum), when there
- * is one, so the contract adds up to the quote's net total exactly. Mutates the drafts; 0 % changes nothing.
+ * contract equals the quote's total excl. VAT after the discount. The discount is spread over the articles to the cent
+ * exactly as the quote prints it (applyGlobalDiscountToLines). Mutates the drafts; 0 % changes nothing.
  */
 export function applyGlobalDiscountToWorkItems<Id>(drafts: WorkItemDraft<Id>[], globalDiscountPercent: number | null | undefined): void {
   const percent = typeof globalDiscountPercent === "number" && Number.isFinite(globalDiscountPercent) ? Math.min(100, Math.max(0, globalDiscountPercent)) : 0;
   if (percent <= 0) return;
   const items = drafts.filter((draft) => draft.kind === "item");
-  const gross = items.reduce((sum, draft) => sum + draft.contractAmountExcludingTax, 0);
-  if (gross <= 0) return;
-  const target = gross - Math.round((gross * percent) / 100);
-  for (const draft of items) {
-    draft.unitPriceExcludingTax = Math.max(0, Math.round(draft.unitPriceExcludingTax * (1 - percent / 100)));
-    draft.contractAmountExcludingTax = Math.round(roundQuantity(draft.contractQuantity) * draft.unitPriceExcludingTax);
-  }
-  const residual = target - items.reduce((sum, draft) => sum + draft.contractAmountExcludingTax, 0);
-  if (residual === 0) return;
-  const lumpSum = items
-    .filter((draft) => draft.contractQuantity === 1 && draft.unitPriceExcludingTax + residual >= 0 && draft.unitPriceExcludingTax > 0)
-    .sort((a, b) => b.unitPriceExcludingTax - a.unitPriceExcludingTax)[0];
-  if (!lumpSum) return;
-  lumpSum.unitPriceExcludingTax += residual;
-  lumpSum.contractAmountExcludingTax = lumpSum.unitPriceExcludingTax;
+  const lines = items.map((draft) => ({
+    quantity: draft.contractQuantity,
+    unitPriceExcludingTax: draft.unitPriceExcludingTax,
+    baseUnitPriceExcludingTax: draft.unitPriceExcludingTax,
+    discountPercentage: 0,
+    totalExcludingTaxBeforeDiscount: draft.contractAmountExcludingTax,
+    discountAmountExcludingTax: 0,
+    totalExcludingTax: draft.contractAmountExcludingTax,
+    vatRate: draft.vatRate,
+    vatAmount: 0,
+    totalIncludingTax: draft.contractAmountExcludingTax,
+  }));
+  applyGlobalDiscountToLines(lines, percent).forEach((line, index) => {
+    const draft = items[index];
+    draft.unitPriceExcludingTax = netUnitPrice(line.totalExcludingTax, draft.contractQuantity, draft.unitPriceExcludingTax);
+    draft.contractAmountExcludingTax = line.totalExcludingTax;
+  });
 }
 
 function roundQuantity(value: number): number {
@@ -118,7 +131,7 @@ export function buildWorkItemsFromQuoteLines<Id>(lines: readonly QuoteLineForWor
       description: line.name.slice(0, 4000),
       unit: line.unit ? line.unit.slice(0, 20) : null,
       contractQuantity: item ? line.quantity : 0,
-      unitPriceExcludingTax: item ? line.unitPriceExcludingTax : 0,
+      unitPriceExcludingTax: item ? netUnitPrice(line.totalExcludingTax, line.quantity, line.unitPriceExcludingTax) : 0,
       vatRate: item ? line.vatRate : 0,
       contractAmountExcludingTax: item ? line.totalExcludingTax : 0,
     });

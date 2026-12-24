@@ -34,7 +34,7 @@ const DocumentSendSchema = new mongoose.Schema(
     sentBy: { type: ObjectId, ref: "User", default: null },
     subject: { type: String, default: null, maxlength: 500 },
     recipients: { type: [RecipientSchema], default: [] },
-    attachments: { type: [{ name: { type: String, maxlength: 255 }, kind: { type: String, maxlength: 40 } }], default: [] },
+    attachments: { type: [{ name: { type: String, maxlength: 255 }, kind: { type: String, maxlength: 40 }, storageKey: { type: String, default: null }, mimeType: { type: String, default: null } }], default: [] },
     error: { type: String, default: null, maxlength: 500 },
   },
   { timestamps: true, minimize: false }

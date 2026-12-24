@@ -576,7 +576,8 @@ export default function AddClientModal({
       title={isEditMode ? t.editTitle : (createTitle ?? t.addTitle)}
       description={isEditMode ? t.editDescription : t.addDescription}
       onClose={requestClose}
-      panelClassName="max-w-3xl"
+      guard={false}
+      panelClassName="sm:max-w-3xl"
     >
       <div className="mx-auto w-full max-w-2xl space-y-4">
         <div className="space-y-1.5">

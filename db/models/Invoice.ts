@@ -371,6 +371,8 @@ const InvoiceBillingSnapshotSchema = new mongoose.Schema(
     remainingToInvoice: { type: Number, default: null },
     /** Progress / final: Σ thisAmountExclTax (work billed by this invoice, before the advance deduction). */
     workBilled: { type: Number, default: null },
+    // Client report 24 Dec 2026 P1-07: work billed to date ÷ contract total (%), frozen at issue.
+    overallPercent: { type: Number, default: null },
     /** Credit notes: number of the credited invoice. */
     originalInvoiceNumber: { type: String, default: null },
   },

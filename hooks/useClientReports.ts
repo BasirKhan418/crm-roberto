@@ -23,6 +23,7 @@ export type ClientReportItem = {
   sections: Array<{ workItemId: string | null; label: string; percent: number }>;
   photoIds: string[];
   candidatePhotoIds?: string[];
+  candidateExtraWorks?: Array<{ amendmentId: string | null; title: string; status: string }>;
   extraWorks: Array<{ amendmentId: string | null; title: string; status: string }>;
   weatherStopDays: number;
   reservations: string | null;

@@ -20,6 +20,8 @@ const StatementZoneSchema = new mongoose.Schema(
     userPlaced: { type: Boolean, default: true },
     fontSize: { type: Number, default: null, min: 4, max: 24 },
     text: { type: String, default: null, maxlength: 300 },
+    // Client report 24 Dec 2026 P2-10: a figure of the situation, read again for each situation.
+    valueKey: { type: String, default: null, maxlength: 40 },
   },
   { _id: false }
 );
@@ -40,6 +42,8 @@ const StatementTemplateSchema = new mongoose.Schema(
 );
 
 StatementTemplateSchema.index({ companyId: 1, invoiceId: 1 }, { unique: true });
+// The latest template of a project, else of a general contractor (P2-11).
+StatementTemplateSchema.index({ companyId: 1, projectId: 1, updatedAt: -1 });
 
 export type StatementTemplateDoc = mongoose.InferSchemaType<typeof StatementTemplateSchema> & { _id: mongoose.Types.ObjectId };
 

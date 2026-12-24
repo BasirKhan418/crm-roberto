@@ -19,6 +19,7 @@ import WorkItem from "@/db/models/WorkItem";
 import { createAssignmentsForProjectTeam } from "@/db/repository/assignment";
 import { recordAuditLog } from "@/db/repository/audit";
 import { createLinkedDocument } from "@/db/repository/document";
+import { answerFilesToFile } from "@/lib/tenders/answer-files";
 import {
   announceCreatedProject,
   createProject,
@@ -98,6 +99,8 @@ type QuoteForProject = {
   clientSnapshot?: { fullName?: string | null; companyName?: string | null } | null;
   projectId?: ObjectIdT | null;
   tenderDocumentId?: ObjectIdT | null;
+  /** Client report 24 Dec 2026 P2-03. */
+  generalContractor?: Record<string, unknown> | null;
   totalExcludingTax: number;
   /** Client report 17 Dec 2026 B3/B4: overall discount (0 / missing = none). */
   globalDiscountPercent?: number | null;
@@ -430,7 +433,7 @@ export async function createProjectFromQuote(params: {
   if (!isValidId(params.quoteId)) return fail(404, "quoteProject.quoteNotFound");
   const companyId = oid(params.companyId);
   const quote = await Quote.findOne(scopedFilter(params.scope, "user", { _id: oid(params.quoteId) }))
-    .select("_id quoteNumber status signedStatus clientId clientSnapshot projectId tenderDocumentId totalExcludingTax globalDiscountPercent lineItems vehicleId vehicleSnapshot subject siteAddress plannedStartDate plannedEndDate retentionPercent retentionMonths billToClientId billToSnapshot paymentSchedule")
+    .select("_id quoteNumber status signedStatus clientId clientSnapshot projectId tenderDocumentId totalExcludingTax globalDiscountPercent lineItems vehicleId vehicleSnapshot subject siteAddress plannedStartDate plannedEndDate retentionPercent retentionMonths billToClientId billToSnapshot paymentSchedule generalContractor")
     .lean<QuoteForProject | null>();
   if (!quote) return fail(404, "quoteProject.quoteNotFound");
 
@@ -457,9 +460,12 @@ export async function createProjectFromQuote(params: {
 
   const tender = quote.tenderDocumentId
     ? await TenderDocument.findOne({ _id: quote.tenderDocumentId, companyId, deletedAt: null })
-        .select("_id title projectId original")
-        .lean<{ _id: ObjectIdT; title: string; projectId?: ObjectIdT | null; original: { storageKey: string; fileName: string; mimeType: string; sizeBytes: number; sha256: string } } | null>()
+        .select("_id title projectId original companyId answerSendId")
+        .lean<{ _id: ObjectIdT; companyId: ObjectIdT; answerSendId?: ObjectIdT | null; title: string; projectId?: ObjectIdT | null; original: { storageKey: string; fileName: string; mimeType: string; sizeBytes: number; sha256: string } } | null>()
     : null;
+
+  // Client report 24 Dec 2026 P2-05: read before the transaction (storage).
+  const answerFiles = tender ? await answerFilesToFile(tender) : [];
 
   let materialsPlan: ReturnType<typeof materialsPlanFromQuoteLines> | undefined;
   let catalogueProductIds: ObjectIdT[] = [];
@@ -583,6 +589,7 @@ export async function createProjectFromQuote(params: {
         await addQuoteProductsToMaterialPlan({ companyId, projectId: project._id, quote, drafts, productIds: catalogueProductIds, userId: params.userId, session });
       }
       await Quote.updateOne(scopedFilter(params.scope, "user", { _id: quote._id }), { $set: { projectId: project._id } }, { session });
+      if (quote.generalContractor) await Project.updateOne({ _id: project._id, companyId, generalContractor: null }, { $set: { generalContractor: quote.generalContractor } }, { session });
       await applyQuoteRetention({ companyId, projectId: project._id, quote, endDate: project.endDate ? new Date(project.endDate) : quote.plannedEndDate ?? null, userId: params.userId, session });
       await applyQuotePaymentSchedule({
         companyId,
@@ -610,6 +617,9 @@ export async function createProjectFromQuote(params: {
         });
         documentId = document._id;
         documentCreated = document.created;
+        for (const file of answerFiles) {
+          await createLinkedDocument({ companyId, userId: params.userId, projectId: project._id, clientId: quote.clientId, name: file.fileName, category: "plan", file, session });
+        }
       }
       // The audit records every work item created; the count shown to people is the articles (visibleOutcome).
       return { kind, project, workItemCount: drafts.length, documentId, documentCreated };

@@ -15,6 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumberInput } from '@/components/ui/number-input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -1087,14 +1088,12 @@ function ReminderSettingsPageContent({ embedded = false, lockedSection }: Remind
             {LEVELS.map((level) => (
               <div key={level} className="space-y-2">
                 <Label htmlFor={`offset-${level}`}>{t(`reminders.settings.timing.fields.${level}`)}</Label>
-                <Input
+                <NumberInput
                   id={`offset-${level}`}
-                  type="number"
                   min={1}
                   value={draft.offsets[level]}
-                  onChange={(event) => {
-                    const next = Number(event.target.value);
-                    if (!Number.isFinite(next)) {
+                  onValueChange={(next) => {
+                    if (next === null) {
                       return;
                     }
                     setDraft((prev) => ({
@@ -1449,17 +1448,12 @@ function ReminderSettingsPageContent({ embedded = false, lockedSection }: Remind
 
                         <div className="space-y-2">
                           <Label htmlFor={`late-fee-value-${level}`}>{t('reminders.settings.lateFees.value')}</Label>
-                          <Input
+                          <NumberInput
                             id={`late-fee-value-${level}`}
-                            type="number"
-                            min={0}
-                            step="0.01"
+                            decimals={2}
                             value={stage.value}
-                            onChange={(event) => {
-                              const next = Number(event.target.value);
-                              if (!Number.isFinite(next)) {
-                                return;
-                              }
+                            onValueChange={(typed) => {
+                              const next = typed ?? 0;
 
                               setDraft((prev) => ({
                                 ...prev,
@@ -1598,15 +1592,11 @@ function ReminderSettingsPageContent({ embedded = false, lockedSection }: Remind
                 <Label htmlFor="legal-recovery-threshold">
                   {t('reminders.settings.legalRecoverySection.claimThresholdLabel')}
                 </Label>
-                <Input
+                <NumberInput
                   id="legal-recovery-threshold"
-                  type="number"
-                  min={0}
-                  step={100}
                   value={Math.round(draft.legalRecovery.claimThresholdCents / 100)}
-                  onChange={(event) => {
-                    const raw = Number(event.target.value);
-                    const euros = Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : 0;
+                  onValueChange={(typed) => {
+                    const euros = typed ?? 0;
                     setDraft((prev) => ({
                       ...prev,
                       legalRecovery: {

@@ -40,7 +40,8 @@ export type NavigationGuard = {
 type NavigationGuardContextValue = {
   register: (guard: NavigationGuard) => () => void;
   /** Runs `proceed` at once when nothing is dirty, otherwise after the user chose to leave. */
-  requestLeave: (proceed: () => void) => void;
+  /** `guard`: ask for that guard only (a window that closes, whatever the page behind it holds). */
+  requestLeave: (proceed: () => void, guard?: NavigationGuard) => void;
   /** router.push behind the guard. */
   guardedPush: (url: string) => void;
   /** True when a registered guard is dirty. */
@@ -57,6 +58,8 @@ export function NavigationGuardProvider({ children }: { children: ReactNode }) {
   const t = (key: string) => translate(locale, `unsavedGuard.${key}`);
   const guards = useRef(new Set<NavigationGuard>());
   const pending = useRef<(() => void) | null>(null);
+  /** The guard the open question is about, and whether only that one is left (a closing window). */
+  const asked = useRef<{ guard: NavigationGuard; only: boolean } | null>(null);
   const historyMarked = useRef(false);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -67,7 +70,8 @@ export function NavigationGuardProvider({ children }: { children: ReactNode }) {
   const suppressedUntil = useRef(0);
   const dirtyGuard = useCallback((): NavigationGuard | null => {
     if (Date.now() < suppressedUntil.current) return null;
-    for (const guard of guards.current) {
+    // Last registered first: a window over the page is saved (or left) before the page itself.
+    for (const guard of [...guards.current].reverse()) {
       try {
         if (guard.isDirty()) return guard;
       } catch {
@@ -77,13 +81,14 @@ export function NavigationGuardProvider({ children }: { children: ReactNode }) {
     return null;
   }, []);
 
-  const ask = useCallback((proceed: () => void) => {
-    const guard = dirtyGuard();
+  const ask = useCallback((proceed: () => void, only?: NavigationGuard) => {
+    const guard = only ? (Date.now() < suppressedUntil.current ? null : only.isDirty() ? only : null) : dirtyGuard();
     if (!guard) {
       proceed();
       return;
     }
     pending.current = proceed;
+    asked.current = { guard, only: Boolean(only) };
     setCanSave(Boolean(guard.save));
     setOpen(true);
   }, [dirtyGuard]);
@@ -170,23 +175,32 @@ export function NavigationGuardProvider({ children }: { children: ReactNode }) {
 
   const leave = useCallback(() => {
     const proceed = pending.current;
+    const window = asked.current?.only;
     pending.current = null;
+    asked.current = null;
     setOpen(false);
-    // The screen is left on purpose: the navigation (or the closing form) is not asked again.
-    suppressedUntil.current = Date.now() + 2000;
+    // The screen is left on purpose: the navigation (or the closing form) is not asked again. A window that closes
+    // only needs its own closing handler to pass: the page behind it stays protected.
+    suppressedUntil.current = Date.now() + (window ? 300 : 2000);
     proceed?.();
   }, []);
 
   const saveAndLeave = useCallback(async () => {
-    const guard = dirtyGuard();
-    if (!guard?.save) {
+    const guard = asked.current?.guard ?? dirtyGuard();
+    const save = guard?.save;
+    if (!guard || !save) {
       leave();
       return;
     }
     setSaving(true);
     try {
-      const ok = await guard.save();
-      if (ok) leave();
+      const ok = await save();
+      // Leaving the page: the window is saved, the page behind it may hold changes of its own.
+      const next = ok && !asked.current?.only ? dirtyGuard() : null;
+      if (ok && next && next !== guard) {
+        asked.current = { guard: next, only: false };
+        setCanSave(Boolean(next.save));
+      } else if (ok) leave();
       else setOpen(false);
     } catch {
       setOpen(false);

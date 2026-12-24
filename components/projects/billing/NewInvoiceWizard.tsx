@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
 import { issueBilling, previewBilling, type BillingDraft, type IssueBody } from '@/hooks/useProjectBilling';
-import { WIZARD_KINDS, alreadyInvoicedScheduleStep, preselectedScheduleStep, scheduleStepChoices, wizardRequest, type UiLocale, type WizardKind } from '@/lib/construction/billing-ui';
+import { WIZARD_KINDS, alreadyInvoicedScheduleStep, formatCents, preselectedScheduleStep, scheduleStepChoices, wizardRequest, type UiLocale, type WizardKind } from '@/lib/construction/billing-ui';
 import type { ScheduleEntryView } from '@/hooks/useProjectBilling';
 import { businessToday } from '@/lib/calendar/view';
 import { translate } from '@/lib/i18n/messages';
@@ -455,7 +455,9 @@ export function NewInvoiceWizard({
                   {stepChoices.map((entry) => {
                     const done = entry.status === 'issued' || entry.status === 'skipped' || entry.status === 'closed';
                     const name = entry.label?.trim() || translate(locale, `billing.ui.schedule.type.${entry.type}`);
-                    const valueLabel = entry.mode === 'percent' && typeof entry.value === 'number' ? ` ${entry.value} %` : '';
+                    // Client report 24 Dec 2026 P3-11: the amount of the step, not only its share.
+                    const amount = entry.mode === 'percent' && typeof entry.value === 'number' ? Math.round((draft.after.CT * entry.value) / 100) : typeof entry.value === 'number' ? entry.value : null;
+                    const valueLabel = `${entry.mode === 'percent' && typeof entry.value === 'number' ? ` ${entry.value} %` : ''}${amount !== null && amount > 0 ? ` · ${formatCents(locale, amount)} ${locale === 'fr' ? 'HT' : 'excl. VAT'}` : ''}`;
                     const date = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'UTC' }).format(new Date(`${entry.plannedDate}T00:00:00Z`));
                     const state = entry.status === 'issued' ? (locale === 'fr' ? ' — déjà facturée' : ' — already invoiced') : entry.status === 'skipped' ? (locale === 'fr' ? ' — ignorée' : ' — skipped') : entry.status === 'closed' ? (locale === 'fr' ? ' — clôturée' : ' — closed') : '';
                     return (

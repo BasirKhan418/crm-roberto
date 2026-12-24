@@ -9,7 +9,7 @@
  *   worker's current hourlyCostRate (client report 17 Dec 2026, R2). No rate at all → hoursWithoutRate.
  * - expenses: Expense.projectId is a String (M03 §9) → matched on the project id strings, amountExclVatCents / 100.
  * - expenses whose category is « Matériaux » (canonical key / slug, lib/profitability/expense-bucket.ts) count as materials.
- * - materials (M06-D11): Σ per stock consumption of roundMoney(quantity × unitCostExclTax), the material's purchase price
+ * - materials (M06-D11): Σ per stock consumption (minus the returns to the depot) of roundMoney(quantity × unitCostExclTax), the material's purchase price
  *   stored on the movement when it was consumed; summed in the query like labour (each movement rounded once).
  *   purchases stay 0: purchase-order receipts feed the stock, counting them too would count the same material twice.
  * Dates: invoices/quotes by `date`, expenses by `expenseDate` (Europe/Luxembourg days), time entries by their
@@ -19,20 +19,18 @@ import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
 import { signedByInvoiceKind } from "@/lib/invoices/kind";
-import Amendment from "@/db/models/Amendment";
 import Client from "@/db/models/Client";
 import Expense from "@/db/models/Expense";
 import ExpenseCategory from "@/db/models/ExpenseCategory";
 import Invoice from "@/db/models/Invoice";
 import Project from "@/db/models/Project";
-import Quote from "@/db/models/Quote";
-import StockMovement from "@/db/models/StockMovement";
 import TimeEntry from "@/db/models/TimeEntry";
 import User from "@/db/models/User";
 import { recordAuditLog } from "@/db/repository/audit";
 import { projectVisibilityFilter, type ProjectAccess } from "@/db/repository/project";
 import { createI18nKey } from "@/lib/i18n/messages";
-import { materialCostCentsExpression } from "@/lib/materials/overview";
+import { projectContracts } from "@/db/repository/project-contract";
+import { projectMaterialCosts } from "@/db/repository/project-material-flow";
 import { computeProjectProfitability, type LabourLine, type ProfitabilityResult } from "@/lib/profitability/compute";
 import { isMaterialExpenseCategory, type ExpenseCategoryLike } from "@/lib/profitability/expense-bucket";
 import { roundedCentsExpression, roundQty } from "@/lib/money";
@@ -172,11 +170,8 @@ async function collectBuckets(params: {
         },
       },
     ]),
-    // M06-D11: material consumptions, each movement's cost rounded once in the query (index {companyId, projectId, type}).
-    StockMovement.aggregate<{ _id: { p: ObjectIdT; m?: string }; cents: number }>([
-      { $match: { companyId, projectId: { $in: projectIds }, type: "consumption", ...(businessDates ? { occurredAt: businessDates } : {}) } },
-      { $group: { _id: { p: "$projectId", ...month("$occurredAt", BUSINESS_TIME_ZONE) }, cents: { $sum: materialCostCentsExpression } } },
-    ]),
+    // Client report 24 Dec 2026 P1-10: taken at the depot − returned, the calculation of « Matériel » and Pilotage.
+    projectMaterialCosts({ companyId, projectIds, occurredAt: businessDates ?? null, ...(byMonth ? { monthOf: monthOf("$occurredAt", BUSINESS_TIME_ZONE) } : {}) }),
   ]);
 
   const buckets = new Map<string, Bucket>();
@@ -202,7 +197,7 @@ async function collectBuckets(params: {
     if (row._id.mat) target.materials += (Number(row.cents) || 0) / 100;
     else target.expenses += (Number(row.cents) || 0) / 100;
   }
-  for (const row of materials) bucket(row._id.p, row._id.m).materials += (Number(row.cents) || 0) / 100;
+  for (const row of materials.costs) bucket(row.projectId, row.month).materials += row.amount;
   for (const row of labour) {
     // `rate` only says whether the hours are costed (LabourLine: null = no rate); the cost is the pre-rounded sum.
     bucket(row._id.p, row._id.m).labour.push(
@@ -227,31 +222,13 @@ function combine(buckets: Bucket[], projects: readonly ProjectInfo[] = []): Prof
   });
 }
 
-/**
- * Contract value of each project: the contract amount (euros, frozen at creation from the quote), else its accepted
- * quotes (cents), plus the accepted amendments (cents), like the Billing tab's « Total du marché » (client report I3).
- */
+/** Contract value of each project (db/repository/project-contract.ts: the same amount as the list and the project page). */
 async function withContracts<T extends ProjectInfo>(companyId: ObjectIdT, projects: T[]): Promise<T[]> {
   if (projects.length === 0) return projects;
-  const ids = projects.map((project) => project._id);
-  const [amendments, quotes] = await Promise.all([
-    Amendment.aggregate<{ _id: ObjectIdT; cents: number }>([
-      { $match: { companyId, projectId: { $in: ids }, status: "accepted", deletedAt: null } },
-      { $group: { _id: "$projectId", cents: { $sum: { $ifNull: ["$totals.netExclTax", 0] } } } },
-    ]),
-    Quote.aggregate<{ _id: ObjectIdT; cents: number }>([
-      { $match: { companyId, projectId: { $in: ids }, status: "accepted" } },
-      { $group: { _id: "$projectId", cents: { $sum: "$totalExcludingTax" } } },
-    ]),
-  ]);
-  const euros = (rows: Array<{ _id: ObjectIdT; cents: number }>) => new Map(rows.map((row) => [String(row._id), (Number(row.cents) || 0) / 100]));
-  const amended = euros(amendments);
-  const quoted = euros(quotes);
+  const contracts = await projectContracts(companyId, projects);
   return projects.map((project) => {
-    const id = String(project._id);
-    const base = typeof project.budget?.amountExclTax === "number" ? project.budget.amountExclTax : quoted.get(id);
-    const extra = amended.get(id) ?? 0;
-    return { ...project, amendmentsExclTax: extra, contractExclTax: base === undefined ? null : Math.round((base + extra) * 100) / 100 };
+    const contract = contracts.get(String(project._id));
+    return { ...project, amendmentsExclTax: contract?.amendmentsExclTax ?? 0, contractExclTax: contract?.contractExclTax ?? null };
   });
 }
 
@@ -268,6 +245,8 @@ function projectInPeriod(project: ProjectInfo, range: DayRange): boolean {
 }
 
 export type ProjectProfitability = ProfitabilityResult & {
+  /** Client report 24 Dec 2026 P2-26: delivered on site, supplier's invoice not received: shown, not in the costs. */
+  deliveredNotInvoiced: number;
   projectId: string;
   number: string;
   name: string;
@@ -296,8 +275,9 @@ export async function getProjectProfitability(params: {
   const range = params.range ?? {};
   const calendarDays = calendarDayFilter(range);
 
-  const [buckets, perUser] = await Promise.all([
+  const [buckets, siteDeliveries, perUser] = await Promise.all([
     collectBuckets({ companyId, projects: [project], range, byMonth: false }),
+    projectMaterialCosts({ companyId, projectIds: [project._id] }),
     TimeEntry.aggregate<{ _id: { u: ObjectIdT; r: number | null; h: number }; count: number }>([
       { $match: { companyId, projectId: project._id, deletedAt: null, ...(calendarDays ? { date: calendarDays } : {}) } },
       // Client report 17 Dec 2026 (R2): same fallback per person.
@@ -328,6 +308,7 @@ export async function getProjectProfitability(params: {
     amendmentsExclTax: project.amendmentsExclTax ?? 0,
     range,
     ...combine(buckets, [project]),
+    deliveredNotInvoiced: siteDeliveries.pending.get(String(project._id)) ?? 0,
     byUser: [...users.entries()]
       .map(([userId, entry]) => ({
         userId,

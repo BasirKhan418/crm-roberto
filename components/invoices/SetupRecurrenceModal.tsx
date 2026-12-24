@@ -9,7 +9,7 @@ import LineItemsBuilder from '@/components/quotes/LineItemsBuilder';
 import type { QuoteLineItem } from '@/components/quotes/LineItemRow';
 import QuoteTotals from '@/components/quotes/QuoteTotals';
 import { resolveTranslatedError, translate } from '@/lib/i18n/messages';
-import { computeQuoteTotals } from '@/lib/quote-calculations';
+import { computeQuoteLine, computeQuoteTotals } from '@/lib/quote-calculations';
 import { getRecurrenceScheduleValidationKey } from '@/lib/recurrence/validation';
 import { Button } from '@/components/ui/button';
 import {
@@ -21,12 +21,12 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumberInput } from '@/components/ui/number-input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
-import { vatOfCents } from '@/lib/money';
 
 type Locale = 'en' | 'fr';
 type RecurrenceFrequency = 'monthly' | 'quarterly' | 'yearly' | 'custom';
@@ -284,28 +284,13 @@ export default function SetupRecurrenceModal({
 
       if (customizeTemplate) {
         const normalizedItems = templateLineItems.map((item) => {
-          const baseUnit = Math.max(0, Math.round(item.baseUnitPriceExcludingTax ?? item.unitPriceExcludingTax));
-          const unit = Math.max(0, Math.round(item.unitPriceExcludingTax));
-          const qty = Math.max(1, Math.round(item.quantity));
-          const vatRate = Math.max(0, Math.min(100, Number(item.vatRate) || 0));
-          const totalGross = baseUnit * qty;
-          const totalNet = unit * qty;
-          const discountAmount = Math.max(0, totalGross - totalNet);
-          const vatAmount = vatOfCents(totalNet, vatRate);
+          // Client report 24 Dec 2026 P1-01: the amounts of the quote and invoice lines, not a copy of their maths.
+          const line = computeQuoteLine(item);
           return {
             productId: item.productId ?? null,
             productImageUrl: item.productImageUrl ?? null,
             name: item.name.trim(),
-            quantity: qty,
-            baseUnitPriceExcludingTax: baseUnit,
-            unitPriceExcludingTax: unit,
-            discountPercentage: Math.max(0, Math.min(100, Number(item.discountPercentage) || 0)),
-            vatRate,
-            totalExcludingTaxBeforeDiscount: totalGross,
-            discountAmountExcludingTax: discountAmount,
-            totalExcludingTax: totalNet,
-            vatAmount,
-            totalIncludingTax: totalNet + vatAmount,
+            ...line,
           };
         });
 
@@ -397,13 +382,12 @@ export default function SetupRecurrenceModal({
             {frequency === 'custom' ? (
               <div className="space-y-2">
                 <Label htmlFor="recurrence-custom-days">{t('recurring.setup.customIntervalDays')}</Label>
-                <Input
+                <NumberInput
                   id="recurrence-custom-days"
-                  type="number"
                   min={1}
                   value={customIntervalDays}
-                  onChange={(event) => {
-                    const next = Math.max(1, Math.round(Number(event.target.value) || 1));
+                  onValueChange={(next) => {
+                    if (next === null) return;
                     setCustomIntervalDays(next);
                     setNextOccurrenceAt(buildDefaultNextOccurrence(invoiceDueDate, frequency, next));
                   }}
@@ -500,16 +484,11 @@ export default function SetupRecurrenceModal({
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor="recurrence-template-deposit">{t('recurring.setup.templateDeposit')}</Label>
-                    <Input
+                    <NumberInput
                       id="recurrence-template-deposit"
-                      type="number"
-                      min={0}
                       max={100}
                       value={templateDepositPercentage}
-                      onChange={(event) => {
-                        const next = Math.max(0, Math.min(100, Math.round(Number(event.target.value) || 0)));
-                        setTemplateDepositPercentage(next);
-                      }}
+                      onValueChange={(next) => setTemplateDepositPercentage(next ?? 0)}
                     />
                   </div>
                   <div className="space-y-2">

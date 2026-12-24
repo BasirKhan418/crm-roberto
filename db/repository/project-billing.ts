@@ -59,7 +59,9 @@ import { createI18nKey, translate } from "@/lib/i18n/messages";
 import { createInvoiceWithUniqueNumber, healInvoiceSequence, isNumberingConflictError } from "@/lib/invoice-number";
 import { isInvoicePastDue } from "@/lib/invoices/overdue";
 import { inTransaction } from "@/lib/materials/stock-ledger";
+import { unitText } from "@/lib/units/display";
 import { roundQty } from "@/lib/money";
+import { billedProgressPercent } from "@/lib/pdf/project-billing-pdf";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import type { BillingKind, CreditNoteInput, ScheduleUpdateInput } from "@/validators/project-billing.schema";
 
@@ -835,7 +837,7 @@ export type BillingDraft = {
   workBilled: number;
   warnings: ProgressWarning[];
   /** The project after this invoice (what the PDF's contract summary box prints). */
-  after: { C0: number; A: number; CT: number; I: number; R: number };
+  after: { C0: number; A: number; CT: number; I: number; R: number; /** Work billed so far, advances left out (P1-07: the overall progress). */ WB: number };
   recoveryMode: AdvanceRecoveryMode;
   /**
    * Test report C6: retenue de garantie withheld on this invoice (progress / final with a schedule percentage), and
@@ -862,7 +864,8 @@ function lineItem(params: { name: string; quantity: number; unitPrice: number; v
     kind: "item",
     number: params.number ?? null,
     level: 0,
-    unit: params.unit ?? null,
+    // P3-29: a new invoice prints « m² »; the invoices already issued keep their text.
+    unit: unitText(params.unit) || null,
   };
 }
 
@@ -887,7 +890,7 @@ export function computeBillingDraft(params: {
   locale: BillingLocale;
 }): BillingDraft {
   const financials = getProjectFinancials(params.inputs);
-  const afterOf = (ht: number) => ({ C0: financials.C0, A: financials.A, CT: financials.CT, I: financials.I + ht, R: financials.R - ht });
+  const afterOf = (ht: number, workBilled: number) => ({ C0: financials.C0, A: financials.A, CT: financials.CT, I: financials.I + ht, R: financials.R - ht, WB: financials.WB + workBilled });
 
   if (params.kind === "advance") {
     const mode = params.mode ?? "percent";
@@ -908,7 +911,7 @@ export function computeBillingDraft(params: {
       advanceSettings: advance.advanceSettings,
       workBilled: 0,
       warnings: [],
-      after: afterOf(advance.totals.totalExcludingTax),
+      after: afterOf(advance.totals.totalExcludingTax, 0),
       recoveryMode: params.recoveryMode,
       retention: null,
     };
@@ -938,7 +941,7 @@ export function computeBillingDraft(params: {
     advanceSettings: null,
     workBilled: progress.workBilled,
     warnings: progress.warnings,
-    after: afterOf(progress.totals.totalExcludingTax),
+    after: afterOf(progress.totals.totalExcludingTax, progress.workBilled),
     recoveryMode: params.recoveryMode,
     retention: retention ? { ...retention, netToPay: progress.totals.totalIncludingTax - retention.amount } : null,
   };
@@ -1229,6 +1232,7 @@ export async function issueProjectInvoice(params: {
             invoicedToDate: draft.after.I,
             remainingToInvoice: draft.after.R,
             workBilled: draft.invoiceKind === "advance" ? null : draft.workBilled,
+            overallPercent: draft.invoiceKind === "advance" ? null : billedProgressPercent(draft.after.WB, draft.after.CT),
             originalInvoiceNumber: null,
           },
           ownerHasUnread: false,

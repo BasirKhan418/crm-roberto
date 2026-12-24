@@ -8,6 +8,7 @@ import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import type { WindowGuardOption } from '@/components/ui/window-guard';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
 
@@ -24,6 +25,7 @@ export function ResponsivePanel({
   className,
   testId,
   initialFocusSelector,
+  guard,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -34,6 +36,8 @@ export function ResponsivePanel({
   testId?: string;
   /** Element focused on open instead of the first field (e.g. the submit button when everything is pre-filled). */
   initialFocusSelector?: string;
+  /** Unsaved changes (components/ui/window-guard.tsx): automatic unless set; false for filters and previews. */
+  guard?: WindowGuardOption;
 }) {
   const isMobile = useIsMobile();
   const { locale } = useLocale();
@@ -68,7 +72,7 @@ export function ResponsivePanel({
   };
   if (isMobile) {
     return (
-      <Drawer open={open} onOpenChange={onOpenChange}>
+      <Drawer open={open} onOpenChange={onOpenChange} guard={guard}>
         <DrawerContent {...focusHandlers} className={cn('max-h-[calc(var(--app-viewport-height)-0.75rem)]', className)} data-testid={testId}>
           {/* Phones: an explicit close button (a swipe down is not obvious, and Android's back gesture leaves the page). */}
           <DrawerClose asChild>
@@ -88,7 +92,7 @@ export function ResponsivePanel({
     );
   }
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={onOpenChange} guard={guard}>
       <SheetContent {...focusHandlers} side="right" className={cn('w-full gap-0 sm:max-w-xl data-[side=right]:sm:max-w-xl', className)} data-testid={testId}>
         <SheetHeader>
           <SheetTitle>{title}</SheetTitle>

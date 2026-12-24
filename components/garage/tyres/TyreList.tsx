@@ -184,7 +184,7 @@ function TyreDetailSheet({ id, rights, onOpenChange, onChanged }: { id: string |
   );
 
   return (
-    <Sheet open={id !== null} onOpenChange={onOpenChange}>
+    <Sheet guard={false} open={id !== null} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg" data-testid="tyre-detail">
         {!set ? (
           <>

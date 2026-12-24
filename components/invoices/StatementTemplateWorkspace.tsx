@@ -20,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { uploadDocumentFile } from '@/lib/documents/upload-document-client';
+import { isNumericStatementValue } from '@/lib/construction/statement-values';
 import { translate } from '@/lib/i18n/messages';
 import { computeTenderPricing } from '@/lib/tenders/pricing';
 import type { TenderZone } from '@/lib/tenders/zones';
@@ -32,6 +33,7 @@ type View = {
   source: { documentId: string; name: string; fileName: string | null; mimeType: string | null; url: string } | null;
   zones: TenderZone[];
   filled: { documentId: string; name: string; url: string | null; at: string | null } | null;
+  inherited: boolean;
   values: Array<{ key: string; label: string; value: string }>;
 };
 
@@ -70,7 +72,7 @@ export function StatementTemplateWorkspace({ invoiceId }: { invoiceId: string })
     if (!zones) return true;
     setBusy('save');
     const result = await sendBusinessRequest<{ item: View }>(key, 'PUT', {
-      zones: zones.map((zone) => ({ zoneId: zone.zoneId, kind: 'free_text', page: zone.page, bbox: zone.bbox, fontSize: zone.fontSize, text: zone.text })),
+      zones: zones.map((zone) => ({ zoneId: zone.zoneId, kind: 'free_text', page: zone.page, bbox: zone.bbox, fontSize: zone.fontSize, text: zone.valueKey ? null : zone.text, valueKey: zone.valueKey ?? null })),
     });
     setBusy(null);
     if (!result.ok) {
@@ -127,7 +129,8 @@ export function StatementTemplateWorkspace({ invoiceId }: { invoiceId: string })
     }
   }
 
-  const filledZones = useMemo(() => (zones ?? []).filter((zone) => zone.text && zone.text.trim()).length, [zones]);
+  const linkedValues = useMemo(() => (view?.values ?? []).map((entry) => ({ ...entry, numeric: isNumericStatementValue(entry.key) })), [view]);
+  const filledZones = useMemo(() => (zones ?? []).filter((zone) => (zone.valueKey ? linkedValues.some((entry) => entry.key === zone.valueKey) : zone.text?.trim())).length, [linkedValues, zones]);
 
   if (isLoading) return <Skeleton className="h-96 w-full rounded-xl" />;
   if (error || !view) return <ErrorMessage message={apiMessageText(lang, (error as { message?: string } | undefined)?.message ?? null)} />;
@@ -180,6 +183,12 @@ export function StatementTemplateWorkspace({ invoiceId }: { invoiceId: string })
           <div className="flex justify-center">{uploadButton(t('upload'), 'default')}</div>
         </section>
       ) : (
+        <>
+        {view.inherited ? (
+          <p className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-100" data-testid="statement-template-inherited">
+            {t('inherited')}
+          </p>
+        ) : null}
         <div className="grid min-h-[70vh] gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-h-[60vh] overflow-hidden rounded-xl border">
             <ZonePages
@@ -199,6 +208,7 @@ export function StatementTemplateWorkspace({ invoiceId }: { invoiceId: string })
               locale={lang}
               t={zoneT}
               zoneKinds={FREE_TEXT_ONLY}
+              linkedValues={linkedValues}
             />
           </div>
           <aside className="space-y-4">
@@ -243,6 +253,7 @@ export function StatementTemplateWorkspace({ invoiceId }: { invoiceId: string })
             ) : null}
           </aside>
         </div>
+        </>
       )}
     </div>
   );

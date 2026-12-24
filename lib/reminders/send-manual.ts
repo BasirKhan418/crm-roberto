@@ -81,6 +81,8 @@ export interface ManualReminderInput {
   body?: string | null;
   locale?: 'en' | 'fr';
   email?: string | null;
+  /** Copies chosen in the window (client report 24 Dec 2026 P2-09). */
+  cc?: string[] | null;
 }
 
 export async function sendManualReminder(params: {
@@ -130,7 +132,7 @@ export async function sendManualReminder(params: {
 
   // Client report B2: same recipient as the invoice send (or the client's current e-mail), not only the frozen snapshot.
   // Client spec 21 Dec 2026 §1.3 (G3): the reminder goes back to the same main recipient and copies.
-  const reminderRecipients = await resolveInvoiceRecipients(invoice, params.input.email);
+  const reminderRecipients = await resolveInvoiceRecipients(invoice, params.input.email, params.input.cc);
   const recipientEmail = reminderRecipients.to;
   if (!recipientEmail) {
     return { status: 400, body: { success: false, code: 'recipient_email_required', message: createI18nKey("serverMessages.clientEmailIsRequiredToSendReminder") } };

@@ -65,6 +65,7 @@ function quoteTermsPayload(quote: QuoteDocument) {
     validityDays?: number;
     tenderReference?: string | null;
     tenderLot?: string | null;
+    leadTime?: string | null;
     billToSnapshot?: { fullName?: string; companyName?: string | null } | null;
     billToClientId?: unknown;
     clientId?: unknown;
@@ -76,6 +77,7 @@ function quoteTermsPayload(quote: QuoteDocument) {
     siteAddress: q.siteAddress ?? null,
     tenderReference: q.tenderReference ?? null,
     tenderLot: q.tenderLot ?? null,
+    leadTime: q.leadTime ?? null,
     plannedStartDate: q.plannedStartDate ?? null,
     plannedEndDate: q.plannedEndDate ?? null,
     paymentTerms: q.paymentTerms ?? null,

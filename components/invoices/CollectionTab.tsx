@@ -106,6 +106,7 @@ interface ReminderLogItem {
   channel?: 'email' | 'whatsapp' | null;
   status: ReminderLogStatus;
   subject?: string;
+  recipientEmail?: string | null;
   sentAt?: string;
 }
 
@@ -139,6 +140,12 @@ interface CollectionTabProps {
 }
 
 const PAGE_SIZE = 10;
+
+/** « 24/12/2026 14:05 ». */
+function exactDateTime(value: string | Date | null | undefined, locale: Locale): string {
+  const date = value ? new Date(value) : null;
+  return date && Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Luxembourg' }).format(date) : '-';
+}
 
 function computeRelativeDate(value: string | Date | null | undefined, locale: Locale): string {
   if (!value) {
@@ -877,7 +884,9 @@ export default function CollectionTab({
                       {t('reminders.collection.viaEmail')}
                     </span>
                   ) : null}
-                  <span>{computeRelativeDate(item.sentAt, locale)}</span>
+                  {/* Client report 24 Dec 2026 P3-10: the exact time and the address. */}
+                  <span title={computeRelativeDate(item.sentAt, locale)}>{exactDateTime(item.sentAt, locale)}</span>
+                  {item.recipientEmail ? <span className="min-w-0 break-all">{item.recipientEmail}</span> : null}
                 </div>
               </li>
             );

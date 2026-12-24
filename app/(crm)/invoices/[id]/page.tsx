@@ -36,7 +36,7 @@ import {
 import { formatInvoiceDisplayNumber, getInvoiceStatusLabel, translate } from '@/lib/i18n/messages';
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { getPaymentMethodLabel, getPaymentTypeLabel } from '@/lib/payments';
-import { computeQuoteLine, computeQuoteTotalsFromComputedLines, keepIssuedTotals, lineMentionOf, lineMentionText } from '@/lib/quote-calculations';
+import { computeQuoteLine, computeQuoteTotalsFromComputedLines, keepIssuedTotals, lineMentionOf, lineMentionText, withStoredLineAmounts } from '@/lib/quote-calculations';
 import { InvoiceStatusBadge, type InvoiceStatus } from '@/components/ui/InvoiceStatusBadge';
 import { isFullyCredited } from '@/lib/invoices/kind';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
@@ -467,15 +467,8 @@ export default function InvoiceDetailPage() {
       return null;
     }
 
-    const lineComputed = invoice.lineItems.map((item) =>
-      computeQuoteLine({
-        quantity: item.quantity,
-        unitPriceExcludingTax: item.unitPriceExcludingTax,
-        baseUnitPriceExcludingTax: item.baseUnitPriceExcludingTax,
-        discountPercentage: item.discountPercentage,
-        vatRate: item.vatRate,
-      })
-    );
+    // Client report 24 Dec 2026 P1-01: the page shows the amounts the invoice was saved with, like its PDF.
+    const lineComputed = invoice.lineItems.map((item) => withStoredLineAmounts(computeQuoteLine(item), item));
 
     // Client report 17 Dec 2026 B3/B4: an invoice converted from a quote keeps the quote's overall discount.
     // Client list 23 Dec 2026 §2: an invoice shows the VAT it was issued with (or took over from its quote).

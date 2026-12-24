@@ -60,7 +60,7 @@ export const LINE_GRID = "md:grid-cols-12";
  * stays there. The tracks follow the order of `lineLevels(structured).flat()`.
  */
 const SINGLE_ROW_GRID_STRUCTURED =
-  "xl:grid-cols-[2.5rem_minmax(7rem,1fr)_4rem_4rem_5.5rem_3.5rem_5rem_3.5rem_6rem_6.5rem_2.25rem]";
+  "xl:grid-cols-[3.5rem_minmax(6rem,1fr)_4rem_4rem_5.5rem_3.5rem_5rem_3.5rem_6rem_6.5rem_2.25rem]";
 const SINGLE_ROW_GRID_PLAIN =
   "xl:grid-cols-[minmax(7rem,1fr)_4rem_4rem_5.5rem_3.5rem_5rem_3.5rem_6rem_6.5rem_2.25rem]";
 

@@ -175,6 +175,7 @@ function buildDocumentEmailTemplate({
   ctaNote,
   links,
   showPdfAttached = true,
+  pdfNote = null,
   includeGreeting = true,
   logoUrl = null,
   showLogo,
@@ -203,6 +204,8 @@ function buildDocumentEmailTemplate({
   /** A list of links under the message (e.g. several shared documents). */
   links?: Array<{ label: string; url: string; note?: string | null }>;
   showPdfAttached?: boolean;
+  /** Text of the « PDF attached » line when it is not a document for the reader's archives (e.g. a site sheet). */
+  pdfNote?: string | null;
   includeGreeting?: boolean;
 }): string {
   const safeSubject = escapeHtml(subject);
@@ -211,7 +214,7 @@ function buildDocumentEmailTemplate({
   const safeDocumentLabel = escapeHtml(documentLabel);
   const safeDocumentNumber = escapeHtml(documentNumber);
   const safeMessageBody = linkifyEscapedText(escapeHtml(messageBody)).replace(/\n/g, "<br>");
-  const safePdfAttachedLabel = showPdfAttached ? escapeHtml(translate(locale, 'email.pdfAttached')) : '';
+  const safePdfAttachedLabel = showPdfAttached ? escapeHtml(pdfNote || translate(locale, 'email.pdfAttached')) : '';
 
   const rows = details
     .map(
@@ -421,6 +424,7 @@ export async function sendDocumentToRecipients(params: {
   logoUrl?: string | null;
   companyId?: unknown;
   replyTo?: string | null;
+  pdfNote?: string | null;
   attachments: Array<{ filename: string; content: Buffer; contentType: string }>;
 }) {
   const locale = params.locale ?? 'fr';
@@ -439,8 +443,10 @@ export async function sendDocumentToRecipients(params: {
       messageBody,
       locale,
       showPdfAttached: params.attachments.length > 0,
+      pdfNote: params.pdfNote ?? null,
     });
-    const text = [messageBody, '', ...(params.details ?? []).map((detail) => `${detail.label}: ${detail.value}`)].join('\n');
+    // Same order as the HTML: the details, then the message (« les articles ci-dessus »).
+    const text = [...(params.details ?? []).map((detail) => `${detail.label}${detailColon(locale)} ${detail.value}`), ...(params.details?.length ? [''] : []), messageBody].join('\n');
     await sendDocumentEmail({
       to: recipient,
       subject: params.subject,
@@ -1589,6 +1595,44 @@ export async function sendConstructionReminder({
     locale,
   });
   await sendLayoutEmail({ companyName, to, subject, html, text: `${title}\n${body}\n${url}`, logoUrl, companyId });
+}
+
+/** Client report 24 Dec 2026 P2-13: extra work reported on a site, to the person in charge, with a link to the report. */
+export async function sendExtraWorkReportedEmail(params: {
+  to: string;
+  recipientName: string;
+  companyName: string;
+  reporter: string;
+  title: string;
+  project: string;
+  url: string;
+  locale?: TranslationLocale;
+  logoUrl?: string | null;
+  companyId?: unknown;
+}) {
+  const locale = params.locale ?? 'fr';
+  const t = (key: string, vars?: Record<string, string>) => translate(locale, `amendments.reportEmail.${key}`, vars);
+  const subject = t('subject', { title: params.title, project: params.project });
+  const body = t('body', { name: params.reporter, title: params.title, project: params.project });
+  const html = buildDocumentEmailTemplate({
+    showLogo: true,
+    logoUrl: params.logoUrl ?? null,
+    subject,
+    companyName: params.companyName,
+    clientName: params.recipientName,
+    documentLabel: t('documentLabel'),
+    documentNumber: params.title,
+    details: [
+      { label: t('projectLabel'), value: params.project },
+      { label: t('reporterLabel'), value: params.reporter },
+    ],
+    messageBody: body,
+    ctaLabel: t('cta'),
+    ctaUrl: params.url,
+    showPdfAttached: false,
+    locale,
+  });
+  await sendLayoutEmail({ companyName: params.companyName, to: params.to, subject, html, text: `${body}\n${params.url}`, logoUrl: params.logoUrl ?? null, companyId: params.companyId });
 }
 
 /**

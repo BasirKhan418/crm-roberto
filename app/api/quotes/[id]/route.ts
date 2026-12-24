@@ -167,6 +167,10 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.quoteNotFound") }, { status: 404 });
     }
 
+    if ('locked' in deleted) {
+      return NextResponse.json({ success: false, message: createI18nKey(`quoteProject.ui.deleteLocked${deleted.locked === 'invoiced' ? 'Invoiced' : deleted.locked === 'project' ? 'Project' : deleted.locked === 'signed' ? 'Signed' : 'Accepted'}`), code: 'quote_locked' }, { status: 409 });
+    }
+
     await createActivityLog(auth.user.id, {
       action: 'quote_deleted',
       entityType: 'quote',

@@ -40,8 +40,6 @@ interface LineItemsBuilderProps {
   mode?: 'quote' | 'invoice';
   /** M02/F5: VAT rate for new blank lines (company default on new documents). Default 17. */
   defaultVatRate?: number;
-  /** Client report 17 Dec 2026 (B3): the quote's overall discount %, shown greyed on lines without their own discount. */
-  globalDiscountPercent?: number;
 }
 
 const EMPTY_ROW: QuoteLineItem = {
@@ -58,7 +56,7 @@ const EMPTY_ROW: QuoteLineItem = {
 
 const RIGHT_ALIGNED_CELLS = new Set<LineCell>(['unitPrice', 'discountPercent', 'discountAmount', 'vat', 'totalExclTax', 'totalInclTax']);
 
-export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', defaultVatRate, globalDiscountPercent = 0 }: LineItemsBuilderProps) {
+export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', defaultVatRate }: LineItemsBuilderProps) {
   const { locale } = useLocale();
   const t = {
     en: {
@@ -373,7 +371,6 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
                 structured={structured}
                 subtotalCents={subtotals.get(index)}
                 onPriceTab={structured ? focusPrice : undefined}
-                inheritedDiscountPercent={globalDiscountPercent}
               />
             ))}
           </div>

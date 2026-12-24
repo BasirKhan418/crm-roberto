@@ -18,6 +18,8 @@ import { escapeRegex } from "@/lib/custom-fields/values";
 import { normaliseRetentionPercent } from '@/lib/construction/retention';
 import { assertTrialCapacity, recordTrialUsage } from '@/db/repository/trial';
 
+export type GeneralContractorRecord = { clientId?: mongoose.Types.ObjectId | string | null; name?: string | null; contactName?: string | null; email?: string | null; phone?: string | null };
+
 export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'refused' | 'rejected';
 export type QuoteSignedStatus = 'not_signed' | 'signed';
 
@@ -187,6 +189,9 @@ interface QuoteRecord {
   tenderReference?: string | null;
   tenderDocumentId?: unknown;
   tenderLot?: string | null;
+  leadTime?: string | null;
+  /** Client report 24 Dec 2026 P2-03: the general contractor who sent the tender. */
+  generalContractor?: GeneralContractorRecord | null;
   plannedStartDate?: Date | null;
   plannedEndDate?: Date | null;
   paymentSchedule?: Array<{ label: string; percent: number }>;
@@ -654,25 +659,32 @@ export const listQuotes = async (
   };
 };
 
-export const deleteQuoteById = async (scope: TenantScope, quoteId: string): Promise<QuoteDeleteRecord | null> => {
+/** Client report 24 Dec 2026 P2-08: a quote accepted, signed, invoiced or filed in a project is never deleted. */
+export type QuoteDeleteLock = 'accepted' | 'signed' | 'invoiced' | 'project';
+
+export function quoteDeleteLock(quote: { status?: string | null; signedStatus?: string | null; signedAt?: unknown; invoiceId?: unknown; projectId?: unknown }): QuoteDeleteLock | null {
+  if (quote.invoiceId) return 'invoiced';
+  if (quote.projectId) return 'project';
+  if (quote.signedAt || quote.signedStatus === 'signed') return 'signed';
+  return quote.status === 'accepted' ? 'accepted' : null;
+}
+
+export const deleteQuoteById = async (scope: TenantScope, quoteId: string): Promise<QuoteDeleteRecord | { locked: QuoteDeleteLock } | null> => {
   await ConnectDb();
 
   if (!isValidObjectId(quoteId)) {
     return null;
   }
 
-  const deleted = await Quote.findOneAndDelete(quoteFilter(scope, { _id: quoteId }))
-    .select('_id quoteNumber')
-    .lean();
-
-  if (!deleted) {
-    return null;
-  }
-
-  return {
-    _id: String((deleted as { _id: mongoose.Types.ObjectId | string })._id),
-    quoteNumber: (deleted as { quoteNumber: string }).quoteNumber,
-  };
+  const filter = quoteFilter(scope, { _id: quoteId });
+  const quote = await Quote.findOne(filter).select('_id quoteNumber status signedStatus signedAt invoiceId projectId').lean<{ _id: unknown; quoteNumber: string; status?: string; signedStatus?: string; signedAt?: Date | null; invoiceId?: unknown; projectId?: unknown } | null>();
+  if (!quote) return null;
+  const locked = quoteDeleteLock(quote);
+  if (locked) return { locked };
+  // Only the version that was checked (a client may sign in between).
+  const deleted = await Quote.findOneAndDelete({ ...filter, status: quote.status, invoiceId: quote.invoiceId ?? null, projectId: quote.projectId ?? null }).select('_id').lean();
+  if (!deleted) return { locked: 'accepted' };
+  return { _id: String(quote._id), quoteNumber: quote.quoteNumber };
 };
 
 export const getQuoteById = async (scope: TenantScope, quoteId: string): Promise<QuoteDetailRecord | null> => {
@@ -738,6 +750,7 @@ function quoteTermsOf(payload: Partial<CreateQuoteDTO>): Record<string, unknown>
   const terms: Record<string, unknown> = {};
   if (payload.tenderReference !== undefined) terms.tenderReference = payload.tenderReference ?? null;
   if (payload.tenderLot !== undefined) terms.tenderLot = payload.tenderLot ?? null;
+  if (payload.leadTime !== undefined) terms.leadTime = payload.leadTime ?? null;
   if (payload.siteAddress !== undefined) terms.siteAddress = payload.siteAddress ?? null;
   if (payload.plannedStartDate !== undefined) terms.plannedStartDate = payload.plannedStartDate ?? null;
   if (payload.plannedEndDate !== undefined) terms.plannedEndDate = payload.plannedEndDate ?? null;
@@ -800,7 +813,13 @@ export const createQuote = async (
   /** M01: the session's companyId (falls back to the creator's company). */
   companyId?: string | null,
   /** M04/B5: server-side links (never from the request body): the source tender and the project. */
-  links?: { tenderDocumentId?: mongoose.Types.ObjectId | null; projectId?: mongoose.Types.ObjectId | null }
+  links?: {
+    tenderDocumentId?: mongoose.Types.ObjectId | null;
+    projectId?: mongoose.Types.ObjectId | null;
+    generalContractor?: GeneralContractorRecord | null;
+    /** The offer was accepted before the quote was made: the quote is born accepted, on that date (P2-03). */
+    acceptedAt?: Date | null;
+  }
 ): Promise<CreateQuoteResult> => {
   await ConnectDb();
   await ensureTenantScopedQuoteNumberIndex();
@@ -850,7 +869,7 @@ export const createQuote = async (
         companyId: quoteCompanyId,
         quoteNumber,
         date: payload.date ?? new Date(),
-        status: 'draft',
+        status: links?.acceptedAt ? 'accepted' : 'draft',
         clientId: payload.clientId,
         clientSnapshot,
         lineItems,
@@ -862,7 +881,10 @@ export const createQuote = async (
         ...quoteTermsOf(payload),
         billToClientId: billTo ? billTo.clientId : null,
         billToSnapshot: billTo ? billTo.snapshot : null,
-        statusHistory: [{ to: 'draft', changedAt: new Date() }],
+        statusHistory: links?.acceptedAt
+          ? [{ to: 'draft', changedAt: new Date() }, { from: 'draft', to: 'accepted', changedAt: links.acceptedAt }]
+          : [{ to: 'draft', changedAt: new Date() }],
+        ...(links?.generalContractor ? { generalContractor: links.generalContractor } : {}),
         customFields: payload.customFields ?? {},
         ...(links?.tenderDocumentId ? { tenderDocumentId: links.tenderDocumentId } : {}),
         ...(links?.projectId ? { projectId: links.projectId } : {}),
@@ -1034,6 +1056,7 @@ function duplicatedTermsOf(source: Record<string, unknown>): Record<string, unkn
   const terms: Record<string, unknown> = {};
   if (typeof source.tenderReference === 'string' && source.tenderReference.trim()) terms.tenderReference = source.tenderReference;
   if (typeof source.tenderLot === 'string' && source.tenderLot.trim()) terms.tenderLot = source.tenderLot;
+  if (typeof source.leadTime === 'string' && source.leadTime.trim()) terms.leadTime = source.leadTime;
   if (typeof source.siteAddress === 'string' && source.siteAddress.trim()) terms.siteAddress = source.siteAddress;
   if (Array.isArray(source.paymentSchedule) && source.paymentSchedule.length > 0) {
     terms.paymentSchedule = (source.paymentSchedule as Array<{ label?: unknown; percent?: unknown }>)

@@ -3,7 +3,7 @@
  * their phones, dates, the quote lines with their quantities (NO prices) and the equipment / materials to take.
  * Texts arrive translated (lib/site-sheets/data.ts).
  */
-import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 
 import { PdfLogo } from "@/lib/pdf/PdfLogo";
 
@@ -13,9 +13,9 @@ export type SiteSheetPdfData = {
   project: { name: string; rows: string[] };
   facts: Array<{ label: string; value: string }>;
   contacts: { title: string; rows: Array<{ role: string; name: string; phone: string }> };
-  lines: { title: string; headers: { number: string; description: string; unit: string; quantity: string }; rows: Array<{ number: string; description: string; unit: string; quantity: string; section: boolean }>; empty: string };
+  lines: { title: string; headers: { number: string; description: string; unit: string; quantity: string }; rows: Array<{ number: string; description: string; instructions: string | null; unit: string; quantity: string; section: boolean }>; empty: string };
   equipment: { title: string; rows: string[]; empty: string };
-  notes: { title: string; text: string } | null;
+  extraWorks: { title: string; rows: Array<{ title: string; description: string | null; photos: string[] }> } | null;
   footer: string;
 };
 
@@ -43,6 +43,11 @@ const styles = StyleSheet.create({
   contactName: { flex: 1 },
   contactPhone: { width: 120, textAlign: "right" },
   bullet: { marginBottom: 2 },
+  instructions: { fontSize: 8.5, color: "#475569", marginTop: 1 },
+  extraWork: { marginBottom: 6 },
+  extraTitle: { fontWeight: 700, marginBottom: 1 },
+  photos: { flexDirection: "row", flexWrap: "wrap", marginTop: 4 },
+  photo: { width: 250, height: 187, objectFit: "contain", marginRight: 8, marginBottom: 6 },
   footer: { position: "absolute", bottom: 20, left: 36, right: 36, fontSize: 7, color: "#64748b", textAlign: "center" },
 });
 
@@ -110,7 +115,10 @@ export function SiteSheetPdf({ data }: { data: SiteSheetPdfData }) {
             {data.lines.rows.map((row, index) => (
               <View key={index} style={[styles.row, row.section ? styles.section : {}]} wrap={false}>
                 <Text style={styles.colNumber}>{row.number}</Text>
-                <Text style={styles.colDescription}>{row.description}</Text>
+                <View style={styles.colDescription}>
+                  <Text>{row.description}</Text>
+                  {row.instructions ? <Text style={styles.instructions}>{row.instructions}</Text> : null}
+                </View>
                 <Text style={styles.colUnit}>{row.unit}</Text>
                 <Text style={styles.colQuantity}>{row.quantity}</Text>
               </View>
@@ -120,10 +128,25 @@ export function SiteSheetPdf({ data }: { data: SiteSheetPdfData }) {
           <Text style={styles.small}>{data.lines.empty}</Text>
         )}
 
-        {data.notes ? (
-          <View wrap={false}>
-            <Text style={styles.sectionTitle}>{data.notes.title}</Text>
-            <Text>{data.notes.text}</Text>
+        {data.extraWorks ? (
+          <View>
+            <Text style={styles.sectionTitle} minPresenceAhead={40}>
+              {data.extraWorks.title}
+            </Text>
+            {data.extraWorks.rows.map((work, index) => (
+              <View key={index} style={styles.extraWork}>
+                <Text style={styles.extraTitle}>{work.title}</Text>
+                {work.description ? <Text>{work.description}</Text> : null}
+                {work.photos.length ? (
+                  <View style={styles.photos}>
+                    {work.photos.map((photo, position) => (
+                      // eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image
+                      <Image key={position} src={photo} style={styles.photo} />
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+            ))}
           </View>
         ) : null}
         <Text style={styles.footer} fixed render={({ pageNumber, totalPages }) => `${data.footer} · ${pageNumber}/${totalPages}`} />

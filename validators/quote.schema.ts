@@ -126,6 +126,7 @@ const paymentStepSchema = z.object({
 
 /** v3 I14 / C6 / I22 / I23: terms shared by create and update (all optional). */
 const quoteTermsFields = {
+  leadTime: z.preprocess(emptyToNull, z.string().trim().max(300, i18nKey('quoteTerms.validation.leadTimeMax')).nullable().optional()),
   siteAddress: z.preprocess(emptyToNull, z.string().trim().max(300, i18nKey('quoteTerms.validation.siteAddressMax')).nullable().optional()),
   // Client list 23 Dec 2026 §2: references of the tender, printed on the PDF.
   tenderReference: z.preprocess(emptyToNull, z.string().trim().max(120, i18nKey('tenderResponse.validation.textTooLong')).nullable().optional()),

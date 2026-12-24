@@ -11,6 +11,7 @@ import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { NumberInput } from '@/components/ui/number-input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -257,17 +258,16 @@ export default function CompanyDefaultsPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="defaults-payment-days">{t('paymentTermsDays')}</Label>
-                  <Input
+                  {/* No limit on the field: the page says « entre 0 et 365 » when saving. */}
+                  <NumberInput
                     id="defaults-payment-days"
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={365}
-                    value={String(form.defaults.paymentTermsDays)}
+                    showZero
+                    emptyValue={0}
+                    value={form.defaults.paymentTermsDays}
                     disabled={disabled}
                     data-testid="defaults-payment-days"
                     aria-describedby="defaults-payment-days-help"
-                    onChange={(event) => update((draft) => void (draft.defaults.paymentTermsDays = Number(event.target.value)))}
+                    onValueChange={(next) => update((draft) => void (draft.defaults.paymentTermsDays = next ?? 0))}
                   />
                   <p id="defaults-payment-days-help" className="text-xs text-muted-foreground">
                     {t('paymentTermsDaysHelp')}
@@ -276,16 +276,13 @@ export default function CompanyDefaultsPage() {
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="defaults-validity-days">{t('quoteValidityDays')}</Label>
-                  <Input
+                  <NumberInput
                     id="defaults-validity-days"
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={365}
-                    value={String(form.defaults.quoteValidityDays)}
+                    showZero
+                    value={form.defaults.quoteValidityDays}
                     disabled={disabled}
                     data-testid="defaults-validity-days"
-                    onChange={(event) => update((draft) => void (draft.defaults.quoteValidityDays = Number(event.target.value)))}
+                    onValueChange={(next) => (next === null ? undefined : update((draft) => void (draft.defaults.quoteValidityDays = next)))}
                   />
                   {errorFor('defaults.quoteValidityDays') ? <p className="text-xs text-destructive">{errorFor('defaults.quoteValidityDays')}</p> : null}
                 </div>

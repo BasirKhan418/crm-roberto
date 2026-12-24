@@ -369,6 +369,21 @@ const QuoteSchema = new mongoose.Schema(
     // Client list 23 Dec 2026 §2: reference and lot of the tender this quote answers (printed on the PDF).
     tenderReference: { type: String, trim: true, default: null, maxlength: 120 },
     tenderLot: { type: String, trim: true, default: null, maxlength: 120 },
+    // Client report 24 Dec 2026 P2-03: the lead time of the answer, and the general contractor who sent the tender.
+    leadTime: { type: String, trim: true, default: null, maxlength: 300 },
+    generalContractor: {
+      type: new mongoose.Schema(
+        {
+          clientId: { type: mongoose.Schema.Types.ObjectId, ref: "Client", default: null },
+          name: { type: String, trim: true, default: null, maxlength: 200 },
+          contactName: { type: String, trim: true, default: null, maxlength: 120 },
+          email: { type: String, trim: true, default: null, maxlength: 254 },
+          phone: { type: String, trim: true, default: null, maxlength: 40 },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
     siteAddress: { type: String, trim: true, default: null, maxlength: [300, "Site address cannot exceed 300 characters"] },
     // v3 I14: planned dates of the works (from the tender's conditions or typed), copied to the chantier.
     plannedStartDate: { type: Date, default: null },

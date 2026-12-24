@@ -86,6 +86,7 @@ export const dailyReportMessages = {
         pdf: "PDF",
         cancel: "Cancel",
         validateTitle: "Validate this report?",
+        validateQuantities: "Quantities added to the progress:",
         validateDescription:
           "A validated report is locked. Only a manager can unlock it.",
         deleteTitle: "Delete this draft?",
@@ -285,6 +286,7 @@ export const dailyReportMessages = {
         pdf: "PDF",
         cancel: "Annuler",
         validateTitle: "Valider ce rapport ?",
+        validateQuantities: "Quantités ajoutées à l’avancement :",
         validateDescription:
           "Un rapport validé est verrouillé. Seul un responsable peut le déverrouiller.",
         deleteTitle: "Supprimer ce brouillon ?",

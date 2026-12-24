@@ -49,7 +49,7 @@ interface SendInvoiceModalProps {
 const translations = {
   en: {
     title: 'Send invoice by email',
-    description: 'Send this invoice as a branded PDF attachment. Optionally include online payment.',
+    description: 'Send this invoice as a PDF attachment with your logo and details. Optionally include online payment.',
     emailLabel: 'Client email',
     emailPlaceholder: 'client@example.com',
     subjectLabel: 'Subject',
@@ -82,7 +82,7 @@ const translations = {
   },
   fr: {
     title: 'Envoyer la facture par e-mail',
-    description: 'Envoyez cette facture en PDF joint avec votre branding. Le paiement en ligne est optionnel.',
+    description: 'Envoyez cette facture en PDF joint avec votre logo et vos coordonnées. Le paiement en ligne est optionnel.',
     emailLabel: 'E-mail du client',
     emailPlaceholder: 'client@exemple.com',
     subjectLabel: 'Objet',

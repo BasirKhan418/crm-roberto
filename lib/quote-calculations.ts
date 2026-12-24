@@ -115,6 +115,19 @@ function sanitizeVatRate(value: unknown): number {
   return clampNumber(value, 0, 100);
 }
 
+/**
+ * A net unit price in cents. Client report 24 Dec 2026 P1-01: the net price of a discounted article billed on a project
+ * is its line net ÷ its quantity (« 213,4 » cents for 960,30 € ÷ 450), so it may hold a fraction of a cent (6 decimals).
+ */
+function sanitizeUnitPrice(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return 0;
+  }
+
+  return Math.max(0, roundToDecimals(value, 6));
+}
+
+/** The discounted unit price as shown (cent). The amounts of a line are never computed from it (computeQuoteLine). */
 export function deriveUnitPriceFromDiscount(baseUnitPriceExcludingTax: number, discountPercentage: number): number {
   const base = sanitizeCents(baseUnitPriceExcludingTax);
   const discount = clampNumber(discountPercentage, 0, 100);
@@ -122,8 +135,8 @@ export function deriveUnitPriceFromDiscount(baseUnitPriceExcludingTax: number, d
 }
 
 export function deriveDiscountPercentageFromUnitPrice(baseUnitPriceExcludingTax: number, unitPriceExcludingTax: number): number {
-  const base = sanitizeCents(baseUnitPriceExcludingTax);
-  const unit = sanitizeCents(unitPriceExcludingTax);
+  const base = sanitizeUnitPrice(baseUnitPriceExcludingTax);
+  const unit = sanitizeUnitPrice(unitPriceExcludingTax);
 
   if (base <= 0 || unit >= base) {
     return 0;
@@ -147,16 +160,26 @@ function zeroLine(): QuoteLineComputed {
   };
 }
 
+/**
+ * The amounts of one line: the ONE calculation used by the editors, the stored documents, the PDF, the signing page
+ * and the invoices.
+ *
+ * Client report 24 Dec 2026 P1-01: a discount typed in percent applies to the LINE — gross = quantity × unit price,
+ * discount = gross × %, rounded once — and the typed percentage is kept (450 × 2,20 € − 3 % = 29,70 €, net 960,30 €).
+ * It used to be derived from the discounted unit price rounded to the cent (2,13 € → « 3,18 % », 31,50 €).
+ * A unit price that is not the one of its percentage (typed by hand, older documents) stays the source of truth: the
+ * percentage is then derived from it. Documents saved before hold that derived percentage, so their amounts do not move.
+ */
 export function computeQuoteLine(input: QuoteLineComputationInput): QuoteLineComputed {
   if (!isMoneyLine(input.kind)) {
     return zeroLine();
   }
 
   const quantity = sanitizeQuantity(input.quantity);
-  const unitPriceExcludingTax = sanitizeCents(input.unitPriceExcludingTax);
+  const unitPriceExcludingTax = sanitizeUnitPrice(input.unitPriceExcludingTax);
   const vatRate = sanitizeVatRate(input.vatRate);
 
-  const baseFromPayload = sanitizeCents(input.baseUnitPriceExcludingTax ?? undefined);
+  const baseFromPayload = sanitizeUnitPrice(input.baseUnitPriceExcludingTax ?? undefined);
   const hasBaseFromPayload =
     typeof input.baseUnitPriceExcludingTax === 'number' &&
     Number.isFinite(input.baseUnitPriceExcludingTax) &&
@@ -191,14 +214,18 @@ export function computeQuoteLine(input: QuoteLineComputationInput): QuoteLineCom
   }
 
   const effectiveUnitPrice = unitPriceExcludingTax;
-  const normalizedDiscountPercentage = deriveDiscountPercentageFromUnitPrice(
-    baseUnitPriceExcludingTax,
-    effectiveUnitPrice
-  );
+  const typedPercentage =
+    typeof input.discountPercentage === 'number' && Number.isFinite(input.discountPercentage) && input.discountPercentage > 0
+      ? clampNumber(input.discountPercentage, 0, 100)
+      : 0;
+  const percentageRules = typedPercentage > 0 && deriveUnitPriceFromDiscount(baseUnitPriceExcludingTax, typedPercentage) === effectiveUnitPrice;
+  const normalizedDiscountPercentage = percentageRules ? typedPercentage : deriveDiscountPercentageFromUnitPrice(baseUnitPriceExcludingTax, effectiveUnitPrice);
 
   const totalExcludingTaxBeforeDiscount = roundCents(baseUnitPriceExcludingTax * quantity);
-  const totalExcludingTax = roundCents(effectiveUnitPrice * quantity);
-  const discountAmountExcludingTax = Math.max(0, totalExcludingTaxBeforeDiscount - totalExcludingTax);
+  const discountAmountExcludingTax = percentageRules
+    ? Math.min(totalExcludingTaxBeforeDiscount, roundCents((totalExcludingTaxBeforeDiscount * typedPercentage) / 100))
+    : Math.max(0, totalExcludingTaxBeforeDiscount - roundCents(effectiveUnitPrice * quantity));
+  const totalExcludingTax = totalExcludingTaxBeforeDiscount - discountAmountExcludingTax;
   const vatAmount = vatOfCents(totalExcludingTax, vatRate);
   const totalIncludingTax = totalExcludingTax + vatAmount;
 
@@ -213,6 +240,27 @@ export function computeQuoteLine(input: QuoteLineComputationInput): QuoteLineCom
     vatRate,
     vatAmount,
     totalIncludingTax,
+  };
+}
+
+/**
+ * Client report 24 Dec 2026 P1-01: a line of a saved document with the amounts it was saved with (an issued invoice
+ * never moves when the calculation is corrected). Lines without stored amounts keep the computed ones.
+ */
+export function withStoredLineAmounts(
+  computed: QuoteLineComputed,
+  stored: { kind?: string | null; totalExcludingTaxBeforeDiscount?: number | null; discountAmountExcludingTax?: number | null; totalExcludingTax?: number | null; vatAmount?: number | null; totalIncludingTax?: number | null }
+): QuoteLineComputed {
+  if (!isMoneyLine(stored.kind) || typeof stored.totalExcludingTax !== 'number' || stored.totalExcludingTax === computed.totalExcludingTax) return computed;
+  const totalExcludingTax = stored.totalExcludingTax;
+  const vatAmount = stored.vatAmount ?? vatOfCents(totalExcludingTax, computed.vatRate);
+  return {
+    ...computed,
+    totalExcludingTaxBeforeDiscount: stored.totalExcludingTaxBeforeDiscount ?? computed.totalExcludingTaxBeforeDiscount,
+    discountAmountExcludingTax: stored.discountAmountExcludingTax ?? computed.discountAmountExcludingTax,
+    totalExcludingTax,
+    vatAmount,
+    totalIncludingTax: stored.totalIncludingTax ?? totalExcludingTax + vatAmount,
   };
 }
 

@@ -2,6 +2,7 @@
 
 import { AlertTriangleIcon } from 'lucide-react';
 
+import { unitText } from '@/lib/units/display';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { BillingDraft, VatPart } from '@/hooks/useProjectBilling';
 import { formatCents, formatPercent, formatSignedCents, type UiLocale } from '@/lib/construction/billing-ui';
@@ -87,7 +88,7 @@ export function BillingPreviewView({ draft, locale }: { draft: BillingDraft; loc
                   <TableCell className="whitespace-nowrap">{line.number ?? '–'}</TableCell>
                   <TableCell className="min-w-40">{line.description}</TableCell>
                   <TableCell className="text-right tabular-nums whitespace-nowrap">
-                    {formatQuantity(locale, line.contractQuantity)} {line.unit ?? ''}
+                    {formatQuantity(locale, line.contractQuantity)} {unitText(line.unit)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums whitespace-nowrap">{formatQuantity(locale, line.previousQuantity)}</TableCell>
                   <TableCell className="text-right tabular-nums whitespace-nowrap">{formatQuantity(locale, line.cumulativeQuantity)}</TableCell>

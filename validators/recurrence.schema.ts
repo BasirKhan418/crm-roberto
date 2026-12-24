@@ -14,7 +14,7 @@ const recurrenceTemplateLineItemSchema = z.object({
   productId: z.string().trim().optional().nullable(),
   productImageUrl: z.string().trim().optional().nullable(),
   name: z.string().trim().min(1),
-  quantity: z.coerce.number().int().min(1),
+  quantity: z.coerce.number().positive(),
   baseUnitPriceExcludingTax: z.coerce.number().min(0),
   unitPriceExcludingTax: z.coerce.number().min(0),
   discountPercentage: z.coerce.number().min(0).max(100),

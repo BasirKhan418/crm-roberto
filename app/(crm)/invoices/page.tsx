@@ -599,14 +599,15 @@ function InvoicesPageContent() {
     // Client report 18 Dec 2026 (I15): totals of the whole filtered list (every page, not the rows on screen),
     // computed by the server with the calculation of the cards. Credit notes negative; drafts in no amount.
     return [
-      { key: 'doc-count', label: t.numberOfDocuments, value: pagination.total, kind: 'count' as const },
+      { key: 'doc-count', label: t.numberOfDocuments, // Client report 24 Dec 2026 P3-13: the same documents as the amounts (a draft counts in none), except on the drafts tab.
+        value: status === 'draft' ? pagination.total : (listTotals.documents ?? pagination.total), kind: 'count' as const },
       { key: 'total-ht', label: t.totalHT, value: listTotals.totalHT, kind: 'currency' as const },
       { key: 'total-tva', label: t.totalTVA, value: listTotals.totalVat, kind: 'currency' as const },
       { key: 'total-ttc', label: t.totalTTC, value: listTotals.totalTTC, kind: 'currency' as const },
       { key: 'total-paid', label: t.totalPaid, value: listTotals.totalPaid, kind: 'currency' as const, tone: 'success' as const },
       { key: 'total-due', label: t.totalDue, value: listTotals.totalDue, kind: 'currency' as const, tone: 'danger' as const },
     ];
-  }, [listTotals, pagination.total, t.numberOfDocuments, t.totalDue, t.totalHT, t.totalPaid, t.totalTTC, t.totalTVA]);
+  }, [listTotals, pagination.total, status, t.numberOfDocuments, t.totalDue, t.totalHT, t.totalPaid, t.totalTTC, t.totalTVA]);
 
   const selectedInvoices = useMemo(
     () => invoices.filter((invoice) => selectedInvoiceIds.includes(invoice._id)),

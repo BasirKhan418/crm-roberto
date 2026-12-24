@@ -286,7 +286,7 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, lin
       !quote.sourceProjectId;
     const accepted = quote.status === 'accepted' || quote.signedStatus === 'signed';
     const canCreateProject = Boolean(onCreateProject && labels.createProject && accepted && !projectOf(quote));
-    const deleteLocked = quote.signedStatus === 'signed' || Boolean(quote.sourceProjectId);
+    const deleteLocked = quote.signedStatus === 'signed' || Boolean(quote.sourceProjectId) || quote.status === 'accepted';
     const moreActionsLabel = locale === 'fr' ? 'Plus d\'actions' : 'More actions';
 
     const isInvoiced = Boolean(quote.convertedToInvoice && quote.invoiceId);

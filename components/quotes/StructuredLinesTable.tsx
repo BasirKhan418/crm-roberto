@@ -4,6 +4,7 @@
  * M04/F3: the quote detail line table for a structured quote (sections, notes, subtotals, numbering, units), in the
  * stored order, with the same rows the PDF prints (buildStructuredRenderRows). Legacy quotes keep the M00 table.
  */
+import { unitText } from '@/lib/units/display';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { translate } from '@/lib/i18n/messages';
 import { formatPercentNumber } from '@/lib/i18n/number-format';
@@ -118,7 +119,7 @@ export default function StructuredLinesTable({ lines, computed, locale, labels }
               <tr key={line._id || `line-${row.index}`} className="border-t border-border/60" data-row-type="item" data-line-mention={mention}>
                 <td className="whitespace-nowrap px-3 py-2">{line.number ?? ''}</td>
                 <td className="min-w-48 wrap-break-word px-3 py-2 font-medium" style={{ paddingLeft: `${12 + level * 12}px` }}>{line.name}</td>
-                <td className="whitespace-nowrap px-3 py-2">{line.unit || dash}</td>
+                <td className="whitespace-nowrap px-3 py-2">{unitText(line.unit) || dash}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-right">{line.unit ? formatLineQuantity(line.quantity, locale) : dash}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-right">{dash}</td>
                 {showDiscount ? (
@@ -136,7 +137,7 @@ export default function StructuredLinesTable({ lines, computed, locale, labels }
               <tr key={line._id || `line-${row.index}`} className="border-t border-border/60" data-row-type="item">
                 <td className="whitespace-nowrap px-3 py-2">{line.number ?? ''}</td>
                 <td className="min-w-48 wrap-break-word px-3 py-2 font-medium" style={{ paddingLeft: `${12 + level * 12}px` }}>{line.name}</td>
-                <td className="whitespace-nowrap px-3 py-2">{line.unit ?? ''}</td>
+                <td className="whitespace-nowrap px-3 py-2">{unitText(line.unit)}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-right">{formatLineQuantity(line.quantity, locale)}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-right"><PriceDisplay cents={lineComputed?.baseUnitPriceExcludingTax ?? 0} locale={priceLocale} /></td>
                 {showDiscount ? (

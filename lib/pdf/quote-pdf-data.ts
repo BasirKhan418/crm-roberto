@@ -4,6 +4,7 @@
  * three PDFs are identical: same company footer (RCS, matricule, authorisation, IBAN), same terms (subject, site
  * address, dates, payment schedule, retention), and the signature once signed.
  */
+import { unitText } from '@/lib/units/display';
 import QuoteSignature from '@/db/models/QuoteSignature';
 import TenderDocument from '@/db/models/TenderDocument';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
@@ -69,7 +70,7 @@ export function computeQuotePdfLines(quote: Pick<QuoteForPdf, 'lineItems'> & Par
       kind: item.kind ?? 'item',
       number: item.number ?? null,
       level: item.level ?? 0,
-      unit: item.unit ?? null,
+      unit: unitText(item.unit) || null,
     };
   });
   // Client report 17 Dec 2026 B3/B4: same totals as the editor and the stored quote, overall discount included.

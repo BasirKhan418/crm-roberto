@@ -134,6 +134,8 @@ export interface QuotePdfQuote {
   siteAddress?: string | null;
   tenderReference?: string | null;
   tenderLot?: string | null;
+  leadTime?: string | null;
+  generalContractor?: { name?: string | null } | null;
   plannedStartDate?: string | Date | null;
   plannedEndDate?: string | Date | null;
   paymentSchedule?: Array<{ label: string; percent: number }>;
@@ -210,6 +212,8 @@ const translations = {
     subject: 'Subject',
     tenderReference: 'Tender ref.',
     tenderLot: 'Lot',
+    leadTime: 'Lead time',
+    generalContractor: 'General contractor',
     siteAddress: 'Site address',
     plannedDates: 'Planned dates',
     datesFrom: 'from',
@@ -289,6 +293,8 @@ const translations = {
     subject: 'Objet',
     tenderReference: "R\u00e9f. appel d'offres",
     tenderLot: 'Lot',
+    leadTime: "D\u00e9lai d'ex\u00e9cution",
+    generalContractor: 'Entreprise g\u00e9n\u00e9rale',
     siteAddress: 'Adresse du chantier',
     plannedDates: 'Dates pr\u00e9vues',
     datesFrom: 'du',
@@ -697,11 +703,13 @@ function formatPrice(cents: number): string {
 
 
 /** v3 I27: the work rows printed under the parties (subject, site address, dates, bill-to); empty rows are left out. */
-export function quoteWorkRows(quote: QuotePdfQuote, t: { subject: string; tenderReference: string; tenderLot: string; siteAddress: string; plannedDates: string; datesFrom: string; datesTo: string; billTo: string }): Array<{ label: string; value: string }> {
+export function quoteWorkRows(quote: QuotePdfQuote, t: { subject: string; generalContractor?: string; leadTime?: string; tenderReference: string; tenderLot: string; siteAddress: string; plannedDates: string; datesFrom: string; datesTo: string; billTo: string }): Array<{ label: string; value: string }> {
   const rows: Array<{ label: string; value: string }> = [];
   if (hasContent(quote.subject)) rows.push({ label: t.subject, value: quote.subject.trim() });
+  if (hasContent(quote.generalContractor?.name)) rows.push({ label: t.generalContractor ?? '', value: String(quote.generalContractor?.name).trim() });
   if (hasContent(quote.tenderReference)) rows.push({ label: t.tenderReference, value: quote.tenderReference.trim() });
   if (hasContent(quote.tenderLot)) rows.push({ label: t.tenderLot, value: quote.tenderLot.trim() });
+  if (hasContent(quote.leadTime)) rows.push({ label: t.leadTime ?? '', value: quote.leadTime.trim() });
   if (hasContent(quote.siteAddress)) rows.push({ label: t.siteAddress, value: quote.siteAddress.trim() });
   const start = quote.plannedStartDate ? formatDate(quote.plannedStartDate) : '';
   const end = quote.plannedEndDate ? formatDate(quote.plannedEndDate) : '';

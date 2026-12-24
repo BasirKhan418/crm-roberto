@@ -1,5 +1,6 @@
 'use client';
 
+import { unitText } from '@/lib/units/display';
 import { CustomFieldValuesList } from '@/components/custom-fields/CustomFieldValuesList';
 import { VehicleSnapshotCard } from '@/components/vehicles/VehicleSnapshotCard';
 import type { VehicleSnapshot } from '@/lib/vehicles/format';
@@ -119,6 +120,8 @@ interface QuoteDetail {
   validityDays?: number;
   tenderReference?: string | null;
   tenderLot?: string | null;
+  leadTime?: string | null;
+  generalContractor?: { clientId?: string | null; name?: string | null } | null;
   /** v3 I14/I16/I22/C6: subject and terms of the work. */
   subject?: string | null;
   siteAddress?: string | null;
@@ -372,7 +375,7 @@ function QuoteDetailPageContent() {
       !quote.sourceProjectId
   );
   // Test report C5: a signed quote, or one a project was created from, cannot be deleted (the reason is shown).
-  const deleteLockKey = quote?.signedStatus === 'signed' ? 'deleteLockedSigned' : quote?.sourceProjectId ? 'deleteLockedProject' : null;
+  const deleteLockKey = quote?.signedStatus === 'signed' ? 'deleteLockedSigned' : quote?.sourceProjectId ? 'deleteLockedProject' : quote?.invoiceId ? 'deleteLockedInvoiced' : quote?.status === 'accepted' ? 'deleteLockedAccepted' : null;
   const hasConvertedInvoice = Boolean(quote?.convertedToInvoice && quote?.invoiceId);
   const actionButtonClass = 'h-10 w-full justify-start sm:h-9 sm:w-auto sm:justify-center text-center';
 
@@ -1114,7 +1117,7 @@ function QuoteDetailPageContent() {
                           </span>
                         </td>
                         <td className="px-3 py-2 text-right">{item.quantity}</td>
-                        <td className="px-3 py-2" data-testid="line-unit">{item.unit ?? ''}</td>
+                        <td className="px-3 py-2" data-testid="line-unit">{unitText(item.unit)}</td>
                         <td className="px-3 py-2 text-right"><PriceDisplay cents={computed?.baseUnitPriceExcludingTax ?? item.baseUnitPriceExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></td>
                         <td className="px-3 py-2 text-right">{discountPercentText(computed?.discountPercentage ?? item.discountPercentage, locale)}</td>
                         <td className="px-3 py-2 text-right text-destructive">{(computed?.discountAmountExcludingTax ?? item.discountAmountExcludingTax) > 0 ? <>- <PriceDisplay cents={computed?.discountAmountExcludingTax ?? item.discountAmountExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></> : <span className="text-muted-foreground">—</span>}</td>
@@ -1164,10 +1167,10 @@ function QuoteDetailPageContent() {
               </div>
             </section>
 
-            {(quote.paymentTerms || quote.validityDays || quote.tenderReference || quote.tenderLot || quote.siteAddress || quote.plannedStartDate || quote.plannedEndDate || quote.paymentSchedule?.length || quote.retentionPercent || billTo) ? (
+            {(quote.paymentTerms || quote.validityDays || quote.tenderReference || quote.tenderLot || quote.leadTime || quote.generalContractor?.name || quote.siteAddress || quote.plannedStartDate || quote.plannedEndDate || quote.paymentSchedule?.length || quote.retentionPercent || billTo) ? (
               <section className="mb-4 rounded-xl border border-border/70 bg-card p-4" data-testid="quote-terms">
                 <dl className="space-y-2 text-sm">
-                  {([['tenderReference', quote.tenderReference], ['tenderLot', quote.tenderLot]] as const).map(([key, value]) =>
+                  {([['generalContractor', quote.generalContractor?.name], ['tenderReference', quote.tenderReference], ['tenderLot', quote.tenderLot], ['leadTime', quote.leadTime]] as const).map(([key, value]) =>
                     value ? (
                       <div key={key} className="flex justify-between gap-3">
                         <dt className="text-muted-foreground">{translate(locale, `quoteTerms.${key}`)}</dt>

@@ -98,6 +98,7 @@ interface SignQuotePayload {
   validityDays?: number;
   tenderReference?: string | null;
   tenderLot?: string | null;
+  leadTime?: string | null;
   billTo?: { fullName: string; companyName?: string | null } | null;
   /** v3 C11: total 0 € → no signature form. */
   notReady?: boolean;
@@ -271,7 +272,7 @@ const signMessages = {
     totalNet: 'Total excl. tax (net)',
     globalDiscount: 'Overall discount',
     vat: 'VAT',
-    lineTotal: 'Line total',
+    lineTotal: 'Net excl. VAT',
     description: 'Description',
     none: 'None',
     totalExclTax: 'Total excl. tax',
@@ -425,7 +426,7 @@ const signMessages = {
     totalNet: 'Total HT (net)',
     globalDiscount: 'Remise globale',
     vat: 'TVA',
-    lineTotal: 'Total ligne',
+    lineTotal: 'Total HT net',
     description: 'Description',
     none: 'Aucune',
     totalExclTax: 'Total HT',
@@ -469,6 +470,9 @@ const signMessages = {
     businessAuthorization: "Autorisation d'\u00e9tablissement",
   },
 } as const;
+
+/** « 3,00 % », as on the PDF (client report 24 Dec 2026 P1-01: base price, discount and net are the same three figures). */
+const formatDiscountPercent = (value: number, locale: string) => `${new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)} %`;
 
 export default function SignPage() {
   const { locale: appLocale } = useLocale();
@@ -688,6 +692,7 @@ export default function SignPage() {
           : null,
         quote.tenderReference ? { label: translate(localeKey, 'quoteTerms.tenderReference'), value: quote.tenderReference } : null,
         quote.tenderLot ? { label: translate(localeKey, 'quoteTerms.tenderLot'), value: quote.tenderLot } : null,
+        quote.leadTime ? { label: translate(localeKey, 'quoteTerms.leadTime'), value: quote.leadTime } : null,
         quote.siteAddress ? { label: t.siteAddressLabel, value: quote.siteAddress } : null,
         quote.plannedStartDate || quote.plannedEndDate
           ? { label: t.plannedDatesLabel, value: t.datesRange(formatDay(quote.plannedStartDate), formatDay(quote.plannedEndDate)) }
@@ -1475,10 +1480,10 @@ export default function SignPage() {
                     const discountPct = shown?.discountPercentage ?? item.discountPercentage ?? 0;
                     const discountAmount = shown?.discountAmountExcludingTax ?? item.discountAmountExcludingTax ?? 0;
                     const vatRate = item.vatRate ?? 0;
-                    const lineTotal = shown?.totalIncludingTax ?? item.totalIncludingTax ?? item.totalExcludingTax;
+                    const lineTotal = shown?.totalExcludingTax ?? item.totalExcludingTax;
                     const discountLabel =
                       discountPct > 0 || discountAmount > 0
-                        ? `${discountPct.toFixed(2)}%${discountAmount > 0 ? ` (-${currencyFormatter.format(discountAmount / 100)})` : ''}`
+                        ? `${formatDiscountPercent(discountPct, locale)}${discountAmount > 0 ? ` (-${currencyFormatter.format(discountAmount / 100)})` : ''}`
                         : t.none;
 
                     return (
@@ -1486,7 +1491,7 @@ export default function SignPage() {
                         <p className="wrap-break-word text-[13px] font-semibold text-slate-950 sm:text-sm">{item.name}</p>
                         <div className="mt-2.5 space-y-1.5 sm:mt-3 sm:space-y-2">
                           <DetailRow label={t.quantity} value={item.quantity} />
-                          <DetailRow label={t.unitExclTax} value={<PriceDisplay cents={item.unitPriceExcludingTax} locale={locale} />} />
+                          <DetailRow label={t.unitExclTax} value={<PriceDisplay cents={item.baseUnitPriceExcludingTax ?? item.unitPriceExcludingTax} locale={locale} />} />
                           <DetailRow label={t.discount} value={discountLabel} />
                           <DetailRow label={t.vat} value={`${vatRate}%`} />
                           <DetailRow label={t.lineTotal} value={<PriceDisplay cents={lineTotal} locale={locale} />} />
@@ -1514,18 +1519,18 @@ export default function SignPage() {
                         const discountPct = shown?.discountPercentage ?? item.discountPercentage ?? 0;
                         const discountAmount = shown?.discountAmountExcludingTax ?? item.discountAmountExcludingTax ?? 0;
                         const vatRate = item.vatRate ?? 0;
-                        const lineTotal = shown?.totalIncludingTax ?? item.totalIncludingTax ?? item.totalExcludingTax;
+                        const lineTotal = shown?.totalExcludingTax ?? item.totalExcludingTax;
 
                         return (
                           <tr key={item._id ?? `${item.name}-${index}`} className="border-b border-slate-200 last:border-b-0">
                             <td className="max-w-50 wrap-break-word px-4 py-3 text-slate-950">{item.name}</td>
                             <td className="whitespace-nowrap px-4 py-3 text-right text-slate-700">{item.quantity}</td>
                             <td className="whitespace-nowrap px-4 py-3 text-right text-slate-700">
-                              <PriceDisplay cents={item.unitPriceExcludingTax} locale={locale} />
+                              <PriceDisplay cents={item.baseUnitPriceExcludingTax ?? item.unitPriceExcludingTax} locale={locale} />
                             </td>
                             <td className="whitespace-nowrap px-4 py-3 text-right text-slate-700">
                               {discountPct > 0 || discountAmount > 0
-                                ? `${discountPct.toFixed(2)}%${discountAmount > 0 ? ` (-${currencyFormatter.format(discountAmount / 100)})` : ''}`
+                                ? `${formatDiscountPercent(discountPct, locale)}${discountAmount > 0 ? ` (-${currencyFormatter.format(discountAmount / 100)})` : ''}`
                                 : t.none}
                             </td>
                             <td className="whitespace-nowrap px-4 py-3 text-right text-slate-700">{vatRate}%</td>

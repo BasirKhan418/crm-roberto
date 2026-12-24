@@ -2,6 +2,7 @@
 import { z } from "zod";
 
 import { createI18nKey } from "@/lib/i18n/messages";
+import { STATEMENT_VALUE_KEYS } from "@/lib/construction/statement-values";
 import { TENDER_ZONES_MAX } from "@/lib/tenders/zones";
 
 const i18nKey = (key: string) => createI18nKey(key);
@@ -22,6 +23,7 @@ export const statementTemplateSchema = z
             bbox: zoneBox.refine(([, , width, height]) => width > 0 && height > 0, { message: i18nKey("tenderResponse.validation.zoneBox") }),
             fontSize: z.number().min(4).max(24).nullable().default(null),
             text: z.preprocess((value) => (typeof value === "string" && value.trim() === "" ? null : value), z.string().trim().max(300).nullable().default(null)),
+            valueKey: z.enum(STATEMENT_VALUE_KEYS).nullable().default(null),
           })
           .strip()
       )

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { resolveInvoiceRecipients } from '@/lib/invoices/recipient';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { appBaseUrl } from '@/lib/app-url';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
@@ -51,6 +52,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     }
 
     const { rendered, settings, locale, companyName } = prepared;
+    // Client report 24 Dec 2026 P2-09: to whom it goes, shown before the send.
+    const recipients = await resolveInvoiceRecipients(prepared.invoice);
     const stage = normalizeLateFeeStages(settings.lateFee)[rendered.levelKey];
     const { __amountDueCents: _cents, ...variables } = rendered.vars;
     void _cents;
@@ -66,6 +69,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           body: rendered.body,
           variables: { ...variables, daysOverdue: String(variables.daysOverdue) },
           companyName,
+          recipients,
           remainingAmountCents: rendered.remainingAmountCents,
           totalIncludingTaxCents: rendered.totalIncludingTaxCents,
           lateFeeAmountCents: rendered.lateFeeAmountCents,

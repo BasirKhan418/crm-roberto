@@ -17,6 +17,9 @@ import {
   type ReminderLevelKey,
 } from '@/lib/reminders/core';
 import { Badge } from '@/components/ui/badge';
+import { RecipientsField } from '@/components/send/RecipientsField';
+import { useSendPrefill } from '@/components/send/SendHistoryPanel';
+import { checkRecipients, type SendRecipients } from '@/lib/send/recipients';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -65,6 +68,7 @@ interface ReminderPreviewData {
   daysUntilDue: number;
   legalDeadline: string | null;
   paymentLink: string;
+  recipients?: SendRecipients;
 }
 
 interface SendReminderModalProps {
@@ -246,9 +250,11 @@ export default function SendReminderModal({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [subjectTouched, setSubjectTouched] = useState(false);
   const [bodyTouched, setBodyTouched] = useState(false);
-  // Client report B2: shown only when the server knows no address for this invoice/client.
-  const [needsRecipientEmail, setNeedsRecipientEmail] = useState(false);
-  const [recipientEmail, setRecipientEmail] = useState('');
+  // Client report 24 Dec 2026 P2-09: « À » and « Cc » as in every send window: those of the last send, editable.
+  const [recipients, setRecipients] = useState<SendRecipients | null>(null);
+  const [recipientError, setRecipientError] = useState<string | null>(null);
+  const { prefill } = useSendPrefill('invoice', invoiceId, open);
+  const shownRecipients = recipients ?? preview?.recipients ?? { to: '', cc: [] };
 
   const t = (key: string, replacements?: Record<string, string | number | null | undefined>) =>
     translate(locale, key, replacements);
@@ -339,6 +345,8 @@ export default function SendReminderModal({
       setBodyTouched(false);
       setPreviewOpen(true);
       setConfirmOpen(false);
+      setRecipients(null);
+      setRecipientError(null);
     }
   }, [open]);
 
@@ -406,12 +414,12 @@ export default function SendReminderModal({
           subject: subject.trim(),
           body: body.trim(),
           locale,
-          ...(needsRecipientEmail && recipientEmail.trim() ? { email: recipientEmail.trim() } : {}),
+          email: shownRecipients.to,
+          cc: shownRecipients.cc,
         }),
       });
 
       const payload = (await response.json()) as { success?: boolean; message?: string; code?: string };
-      if (payload.code === 'recipient_email_required') setNeedsRecipientEmail(true);
       if (!response.ok || !payload.success) {
         throw new Error(localizeServerMessage(payload.message || t('reminders.collection.sendModal.sendFailed')));
       }
@@ -439,6 +447,13 @@ export default function SendReminderModal({
       toast.error(t('reminders.collection.sendModal.bodyRequired'));
       return;
     }
+
+    const checked = checkRecipients(shownRecipients);
+    if (!checked.ok) {
+      setRecipientError(translate(locale, checked.messageKey, { email: checked.email ?? '' }));
+      return;
+    }
+    setRecipientError(null);
 
     // Formal notice is always available, but when the invoice is not yet overdue we ask the
     // user to confirm since this action is usually reserved for overdue invoices.
@@ -572,26 +587,19 @@ export default function SendReminderModal({
             </div>
           ) : null}
 
-          {needsRecipientEmail ? (
-            <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 dark:border-amber-700 dark:bg-amber-950/40">
-              <Label htmlFor="send-reminder-email">
-                {locale === 'fr' ? 'E-mail du destinataire' : 'Recipient e-mail'}
-              </Label>
-              <p className="text-xs text-muted-foreground">
-                {locale === 'fr'
-                  ? "Aucune adresse e-mail n'est connue pour ce client. Saisissez l'adresse à laquelle envoyer la relance."
-                  : 'No e-mail address is known for this client. Enter the address to send the reminder to.'}
-              </p>
-              <Input
-                id="send-reminder-email"
-                type="email"
-                autoComplete="email"
-                value={recipientEmail}
-                className="text-sm"
-                onChange={(event) => setRecipientEmail(event.target.value)}
-              />
-            </div>
-          ) : null}
+          <div className="space-y-1.5">
+            <RecipientsField
+              value={shownRecipients}
+              onChange={(next) => {
+                setRecipients(next);
+                setRecipientError(null);
+              }}
+              suggestions={prefill?.suggestions ?? []}
+              disabled={sending}
+              testId="reminder-recipients"
+            />
+            {recipientError ? <p className="text-xs text-destructive" role="alert">{recipientError}</p> : null}
+          </div>
 
           <div className="space-y-2">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

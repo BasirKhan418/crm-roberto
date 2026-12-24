@@ -39,6 +39,19 @@ function getCanvasHeight(): number {
   return window.matchMedia('(max-width: 640px)').matches ? 180 : 220;
 }
 
+function drawTypedName(ctx: CanvasRenderingContext2D, text: string, width: number, height: number) {
+  let fontSize = Math.min(56, Math.floor(height * 0.4));
+  ctx.font = `italic ${fontSize}px ${TYPED_FONT}`;
+  while (fontSize > 14 && ctx.measureText(text).width > width - 32) {
+    fontSize -= 2;
+    ctx.font = `italic ${fontSize}px ${TYPED_FONT}`;
+  }
+  ctx.fillStyle = 'rgb(17, 24, 39)';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, width / 2, height / 2, width - 32);
+}
+
 function applyCtxStyles(ctx: CanvasRenderingContext2D, dpr: number) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.lineCap = 'round';
@@ -70,6 +83,9 @@ export default function SignatureCanvas({ onSignatureChange, label, height, type
   const canvasHeightRef = useRef(height ?? getCanvasHeight());
   const fixedHeightRef = useRef(height);
   const hasStrokeRef = useRef(false);
+  /** Client report 24 Dec 2026 P1-08 / P2-25: the strokes (0–1 of the width / height), redrawn at once at any size. */
+  const strokesRef = useRef<Array<Array<{ x: number; y: number }>>>([]);
+  const sizeRef = useRef({ width: 0, height: 0, dpr: 0 });
   const onSignatureChangeRef = useRef(onSignatureChange);
   const [hasStroke, setHasStroke] = useState(false);
   const [typedValue, setTypedValue] = useState('');
@@ -95,6 +111,29 @@ export default function SignatureCanvas({ onSignatureChange, label, height, type
     onSignatureChangeRef.current(trimmedSignatureDataUrl(canvas));
   }, []);
 
+  /** Draws what the box holds now: the typed name OR the strokes, never both. */
+  const redraw = useCallback(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const { width, height: boxHeight, dpr } = sizeRef.current;
+    applyCtxStyles(ctx, dpr || 1);
+    ctx.clearRect(0, 0, width, boxHeight);
+    const text = typedNameRef.current.trim();
+    if (text) {
+      drawTypedName(ctx, text, width, boxHeight);
+      return;
+    }
+    for (const stroke of strokesRef.current) {
+      if (stroke.length === 0) continue;
+      ctx.beginPath();
+      ctx.moveTo(stroke[0].x * width, stroke[0].y * boxHeight);
+      for (const point of stroke.slice(1)) ctx.lineTo(point.x * width, point.y * boxHeight);
+      ctx.stroke();
+    }
+  }, []);
+  const redrawRef = useRef(redraw);
+
   const resizeCanvas = useCallback(() => {
     const wrapper = wrapperRef.current;
     const canvas = canvasRef.current;
@@ -102,36 +141,18 @@ export default function SignatureCanvas({ onSignatureChange, label, height, type
       return;
     }
 
-    const rect = wrapper.getBoundingClientRect();
+    // The width INSIDE the borders, without the opening animation of the window: the canvas never makes its frame
+    // (and the window around it) grow.
     const dpr = window.devicePixelRatio || 1;
-    const displayWidth = Math.max(Math.floor(rect.width), 1);
+    const displayWidth = Math.max(wrapper.clientWidth, 1);
     const displayHeight = canvasHeightRef.current;
-
-    // Snapshot existing drawing before resizing (resize clears the canvas)
-    const snapshot = hasStrokeRef.current ? canvas.toDataURL('image/png') : null;
-
-    canvas.style.width = `${displayWidth}px`;
-    canvas.style.height = `${displayHeight}px`;
+    const size = sizeRef.current;
+    if (size.width === displayWidth && size.height === displayHeight && size.dpr === dpr) return;
+    sizeRef.current = { width: displayWidth, height: displayHeight, dpr };
     canvas.width = Math.floor(displayWidth * dpr);
     canvas.height = Math.floor(displayHeight * dpr);
-
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      return;
-    }
-
-    applyCtxStyles(ctx, dpr);
-    ctx.clearRect(0, 0, displayWidth, displayHeight);
-
-    if (snapshot) {
-      const image = new Image();
-      image.onload = () => {
-        ctx.drawImage(image, 0, 0, displayWidth, displayHeight);
-        // Re-apply styles after drawImage so subsequent strokes render correctly
-        applyCtxStyles(ctx, dpr);
-      };
-      image.src = snapshot;
-    }
+    canvas.style.height = `${displayHeight}px`;
+    redrawRef.current();
   }, []);
 
   // Respond to viewport breakpoint changes
@@ -203,9 +224,8 @@ export default function SignatureCanvas({ onSignatureChange, label, height, type
       // Drawing replaces a typed signature (M07/F4).
       typedNameRef.current = '';
       setTypedValue('');
-      const dpr = window.devicePixelRatio || 1;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      applyCtxStyles(ctx, dpr);
+      strokesRef.current = [];
+      redraw();
       hasStrokeRef.current = false;
       setHasStroke(false);
     }
@@ -214,9 +234,10 @@ export default function SignatureCanvas({ onSignatureChange, label, height, type
     isDrawingRef.current = true;
 
     const { x, y } = getCoordinates(event);
+    strokesRef.current.push([{ x: x / Math.max(1, sizeRef.current.width), y: y / Math.max(1, sizeRef.current.height) }]);
     ctx.beginPath();
     ctx.moveTo(x, y);
-  }, [getCoordinates]);
+  }, [getCoordinates, redraw]);
 
   const handlePointerMove = useCallback((event: React.PointerEvent<HTMLCanvasElement>) => {
     if (!isDrawingRef.current || pointerIdRef.current !== event.pointerId) {
@@ -231,6 +252,7 @@ export default function SignatureCanvas({ onSignatureChange, label, height, type
 
     event.preventDefault();
     const { x, y } = getCoordinates(event);
+    strokesRef.current.at(-1)?.push({ x: x / Math.max(1, sizeRef.current.width), y: y / Math.max(1, sizeRef.current.height) });
     ctx.lineTo(x, y);
     ctx.stroke();
 
@@ -264,15 +286,14 @@ export default function SignatureCanvas({ onSignatureChange, label, height, type
       return;
     }
 
-    const dpr = window.devicePixelRatio || 1;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    applyCtxStyles(ctx, dpr);
+    strokesRef.current = [];
+    typedNameRef.current = '';
+    redraw();
     hasStrokeRef.current = false;
     setHasStroke(false);
-    typedNameRef.current = '';
     setTypedValue('');
     onSignatureChangeRef.current(null);
-  }, []);
+  }, [redraw]);
 
   /** M07/F4: renders the typed name in the drawing area and emits that image (empty text = cleared). */
   const handleTypedName = useCallback((value: string) => {
@@ -284,33 +305,27 @@ export default function SignatureCanvas({ onSignatureChange, label, height, type
       return;
     }
 
-    const dpr = window.devicePixelRatio || 1;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    applyCtxStyles(ctx, dpr);
-    const text = value.trim();
-    if (!text) {
+    // The name replaces the drawing: the box never holds both.
+    strokesRef.current = [];
+    redraw();
+    if (!value.trim()) {
       hasStrokeRef.current = false;
       setHasStroke(false);
       onSignatureChangeRef.current(null);
       return;
     }
-
-    const width = canvas.width / dpr;
-    const heightPx = canvas.height / dpr;
-    let fontSize = Math.min(56, Math.floor(heightPx * 0.4));
-    ctx.font = `italic ${fontSize}px ${TYPED_FONT}`;
-    while (fontSize > 14 && ctx.measureText(text).width > width - 32) {
-      fontSize -= 2;
-      ctx.font = `italic ${fontSize}px ${TYPED_FONT}`;
-    }
-    ctx.fillStyle = 'rgb(17, 24, 39)';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, width / 2, heightPx / 2, width - 32);
     hasStrokeRef.current = true;
     setHasStroke(true);
     onSignatureChangeRef.current(trimmedSignatureDataUrl(canvas));
-  }, []);
+  }, [redraw]);
+
+  // The signature written from the signer's name follows that name (client report 24 Dec 2026 P2-25).
+  const sourceName = typedFromName?.value.trim() ?? '';
+  useEffect(() => {
+    if (!typedNameRef.current || !sourceName || typedNameRef.current === sourceName) return;
+    const frame = window.requestAnimationFrame(() => handleTypedName(sourceName));
+    return () => window.cancelAnimationFrame(frame);
+  }, [handleTypedName, sourceName]);
 
   return (
     <div className="space-y-3">

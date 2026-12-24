@@ -45,6 +45,7 @@ export type QuoteTermsSource = {
   /** Client list 23 Dec 2026 §2: references of the tender this quote answers. */
   tenderReference?: string | null;
   tenderLot?: string | null;
+  leadTime?: string | null;
   plannedStartDate?: string | Date | null;
   plannedEndDate?: string | Date | null;
   paymentSchedule?: Array<{ label?: string | null; percent: number; type?: PaymentStepType | null }> | null;
@@ -59,6 +60,7 @@ export type QuoteTermsState = {
   siteAddress: string;
   tenderReference: string;
   tenderLot: string;
+  leadTime: string;
   plannedStartDate: string;
   plannedEndDate: string;
   billToClientId: string;
@@ -73,6 +75,7 @@ export type QuoteTermsPayload = {
   siteAddress: string | null;
   tenderReference: string | null;
   tenderLot: string | null;
+  leadTime: string | null;
   plannedStartDate: string | null;
   plannedEndDate: string | null;
   billToClientId: string | null;
@@ -97,13 +100,14 @@ export function termsFromQuote(source: QuoteTermsSource | null | undefined): Quo
     siteAddress: source?.siteAddress ?? '',
     tenderReference: source?.tenderReference ?? '',
     tenderLot: source?.tenderLot ?? '',
+    leadTime: source?.leadTime ?? '',
     plannedStartDate: isoDay(source?.plannedStartDate),
     plannedEndDate: isoDay(source?.plannedEndDate),
     billToClientId: source?.billToClientId ?? '',
     paymentSchedule: (source?.paymentSchedule ?? []).map((step) => ({ label: step.label ?? '', percent: percentText(step.percent), type: step.type ?? paymentStepTypeOfLabel(step.label) })),
-    retentionPercent: source?.retentionPercent ? percentText(source.retentionPercent) : '0',
+    retentionPercent: source?.retentionPercent ? percentText(source.retentionPercent) : '',
     retentionMonths: String(source?.retentionMonths ?? 12),
-    globalDiscountPercent: source?.globalDiscountPercent ? percentText(source.globalDiscountPercent) : '0',
+    globalDiscountPercent: source?.globalDiscountPercent ? percentText(source.globalDiscountPercent) : '',
   };
 }
 
@@ -158,6 +162,7 @@ export function termsPayload(state: QuoteTermsState): QuoteTermsPayload {
     siteAddress: state.siteAddress.trim() || null,
     tenderReference: state.tenderReference.trim() || null,
     tenderLot: state.tenderLot.trim() || null,
+    leadTime: state.leadTime.trim() || null,
     plannedStartDate: state.plannedStartDate || null,
     plannedEndDate: state.plannedEndDate || null,
     billToClientId: state.billToClientId || null,

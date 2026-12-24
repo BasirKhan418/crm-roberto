@@ -4,11 +4,25 @@ import * as React from "react"
 import { Drawer as DrawerPrimitive } from "vaul"
 
 import { cn } from "@/lib/utils"
+import { useWindowGuard, useWindowGuardRef, WindowGuardProvider, type WindowGuardOption } from "@/components/ui/window-guard"
 
+/** `guard`: see components/ui/window-guard.tsx (asks before closing a window that was changed). */
 function Drawer({
+  open,
+  defaultOpen,
+  onOpenChange,
+  guard,
+  children,
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Root>) {
-  return <DrawerPrimitive.Root data-slot="drawer" {...props} />
+}: React.ComponentProps<typeof DrawerPrimitive.Root> & { guard?: WindowGuardOption }) {
+  const state = useWindowGuard({ open, defaultOpen, onOpenChange, guard })
+  return (
+    <WindowGuardProvider attach={state.attach}>
+      <DrawerPrimitive.Root data-slot="drawer" {...props} open={state.open} onOpenChange={state.onOpenChange}>
+        {children}
+      </DrawerPrimitive.Root>
+    </WindowGuardProvider>
+  )
 }
 
 function DrawerTrigger({
@@ -48,12 +62,15 @@ function DrawerOverlay({
 function DrawerContent({
   className,
   children,
+  ref,
   ...props
 }: React.ComponentProps<typeof DrawerPrimitive.Content>) {
+  const contentRef = useWindowGuardRef(ref)
   return (
     <DrawerPortal data-slot="drawer-portal">
       <DrawerOverlay />
       <DrawerPrimitive.Content
+        ref={contentRef}
         data-slot="drawer-content"
         className={cn(
           "group/drawer-content fixed z-50 flex h-auto max-h-(--app-viewport-height) flex-col overflow-hidden bg-popover text-sm text-popover-foreground data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=bottom]:bottom-0 data-[vaul-drawer-direction=bottom]:mt-24 data-[vaul-drawer-direction=bottom]:max-h-[calc(var(--app-viewport-height)-0.75rem-var(--app-safe-area-bottom))] data-[vaul-drawer-direction=bottom]:rounded-t-xl data-[vaul-drawer-direction=bottom]:border-t data-[vaul-drawer-direction=bottom]:pb-[calc(var(--app-safe-area-bottom)+var(--app-keyboard-inset-height))] data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=left]:h-(--app-viewport-height) data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=left]:rounded-r-xl data-[vaul-drawer-direction=left]:border-r data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=right]:h-(--app-viewport-height) data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=right]:rounded-l-xl data-[vaul-drawer-direction=right]:border-l data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[calc(var(--app-viewport-height)-0.75rem-var(--app-safe-area-top))] data-[vaul-drawer-direction=top]:rounded-b-xl data-[vaul-drawer-direction=top]:border-b data-[vaul-drawer-direction=top]:pt-(--app-safe-area-top) scroll-pb-[calc(5rem+var(--app-keyboard-inset-height))] data-[vaul-drawer-direction=left]:sm:max-w-sm data-[vaul-drawer-direction=right]:sm:max-w-sm",

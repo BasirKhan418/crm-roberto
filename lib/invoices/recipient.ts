@@ -70,7 +70,9 @@ export function isValidRecipientEmail(value: string | null | undefined): boolean
  */
 export async function resolveInvoiceRecipients(
   invoice: InvoiceRecipientSource & { _id?: mongoose.Types.ObjectId | string | null },
-  override?: string | null
+  override?: string | null,
+  /** The copies chosen in the window (an empty list = none). */
+  overrideCc?: readonly string[] | null
 ): Promise<{ to: string; cc: string[] }> {
   let last: { to: string; cc: string[] } | null = null;
   if (invoice._id && invoice.companyId) {
@@ -86,6 +88,6 @@ export async function resolveInvoiceRecipients(
     }
   }
   const to = clean(override) || last?.to || (await resolveInvoiceRecipientEmail(invoice));
-  const cc = [...new Set((last?.cc ?? []).map((email) => email.toLowerCase()))].filter((email) => email && email !== to.toLowerCase());
+  const cc = [...new Set((overrideCc ? overrideCc.map(clean).filter(Boolean) : (last?.cc ?? [])).map((email) => email.toLowerCase()))].filter((email) => email && email !== to.toLowerCase());
   return { to, cc };
 }
