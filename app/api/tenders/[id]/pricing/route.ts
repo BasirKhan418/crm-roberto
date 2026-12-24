@@ -21,7 +21,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     const { id } = await params;
     const parsed = tenderPricingSettingsSchema.safeParse(await readJson(request));
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
-    const result = await saveTenderPricingSettings({ companyId: auth.companyObjectId, id, actorId: auth.user.id, input: parsed.data });
+    const result = await saveTenderPricingSettings({ companyId: auth.companyObjectId, id, actorId: auth.user.id, input: parsed.data, confirmSentChange: parsed.data.confirmSentChange });
     if (!result.success) return tenderFailureResponse(result);
     return NextResponse.json({ success: true, tender: toTenderView(result.data) });
   } catch (error) {

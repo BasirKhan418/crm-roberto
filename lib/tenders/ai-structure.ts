@@ -24,8 +24,12 @@ export function tenderAiModel(): string {
 export function shouldUseAi(params: { aiEnabled: boolean; sourceType: TenderSourceType; drafts: readonly DraftRow[]; headerDetected: boolean }): boolean {
   if (!params.aiEnabled) return false;
   if (params.sourceType === "pdf_scan" || params.sourceType === "image") return true;
-  if (!params.headerDetected) return true;
   const withIssues = params.drafts.filter((row) => row.issues.length > 0).length;
+  // Client report 24 Dec 2026 P1-02: a bordereau without column titles whose positions were all read by their own shape
+  // (number … unit and quantity) needs no AI.
+  const items = params.drafts.filter((row) => row.kind === "item");
+  const readByShape = items.length > 0 && items.every((row) => row.quantityLineIndex !== undefined);
+  if (!params.headerDetected && !readByShape) return true;
   return params.drafts.length > 0 && withIssues / params.drafts.length > AI_ISSUE_RATIO;
 }
 

@@ -7,6 +7,7 @@ import { fetchJson, type ApiError } from '@/hooks/useCustomFields';
 import { isTenderPolling, TENDER_POLL_MS } from '@/hooks/useTenders';
 import type { TenderIssueCode, TenderRowKind, TenderSourceType, TenderStatus } from '@/lib/tenders/constants';
 import type { TenderDocumentInfo } from '@/lib/tenders/document-info';
+import type { SentOffer } from '@/lib/tenders/sent-offer';
 import type { TenderZone } from '@/lib/tenders/zones';
 import type { TenderResponseView } from '@/db/repository/tender-response';
 
@@ -25,7 +26,7 @@ export type TenderRow = {
   quantity: number | null;
   unitPriceExcludingTax: number | null;
   vatRate: number | null;
-  sourceRef: { page?: number | null; sheet?: string | null; cell?: string | null; line?: number | null; bbox?: number[] };
+  sourceRef: { page?: number | null; sheet?: string | null; cell?: string | null; line?: number | null; bbox?: number[]; boxes?: number[][]; quantityPage?: number | null };
   confidence: number;
   issues: TenderIssueCode[];
   editedByUser: boolean;
@@ -46,6 +47,9 @@ export type TenderRow = {
 
 /** GET /api/tenders/[id] (toTenderView: no storage key, no extraction snapshot). */
 export type TenderDetail = {
+  /** Client report 24 Dec 2026 P1-05: prices of the last offer sent; `sentOfferUnlockedAt`: changing them was confirmed. */
+  sentOffer?: SentOffer | null;
+  sentOfferUnlockedAt?: string | null;
   _id: string;
   title: string;
   clientId: string | null;

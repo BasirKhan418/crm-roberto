@@ -9,7 +9,7 @@ import { MoneyInput, TextCommitInput } from '@/components/tenders/respond/fields
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { zoneText, type PricingRow, type TenderPricing } from '@/lib/tenders/pricing';
-import { clampZoneBox, ROW_ZONE_KINDS, TENDER_ZONE_KINDS, type TenderZone, type TenderZoneKind } from '@/lib/tenders/zones';
+import { clampZoneBox, ROW_ZONE_KINDS, TENDER_ZONE_KINDS, USER_DELETED, ZONE_TEXT_MAX, ZONE_TEXT_RATIO, type TenderZone, type TenderZoneKind } from '@/lib/tenders/zones';
 import { cn } from '@/lib/utils';
 
 type Locale = 'en' | 'fr';
@@ -65,7 +65,33 @@ export type ZoneLayerProps = {
   t: T;
   /** Kinds offered by « Ajouter une zone » (default: all). The GC statement template (§4.2) only uses free text. */
   zoneKinds?: readonly TenderZoneKind[];
+  /**
+   * Client report 24 Dec 2026 P2-10: the figures a zone can be linked to (general contractor's statement). The list of
+   * « Nouvelle zone » then offers them, and a linked zone shows its figure.
+   */
+  linkedValues?: ReadonlyArray<{ key: string; label: string; value: string; numeric: boolean }>;
 };
+
+/** Size of the text of a zone on the page, in points: the rule of the stamped PDF (lib/tenders/priced-file.ts fitFontSize). */
+function stampedSize(text: string, width: number, height: number, preferred: number | null): number {
+  // Helvetica: digits and letters are about 0.5 em wide, dots and spaces half of that.
+  const em = Array.from(text).reduce((sum, char) => sum + (/[.,:;'’ \u00a0\u202filjt]/.test(char) ? 0.28 : 0.55), 0);
+  return Math.max(4, Math.min(preferred ?? ZONE_TEXT_MAX, height * ZONE_TEXT_RATIO, em > 0 ? (width - 2) / em : ZONE_TEXT_MAX));
+}
+
+/**
+ * Client report 24 Dec 2026 P3-01: a box added by hand lines up with the fields of its line. The nearest detected or
+ * placed box at the height of the click gives its height and position; without one, the usual height of the page.
+ */
+function snappedBox(at: { x: number; y: number }, width: number, pageZones: readonly TenderZone[]): [number, number, number, number] {
+  const near = pageZones
+    .map((zone) => ({ zone, distance: Math.abs(zone.bbox[1] + zone.bbox[3] / 2 - at.y) }))
+    .sort((a, b) => a.distance - b.distance)[0];
+  if (near && near.distance <= Math.max(10, near.zone.bbox[3])) return [at.x, near.zone.bbox[1], width, near.zone.bbox[3]];
+  const heights = pageZones.map((zone) => zone.bbox[3]).sort((a, b) => a - b);
+  const height = heights.length > 0 ? heights[Math.floor(heights.length / 2)] : 11;
+  return [at.x, at.y - height / 2, width, height];
+}
 
 function PageCanvas({ pdf, page, scale }: { pdf: PdfDocument; page: number; scale: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -204,8 +230,22 @@ function inputBox(style: { left: number; top: number; width: number; height: num
 }
 
 function PageWithZones({ page, size: pageSize, scale, layer, children }: { page: number; size: PageSize; scale: number; layer: ZoneLayerProps; children: React.ReactNode }) {
-  const { zones, onZonesChange, rowsById, pricing, itemRows, editable, editZones, selectedRowId, onSelectRow, onPrice, onProduct, locale, t } = layer;
+  const { zones, onZonesChange, rowsById, pricing, itemRows, editable, editZones, selectedRowId, onSelectRow, onPrice, onProduct, locale, t, linkedValues } = layer;
+  const isDeleted = (zone: TenderZone) => Boolean(zone.rowId && rowsById.get(zone.rowId)?.hidden);
   const pageZones = useMemo(() => zones.filter((zone) => zone.page === page), [zones, page]);
+  // Client report 24 Dec 2026 §3: the lines taken out of the offer, struck in red as on the PDF.
+  const strikes = useMemo(
+    () =>
+      [...rowsById.values()].flatMap((row) => {
+        if (!row.hidden || row.hiddenReason !== USER_DELETED) return [];
+        const boxes = (row.sourceRef as { boxes?: number[][] } | null)?.boxes ?? [];
+        return boxes.filter((box) => box[0] === page).map((box, index) => ({ key: `${row.rowId}-${index}`, box }));
+      }),
+    [page, rowsById],
+  );
+  const linkedOf = (zone: TenderZone) => (zone.valueKey ? linkedValues?.find((entry) => entry.key === zone.valueKey) : undefined);
+  const shownText = (zone: TenderZone) => (zone.valueKey ? (linkedOf(zone)?.value ?? '') : (zoneText(zone, rowsById, pricing) ?? ''));
+  const isNumeric = (zone: TenderZone) => NUMERIC_KINDS.has(zone.kind) || Boolean(linkedOf(zone)?.numeric);
   const size = { width: shownWidth(pageSize, page, zones), height: pageSize.height };
   const [drag, setDrag] = useState<(Drag & { bbox: [number, number, number, number]; live: [number, number, number, number] }) | null>(null);
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
@@ -282,14 +322,28 @@ function PageWithZones({ page, size: pageSize, scale, layer, children }: { page:
         aria-label={t('page', { page })}
         role="group"
       >
+        {strikes.map(({ key, box }) => (
+          <span
+            key={key}
+            aria-hidden
+            data-testid="zone-strike"
+            className="pointer-events-none absolute bg-red-600"
+            style={{ left: box[1] * scale, top: (box[2] + box[4] * 0.65) * scale, width: box[3] * scale, height: Math.max(1, box[4] * 0.09 * scale) }}
+          />
+        ))}
         {pageZones.map((zone) => {
+          // Nothing is written for a deleted line: its boxes come back when it is restored.
+          if (isDeleted(zone)) return null;
           const box = drag?.zoneId === zone.zoneId ? drag.live : zone.bbox;
           const style = { left: box[0] * scale, top: box[1] * scale, width: box[2] * scale, height: box[3] * scale };
           // Inputs stay readable (min 8 px); computed values shrink to fit like on the stamped PDF (lib/tenders/priced-file.ts).
-          const fontSize = Math.max(8, Math.min(14, box[3] * scale * 0.72));
+          const shown = shownText(zone);
+          const fontSize = Math.max(8, stampedSize(shown, box[2], box[3], zone.fontSize) * scale);
           const row = zone.rowId ? rowsById.get(zone.rowId) : undefined;
           const highlighted = Boolean(row && row.rowId === selectedRowId);
-          const label = `${t(`zoneKinds.${zone.kind}`)}${row?.number ? ` ${row.number}` : ''}`;
+          const label = linkedOf(zone)?.label ?? `${t(`zoneKinds.${zone.kind}`)}${row?.number ? ` ${row.number}` : ''}`;
+          // Client report 24 Dec 2026 P2-01: « 8.2 · Prix unitaire · 62,00 » in each box.
+          const caption = [row?.number, linkedOf(zone)?.label ?? t(`zoneKinds.${zone.kind}`), shown || null].filter(Boolean).join(' · ');
           if (editZones && editable) {
             const selected = selectedZoneId === zone.zoneId;
             return (
@@ -299,7 +353,7 @@ function PageWithZones({ page, size: pageSize, scale, layer, children }: { page:
                 tabIndex={0}
                 aria-label={label}
                 aria-pressed={selected}
-                title={label}
+                title={caption}
                 data-testid={`zone-${zone.kind}-${zone.zoneId}`}
                 className={cn(
                   'absolute cursor-move touch-none rounded-[2px] border border-dashed border-blue-600 bg-blue-500/15',
@@ -307,10 +361,18 @@ function PageWithZones({ page, size: pageSize, scale, layer, children }: { page:
                   highlighted && 'bg-amber-300/40'
                 )}
                 style={style}
+                data-caption={caption}
                 onPointerDown={(event) => startDrag(event, zone, 'move')}
                 onFocus={() => setSelectedZoneId(zone.zoneId)}
                 onKeyDown={(event) => onZoneKey(event, zone)}
               >
+                <span
+                  className={cn('pointer-events-none absolute inset-0 flex items-center overflow-hidden px-0.5 leading-none whitespace-nowrap text-blue-950 select-none', selected && 'z-10 overflow-visible')}
+                  style={{ fontSize: Math.max(8, Math.min(12, box[3] * scale * 0.8)) }}
+                  data-testid={`zone-caption-${zone.zoneId}`}
+                >
+                  <span className={cn('truncate', selected && 'rounded bg-blue-50 px-1 py-0.5 shadow-sm ring-1 ring-blue-300')}>{caption}</span>
+                </span>
                 <span
                   className="absolute -right-1.5 -bottom-1.5 size-3 cursor-nwse-resize rounded-sm border border-white bg-blue-600"
                   onPointerDown={(event) => startDrag(event, zone, 'resize')}
@@ -371,7 +433,7 @@ function PageWithZones({ page, size: pageSize, scale, layer, children }: { page:
               </span>
             );
           }
-          if (zone.kind === 'free_text') {
+          if (zone.kind === 'free_text' && !zone.valueKey) {
             return (
               <span key={zone.zoneId} className="contents" {...typing}>
               <TextCommitInput
@@ -385,9 +447,9 @@ function PageWithZones({ page, size: pageSize, scale, layer, children }: { page:
               </span>
             );
           }
-          const text = zoneText(zone, rowsById, pricing);
-          // Helvetica-like digits/letters are about 0.55 em wide: the whole value fits the zone's width.
-          const fitted = text ? Math.max(4, Math.min(box[3] * scale * 0.72, 14, (box[2] * scale - 4) / (text.length * 0.55))) : fontSize;
+          const text = shown;
+          // Same size as on the stamped PDF.
+          const fitted = stampedSize(text, box[2], box[3], zone.fontSize) * scale;
           return (
             <div
               key={zone.zoneId}
@@ -395,13 +457,13 @@ function PageWithZones({ page, size: pageSize, scale, layer, children }: { page:
               data-testid={`zone-value-${zone.kind}-${zone.zoneId}`}
               className={cn(
                 'pointer-events-none absolute flex items-center overflow-hidden rounded-[2px] border border-dashed border-blue-400/70 px-0.5 leading-none whitespace-nowrap text-blue-900 dark:text-blue-100',
-                NUMERIC_KINDS.has(zone.kind) ? 'justify-end' : 'justify-start',
+                isNumeric(zone) ? 'justify-end' : 'justify-start',
                 text ? 'bg-white/85 dark:bg-slate-900/85' : 'bg-blue-500/10',
                 highlighted && 'border-amber-500 bg-amber-100/90'
               )}
               style={{ ...style, fontSize: fitted }}
             >
-              {text ?? ''}
+              {text}
             </div>
           );
         })}
@@ -413,6 +475,8 @@ function PageWithZones({ page, size: pageSize, scale, layer, children }: { page:
             size={size}
             itemRows={itemRows}
             defaultRowId={selectedRowId}
+            pageZones={pageZones}
+            linkedValues={linkedValues}
             kinds={layer.zoneKinds ?? TENDER_ZONE_KINDS}
             t={t}
             onCancel={() => setAdding(null)}
@@ -435,6 +499,8 @@ function AddZonePopover({
   size,
   itemRows,
   defaultRowId,
+  pageZones,
+  linkedValues,
   kinds,
   t,
   onCancel,
@@ -446,16 +512,21 @@ function AddZonePopover({
   size: PageSize;
   itemRows: PricingRow[];
   defaultRowId: string | null;
+  pageZones: readonly TenderZone[];
+  linkedValues?: ZoneLayerProps['linkedValues'];
   kinds: readonly TenderZoneKind[];
   t: T;
   onCancel: () => void;
   onAdd: (zone: TenderZone) => void;
 }) {
   const [kind, setKind] = useState<TenderZoneKind>(kinds[0] ?? 'unit_price');
-  const [rowId, setRowId] = useState<string>(defaultRowId && itemRows.some((row) => row.rowId === defaultRowId) ? defaultRowId : (itemRows[0]?.rowId ?? ''));
+  // Client report 24 Dec 2026 P2-01: only the position chosen in the table; none otherwise.
+  const [rowId, setRowId] = useState<string>(defaultRowId && itemRows.some((row) => row.rowId === defaultRowId) ? defaultRowId : '');
+  const [valueKey, setValueKey] = useState('');
+  const linked = linkedValues?.find((entry) => entry.key === valueKey);
   const [text, setText] = useState('');
   const needsRow = (ROW_ZONE_KINDS as readonly string[]).includes(kind);
-  const valid = needsRow ? Boolean(rowId) : kind !== 'free_text' || text.trim().length > 0;
+  const valid = needsRow ? Boolean(rowId) : kind !== 'free_text' || Boolean(linked) || text.trim().length > 0;
   const left = Math.min(at.x * scale, size.width * scale - 260);
   const top = Math.min(at.y * scale + 8, size.height * scale - 200);
   // Zoomed in, the page is wider than the viewer: bring the whole popover into view and focus its first field.
@@ -476,6 +547,21 @@ function AddZonePopover({
       data-testid="respond-add-zone"
     >
       <p className="text-sm font-semibold">{t('addZoneTitle')}</p>
+      {linkedValues ? (
+        <div className="space-y-1">
+          <Label htmlFor="add-zone-value" className="text-xs">
+            {t('zoneKind')}
+          </Label>
+          <select id="add-zone-value" className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={valueKey} onChange={(event) => setValueKey(event.target.value)} data-testid="respond-add-zone-value">
+            <option value="">{t('zoneKinds.free_text')}</option>
+            {linkedValues.map((entry) => (
+              <option key={entry.key} value={entry.key}>
+                {[entry.label, entry.value].filter(Boolean).join(' · ')}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : (
       <div className="space-y-1">
         <Label htmlFor="add-zone-kind" className="text-xs">
           {t('zoneKind')}
@@ -488,12 +574,14 @@ function AddZonePopover({
           ))}
         </select>
       </div>
+      )}
       {needsRow ? (
         <div className="space-y-1">
           <Label htmlFor="add-zone-row" className="text-xs">
             {t('zoneRow')}
           </Label>
           <select id="add-zone-row" className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={rowId} onChange={(event) => setRowId(event.target.value)}>
+            <option value="">{t('zoneRowChoose')}</option>
             {itemRows.map((row) => (
               <option key={row.rowId} value={row.rowId}>
                 {[row.number, (row.description ?? '').slice(0, 50)].filter(Boolean).join(' · ')}
@@ -502,7 +590,7 @@ function AddZonePopover({
           </select>
         </div>
       ) : null}
-      {kind === 'free_text' ? (
+      {kind === 'free_text' && !linked ? (
         <div className="space-y-1">
           <Label htmlFor="add-zone-text" className="text-xs">
             {t('zoneText')}
@@ -520,16 +608,17 @@ function AddZonePopover({
           disabled={!valid}
           data-testid="respond-add-zone-confirm"
           onClick={() => {
-            const [width, height] = DEFAULT_ZONE[kind];
+            const [width] = linked ? [linked.numeric ? 80 : 160] : DEFAULT_ZONE[kind];
             onAdd({
               zoneId: crypto.randomUUID(),
               rowId: needsRow ? rowId : null,
               kind,
               page,
-              bbox: clampZoneBox([at.x, at.y - height / 2, width, height], size),
+              bbox: clampZoneBox(snappedBox(at, width, pageZones), size),
               userPlaced: true,
               fontSize: null,
-              text: kind === 'free_text' ? text.trim() : null,
+              text: kind === 'free_text' && !linked ? text.trim() : null,
+              ...(linked ? { valueKey: linked.key } : {}),
             });
           }}
         >

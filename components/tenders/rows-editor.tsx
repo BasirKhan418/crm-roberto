@@ -8,8 +8,10 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalList
 import { CSS } from '@dnd-kit/utilities';
 import { AlertTriangleIcon, ArrowDownIcon, ArrowUpIcon, CheckCircle2Icon, EyeIcon, EyeOffIcon, GripVerticalIcon, LocateIcon, MergeIcon, MoreHorizontalIcon, RotateCcwIcon, ScissorsIcon, Trash2Icon } from 'lucide-react';
 
+import { DELETED_ROW_CLASS, lineDeletionText, LotDeletionButton, type LineDeletion } from '@/components/tenders/LineDeletion';
 import { sortableAccessibility } from '@/components/dnd/sortable-accessibility';
 import { Button } from '@/components/ui/button';
+import { selectOnReach } from '@/components/ui/numeric-select';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,6 +40,7 @@ import {
   parseVatInput,
   removeRow,
   rowMention,
+  isDeletedRow,
   rowTotalCents,
   setRowKind,
   splitPoint,
@@ -66,7 +69,7 @@ export function reviewRowHeight(row: Pick<EditorRow, 'issues' | 'hidden'> & Part
   return row.issues.length > 0 || row.hidden || missingQuantity || option ? REVIEW_ROW_NOTE_HEIGHT : REVIEW_ROW_HEIGHT;
 }
 
-const GRID_COLUMNS = 'grid-cols-[32px_60px_minmax(0,1fr)_104px_72px_92px_56px_96px_36px]';
+const GRID_COLUMNS = 'grid-cols-[24px_32px_60px_minmax(0,1fr)_104px_72px_92px_56px_96px_36px]';
 const OVERSCAN = 8;
 const EDITABLE_KINDS: TenderRowKind[] = ['item', 'section', 'note'];
 
@@ -95,6 +98,7 @@ function NumberCell({
     <input
       {...props}
       inputMode="decimal"
+      {...selectOnReach(props)}
       autoComplete="off"
       value={text}
       aria-invalid={invalid || props['aria-invalid'] === true}
@@ -140,6 +144,13 @@ type RowProps = {
   onAction: (rowId: string, action: RowAction) => void;
   onSelect: (rowId: string) => void;
   onCaret: (rowId: string, caret: number) => void;
+  /** Ticked for « Supprimer les lignes » / « Rétablir ». */
+  checked: boolean;
+  onToggle: (rowId: string, on: boolean) => void;
+  /** Set on the titles of lots only (the memo keeps the other rows still). */
+  deletion: LineDeletion | null;
+  /** VAT of the offer, applied to the articles without a rate of their own. */
+  defaultVat: string;
 };
 
 export type RowAction =
@@ -152,6 +163,7 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: row.rowId, disabled: !props.draggable });
   const n = index + 1;
   const item = row.kind === 'item';
+  const deleted = isDeletedRow(row);
   const disabled = !editable || row.hidden;
   const indent = Math.min(row.level, 6) * 12;
   const id = (field: string) => `review-${field}-${row.rowId}`;
@@ -280,6 +292,7 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
       id={id('vat')}
       className={cn(inputClass, 'text-right tabular-nums')}
       value={row.vatRate}
+      placeholder={props.defaultVat}
       locale={locale}
       format={(value, current) => formatDecimalInput(value, current, 2)}
       parse={parseVatInput}
@@ -307,9 +320,14 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
     row.issues.length > 0 || props.missingQuantity || row.hidden || option ? (
       <div className="flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap" data-testid={`review-row-issues-${row.rowId}`}>
         {row.hidden ? (
-          <span className="truncate rounded bg-muted px-1.5 text-[11px] font-medium text-foreground/80">
+          <span className={cn('truncate rounded px-1.5 text-[11px] font-medium', deleted ? 'bg-red-100 text-red-800 dark:bg-red-900/60 dark:text-red-100' : 'bg-muted text-foreground/80')}>
             {row.hiddenReason ? t(`hiddenReason_${row.hiddenReason}`) : t('hiddenBadge')}
           </span>
+        ) : null}
+        {deleted && editable ? (
+          <button type="button" className="shrink-0 rounded border border-red-300 px-1.5 text-[11px] font-medium text-foreground hover:bg-background" onClick={() => props.onAction(row.rowId, { type: 'restore' })} data-testid={`review-row-restore-${row.rowId}`}>
+            {lineDeletionText(locale, 'restore')}
+          </button>
         ) : null}
         {option ? (
           <span className="inline-flex items-center gap-1 rounded bg-sky-100 px-1.5 text-[11px] font-medium text-sky-900 dark:bg-sky-900/60 dark:text-sky-100" title={t('optionHint')} data-testid={`review-row-option-${row.rowId}`}>
@@ -375,6 +393,21 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
   ) : (
     <span className="size-8 shrink-0" aria-hidden />
   );
+
+  const checkbox = editable && (!row.hidden || deleted) ? (
+    <input
+      type="checkbox"
+      className="size-4 accent-primary"
+      checked={props.checked}
+      aria-label={lineDeletionText(locale, 'select', { n: row.number ?? n })}
+      onChange={(event) => props.onToggle(row.rowId, event.target.checked)}
+      onClick={(event) => event.stopPropagation()}
+      data-testid={`review-row-select-${row.rowId}`}
+    />
+  ) : (
+    <span className="size-4 shrink-0" aria-hidden />
+  );
+  const lotButton = row.kind === 'section' && editable && props.deletion && (!row.hidden || deleted) ? <LotDeletionButton deletion={props.deletion} row={row} /> : null;
 
   const menu = (
     <DropdownMenu>
@@ -472,7 +505,9 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
       className={cn(
         'border-b bg-card px-1',
         props.selected && 'bg-sky-50 ring-1 ring-sky-300 ring-inset dark:bg-sky-950/40',
-        row.hidden && 'opacity-60',
+        row.hidden && !deleted && 'opacity-60',
+        // Client report 24 Dec 2026 §3: struck red text on a light red background, everywhere in the line.
+        deleted && `${DELETED_ROW_CLASS} no-underline [&_input]:text-red-700 [&_input]:line-through [&_input]:opacity-100 dark:[&_input]:text-red-300`,
         props.invalid && 'bg-rose-50 dark:bg-rose-950/30'
       )}
       onFocusCapture={() => props.onSelect(row.rowId)}
@@ -486,9 +521,11 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
       {compact ? (
         <div role="gridcell" className="flex h-full flex-col gap-1.5 py-2">
           <div className="flex items-center gap-1.5">
+            {checkbox}
             {handle}
             <div className="w-24">{numberInput}</div>
             <span className="flex-1 truncate text-xs text-muted-foreground">{translate(locale, `quoteStructure.kind.${row.kind}`)}</span>
+            {lotButton}
             {menu}
           </div>
           <div style={{ paddingLeft: indent }}>{description}</div>
@@ -516,17 +553,26 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
         </div>
       ) : (
         <div className={cn('grid h-full items-start gap-1.5 py-1.5', GRID_COLUMNS)}>
+          <div role="gridcell" className="flex h-8 items-center justify-center">{checkbox}</div>
           <div role="gridcell">{handle}</div>
           <div role="gridcell">{numberInput}</div>
           <div role="gridcell" className="min-w-0 space-y-1" style={{ paddingLeft: indent }}>
             {description}
             {issues}
           </div>
-          <div role="gridcell">{item ? unit : null}</div>
-          <div role="gridcell">{quantity}</div>
-          <div role="gridcell">{price}</div>
-          <div role="gridcell">{vat}</div>
-          <div role="gridcell" className="pt-1.5">{totalCell}</div>
+          {lotButton ? (
+            <div role="gridcell" className="col-span-5 flex h-8 items-center justify-end">
+              {lotButton}
+            </div>
+          ) : (
+            <>
+              <div role="gridcell">{item ? unit : null}</div>
+              <div role="gridcell">{quantity}</div>
+              <div role="gridcell">{price}</div>
+              <div role="gridcell">{vat}</div>
+              <div role="gridcell" className="pt-1.5">{totalCell}</div>
+            </>
+          )}
           <div role="gridcell">{menu}</div>
         </div>
       )}
@@ -554,6 +600,8 @@ export function RowsEditor({
   onReset,
   onLocate,
   newRowId,
+  deletion,
+  defaultVatRate,
 }: {
   rows: EditorRow[];
   editable: boolean;
@@ -569,6 +617,9 @@ export function RowsEditor({
   onReset: (rowId: string) => void;
   onLocate: (rowId: string) => void;
   newRowId: () => string;
+  deletion: LineDeletion;
+  /** VAT of the offer (shown in grey on the articles without their own rate). */
+  defaultVatRate: number;
 }) {
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `tenders.review.ui.${key}`, vars);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -672,7 +723,7 @@ export function RowsEditor({
         case 'hide':
           return onChange(updateRow(current, rowId, { hidden: true }));
         case 'restore':
-          return onChange(updateRow(current, rowId, { hidden: false }));
+          return onChange(updateRow(current, rowId, { hidden: false, hiddenReason: null }));
         case 'verify':
           return onChange(updateRow(current, rowId, { verified: true }));
         case 'unverify':
@@ -693,6 +744,12 @@ export function RowsEditor({
   );
 
   const onCaret = useCallback((rowId: string, caret: number) => carets.current.set(rowId, caret), []);
+  const toggleRef = useRef(deletion.toggle);
+  useEffect(() => {
+    toggleRef.current = deletion.toggle;
+  });
+  const onToggle = useCallback((rowId: string, on: boolean) => toggleRef.current(rowId, on), []);
+  const defaultVat = formatDecimalInput(defaultVatRate, locale, 2);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   function onDragEnd(event: DragEndEvent) {
@@ -709,7 +766,7 @@ export function RowsEditor({
       <HorizontalScrollArea
         rootClassName="min-h-0 flex-1"
         className="h-full overflow-auto overscroll-contain"
-        contentClassName={compact ? undefined : 'min-w-[820px]'}
+        contentClassName={compact ? undefined : 'min-w-[850px]'}
         arrowsAt="top"
         labels={{ left: t('scrollLeft'), right: t('scrollRight') }}
         viewportRef={scrollRef}
@@ -720,6 +777,18 @@ export function RowsEditor({
       <div role="grid" aria-rowcount={display.length + 1} aria-label={t('lines')}>
       {compact ? null : (
         <div ref={headerRef} role="row" aria-rowindex={1} className={cn('sticky top-0 z-10 grid gap-1.5 border-b bg-muted px-1 py-2 text-xs font-semibold whitespace-nowrap text-foreground/80', GRID_COLUMNS)}>
+          <span role="columnheader" className="flex justify-center">
+            {editable ? (
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                aria-label={lineDeletionText(locale, 'selectAll')}
+                checked={deletion.selected.size > 0 && rows.every((row) => (row.hidden && !isDeletedRow(row)) || deletion.selected.has(row.rowId))}
+                onChange={(event) => deletion.toggleAll(event.target.checked)}
+                data-testid="review-select-all"
+              />
+            ) : null}
+          </span>
           <span role="columnheader" aria-hidden />
           <span role="columnheader">{t('colNumber')}</span>
           <span role="columnheader">{t('colDescription')}</span>
@@ -788,6 +857,10 @@ export function RowsEditor({
                       onAction={onAction}
                       onSelect={onSelect}
                       onCaret={onCaret}
+                      checked={deletion.selected.has(row.rowId)}
+                      onToggle={onToggle}
+                      deletion={row.kind === 'section' ? deletion : null}
+                      defaultVat={defaultVat}
                     />
                   );
                 })}

@@ -1,11 +1,13 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import useSWR from 'swr';
 
 import { Loader2Icon, PaperclipIcon, SendIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { SentOfferComparison } from '@/components/tenders/SentOfferConfirm';
 import { RecipientsField } from '@/components/send/RecipientsField';
 import { SendHistoryPanel, useSendPrefill } from '@/components/send/SendHistoryPanel';
 import { Button } from '@/components/ui/button';
@@ -52,6 +54,9 @@ export function AnswerSendDialog({
   onOpenChange,
   tender,
   onSent,
+  uncheckedCount,
+  missingPrices,
+  onShowPositions,
   t,
   locale,
 }: {
@@ -59,6 +64,10 @@ export function AnswerSendDialog({
   onOpenChange: (open: boolean) => void;
   tender: TenderDetail;
   onSent: () => Promise<void> | void;
+  /** Lines nobody checked yet, and positions without a price. */
+  uncheckedCount: number;
+  missingPrices: number;
+  onShowPositions: () => void;
   t: T;
   locale: Locale;
 }) {
@@ -72,9 +81,19 @@ export function AnswerSendDialog({
     if (!edited && prefill.to) setRecipients({ to: prefill.to, cc: prefill.cc });
   }
   const [subject, setSubject] = useState(() => t('subjectDefault', { title: tender.title }));
-  const [message, setMessage] = useState(() => t('messageDefault', { title: tender.title }).replace(/\\n/g, '\n'));
-  const [usePriced, setUsePriced] = useState(Boolean(tender.pricedFile) && !tender.pricedFile?.stale);
-  const [useLetter, setUseLetter] = useState(Boolean(tender.offerLetter));
+  const [message, setMessage] = useState(() => t('messageDefault', { title: tender.title, company: '' }).replace(/\\n/g, '\n').trimEnd());
+  // Client report 24 Dec 2026 P3-02: the message ends with the name of the company.
+  const companyName = prefill?.companyName?.trim() || '';
+  const [signed, setSigned] = useState(false);
+  if (companyName && !signed) {
+    setSigned(true);
+    setMessage((current) => (current.endsWith(companyName) ? current : `${current}\n\n${companyName}`));
+  }
+  // Client report 24 Dec 2026 P1-04: both files are made at the moment of the send, from the values on screen.
+  const canStamp = tender.status === 'review';
+  const [usePriced, setUsePriced] = useState(canStamp);
+  const [useLetter, setUseLetter] = useState(true);
+  const senderMissing = !tender.responseView?.info.senderEmail && !tender.responseView?.info.senderName;
   const attachments = tender.responseView?.attachments ?? [];
   const [attachmentIds, setAttachmentIds] = useState<string[]>(() => attachments.filter((item) => item.kind === 'datasheet').map((item) => item.attachmentId));
   const [documentIds, setDocumentIds] = useState<string[]>([]);
@@ -129,6 +148,46 @@ export function AnswerSendDialog({
           <DialogDescription>{t('sendDescription')}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
+          {/* Client report 24 Dec 2026 P2-02: what is missing, with a way to it; the send stays possible. */}
+          {senderMissing || uncheckedCount > 0 || missingPrices > 0 ? (
+            <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50/70 p-3 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100" role="note" data-testid="respond-send-warnings">
+              <p className="font-semibold">{t('warnTitle')}</p>
+              <ul className="list-disc space-y-1 pl-5">
+                {senderMissing ? (
+                  <li>
+                    {t('warnSender')}{' '}
+                    <button
+                      type="button"
+                      className="font-medium underline underline-offset-2"
+                      onClick={() => {
+                        onOpenChange(false);
+                        window.setTimeout(() => document.querySelector<HTMLButtonElement>('[data-testid="tender-sender-edit"]')?.click(), 250);
+                      }}
+                      data-testid="respond-warn-sender"
+                    >
+                      {t('warnSenderLink')}
+                    </button>
+                  </li>
+                ) : null}
+                {uncheckedCount > 0 ? (
+                  <li>
+                    {t('warnLines', { count: uncheckedCount })}{' '}
+                    <Link href={`/tenders/${tender._id}/review?issues=1`} className="font-medium underline underline-offset-2" data-testid="respond-warn-lines">
+                      {t('warnLinesLink')}
+                    </Link>
+                  </li>
+                ) : null}
+                {missingPrices > 0 ? (
+                  <li>
+                    {t('warnPrices', { count: missingPrices })}{' '}
+                    <button type="button" className="font-medium underline underline-offset-2" onClick={onShowPositions} data-testid="respond-warn-prices">
+                      {t('warnPricesLink')}
+                    </button>
+                  </li>
+                ) : null}
+              </ul>
+            </div>
+          ) : null}
           <RecipientsField
             value={recipients}
             onChange={(next) => {
@@ -152,8 +211,8 @@ export function AnswerSendDialog({
           </div>
           <fieldset className="space-y-2">
             <legend className="mb-1 text-sm font-medium">{t('files')}</legend>
-            {fileRow('respond-file-priced', tender.pricedFile?.fileName ?? t('filePriced'), usePriced, setUsePriced, !tender.pricedFile, tender.pricedFile ? (tender.pricedFile.stale ? t('fileStale') : undefined) : t('fileMissing'), Boolean(tender.pricedFile?.stale))}
-            {fileRow('respond-file-letter', tender.offerLetter?.fileName ?? t('fileLetter'), useLetter, setUseLetter, !tender.offerLetter, tender.offerLetter ? undefined : t('fileMissing'))}
+            {fileRow('respond-file-priced', t('filePriced'), usePriced, setUsePriced, !canStamp, t('fileFresh'))}
+            {fileRow('respond-file-letter', t('fileLetter'), useLetter, setUseLetter, false, t('fileFresh'))}
             {attachments.length ? <p className="pt-1 text-xs font-medium text-muted-foreground">{t('fileAttachments')}</p> : null}
             {attachments.map((item) =>
               fileRow(`respond-file-${item.attachmentId}`, item.fileName, attachmentIds.includes(item.attachmentId), (on) => setAttachmentIds((list) => toggle(list, item.attachmentId, on)))
@@ -235,6 +294,7 @@ export function AcceptDialog({ open, onOpenChange, tender, onDone, t, locale }: 
           <DialogDescription>{t('acceptDescription')}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
+          <SentOfferComparison tender={tender} locale={locale} />
           <fieldset className="space-y-1.5">
             <legend className="text-sm font-medium">{t('acceptChannel')}</legend>
             <div className="grid grid-cols-2 gap-2">

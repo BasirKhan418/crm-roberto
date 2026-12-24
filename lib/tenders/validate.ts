@@ -14,6 +14,8 @@
  *  deduplicated); a line covered by nothing becomes a "note" flagged "unassigned".
  * Confidence of an AI row = min(OCR confidence of its lines, its token agreement).
  */
+import { FOLLOW_UP_PATTERN } from "@/lib/tenders/positions";
+import { isDottedField } from "@/lib/tenders/zones";
 import { assignLevelsAndIssues, markOptions, normalizeLotTitles, type DraftRow } from "@/lib/tenders/classify";
 import type { TenderIssueCode, TenderRowKind } from "@/lib/tenders/constants";
 import { normalizeSpaces, type RawLine } from "@/lib/tenders/extract/types";
@@ -199,6 +201,9 @@ export function mergeAiRows(params: { lines: readonly RawLine[]; deterministic: 
   // the rule-based reading decides them, the AI never turns them into text lines.
   const fillInLines = new Set<number>();
   for (const draft of deterministic) for (const index of draft.consumedLines ?? []) fillInLines.add(index);
+  // Client report 24 Dec 2026 P1-02: a position closed by its quantity line is read by its shape; the AI never cuts it.
+  const ruledLines = new Set<number>(fillInLines);
+  for (const draft of deterministic) if (draft.quantityLineIndex !== undefined) for (const index of draft.sourceLineIndexes) ruledLines.add(index);
 
   for (const chunk of chunks) {
     if (!chunkIsOrdered(chunk.rows, lines.length)) {
@@ -211,7 +216,7 @@ export function mergeAiRows(params: { lines: readonly RawLine[]; deterministic: 
       seenKeys.add(key);
       if (row.sourceLineIndexes.some((index) => covered.has(index))) continue;
       const sources = row.sourceLineIndexes.map((index) => deterministicByLine.get(index)).filter((source): source is DraftRow => Boolean(source));
-      if (row.sourceLineIndexes.some((index) => fillInLines.has(index)) || sources.some((source) => source.subtotalKind)) continue;
+      if (row.sourceLineIndexes.some((index) => ruledLines.has(index)) || sources.some((source) => source.subtotalKind)) continue;
       const check = checkAiRow(row, lines, { allowNegativePrice: sources.some((source) => source.option || (typeof source.unitPrice === "number" && source.unitPrice < 0)) });
       if (!check.ok) {
         report.mismatchedRows += 1;
@@ -298,6 +303,8 @@ export function mergeAiRows(params: { lines: readonly RawLine[]; deterministic: 
 
   lines.forEach((line, index) => {
     if (usedLines.has(index) || !normalizeSpaces(line.text)) return;
+    // Fill-in dots and « Suivi pos. 8.2 » reminders are not text (classifyLines leaves them out).
+    if (isDottedField(line.text) || FOLLOW_UP_PATTERN.test(normalizeSpaces(line.text))) return;
     report.unassignedLines += 1;
     output.push({ first: index, row: unassignedDraft(line, index), extraIssues: ["unassigned"] });
   });

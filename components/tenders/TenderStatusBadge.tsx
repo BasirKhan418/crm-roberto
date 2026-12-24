@@ -27,8 +27,9 @@ type TenderBadgeStats = { itemCount?: number; issueCount?: number; rowCount?: nu
  * v3 I24: what the list shows for a tender. A tender read without any article is a reading failure, not "to
  * check"; a tender in review says how many lines still need a look ("À vérifier (3)").
  */
-export function tenderDisplay(status: TenderStatus, stats: TenderBadgeStats): { style: TenderStatus; key: string; vars?: Record<string, number> } | null {
-  if (status !== 'review' || !stats) return null;
+export function tenderDisplay(status: TenderStatus, stats: TenderBadgeStats, settled = false): { style: TenderStatus; key: string; vars?: Record<string, number> } | null {
+  // Client report 24 Dec 2026 P3-04: nothing is « to check » on an offer the general contractor already accepted.
+  if (status !== 'review' || !stats || settled) return null;
   if ((stats.itemCount ?? 0) === 0) return { style: 'failed', key: 'tenders.ui.noArticles' };
   if (stats.issueCount) return { style: 'review', key: 'tenders.ui.toCheckBadge', vars: { count: stats.issueCount } };
   return null;
@@ -41,6 +42,7 @@ export function TenderStatusBadge({
   stats,
   testId,
   className,
+  settled = false,
 }: {
   status: TenderStatus;
   progress?: number;
@@ -48,10 +50,13 @@ export function TenderStatusBadge({
   stats?: TenderBadgeStats;
   testId?: string;
   className?: string;
+  /** The offer was accepted: the badge no longer asks to check its lines. */
+  settled?: boolean;
 }) {
   const { locale } = useLocale();
   const running = status === 'uploaded' || status === 'queued' || status === 'extracting';
-  const display = tenderDisplay(status, stats);
+  if (settled && status === 'review') return null;
+  const display = tenderDisplay(status, stats, settled);
   const noArticles = display?.key === 'tenders.ui.noArticles';
   return (
     <span

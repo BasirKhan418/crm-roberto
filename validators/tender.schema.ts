@@ -216,6 +216,8 @@ export const tenderRowInputSchema = z
       message: i18nKey("tenders.validation.vatInvalid"),
     }),
     hidden: z.boolean().optional(),
+    // Client report 24 Dec 2026 §3: hidden because the user took the line out of the offer.
+    deleted: z.boolean().optional(),
     // v3 I24: the row's alerts were checked by a person.
     verified: z.boolean().optional(),
     // Client report B3: option / variant « non comprise dans le total ».
@@ -237,6 +239,8 @@ export const updateTenderRowsSchema = z
   .object({
     rows: z.array(tenderRowInputSchema).max(5000, i18nKey("tenders.validation.tooManyRows")),
     baseUpdatedAt: z.coerce.date({ message: i18nKey("tenders.validation.baseUpdatedAtRequired") }),
+    // Client report 24 Dec 2026 P1-05: « Cette offre a déjà été envoyée… Modifier les prix ? » → Modifier.
+    confirmSentChange: z.boolean().optional(),
   })
   .strip();
 
@@ -299,6 +303,8 @@ export const tenderZonesSchema = z
 /** PUT /api/tenders/[id]/pricing: global percentage (discount < 0, mark-up > 0), VAT and the cover letter terms. */
 export const tenderPricingSettingsSchema = z
   .object({
+    /** P1-05: the user confirmed a change of prices already sent to the client. */
+    confirmSentChange: z.boolean().optional(),
     adjustmentPercent: z.number({ message: i18nKey("tenderResponse.validation.percentInvalid") }).min(-100, i18nKey("tenderResponse.validation.percentInvalid")).max(1000, i18nKey("tenderResponse.validation.percentInvalid")).optional(),
     vatRate: z.number({ message: i18nKey("tenders.validation.vatInvalid") }).min(0, i18nKey("tenders.validation.vatInvalid")).max(100, i18nKey("tenders.validation.vatInvalid")).optional(),
     validityDays: z.number({ message: i18nKey("tenderResponse.validation.validityInvalid") }).int(i18nKey("tenderResponse.validation.validityInvalid")).min(1, i18nKey("tenderResponse.validation.validityInvalid")).max(730, i18nKey("tenderResponse.validation.validityInvalid")).optional(),

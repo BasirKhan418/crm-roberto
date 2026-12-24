@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useClients } from '@/hooks/useClients';
-import { useProjects } from '@/hooks/useProjects';
+import { openProjects, useProjects } from '@/hooks/useProjects';
 import { apiMessageText } from '@/hooks/business-query';
 import { translate } from '@/lib/i18n/messages';
 import { clientPayloadFromName, sameClientName } from '@/lib/tenders/document-info';
@@ -48,7 +48,7 @@ export function ValidateDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  initial: { clientId: string | null; projectId: string | null; title: string; documentClientName?: string | null; documentSyndicName?: string | null };
+  initial: { clientId: string | null; projectId: string | null; title: string; documentClientName?: string | null; documentSyndicName?: string | null; /** Who sent the tender: proposed as « Facturer à » (client report 24 Dec 2026 P2-03). */ senderClientId?: string | null; senderName?: string | null; senderEmail?: string | null; senderPhone?: string | null };
   defaultVatRate: number;
   canViewProjects: boolean;
   busy: boolean;
@@ -57,13 +57,22 @@ export function ValidateDialog({
 }) {
   const { locale } = useLocale();
   const t = (key: string) => translate(locale, `tenders.review.ui.${key}`);
-  const { projects } = useProjects({ limit: 100 }, open && canViewProjects);
+  const { projects: allProjects } = useProjects({ limit: 100 }, open && canViewProjects);
+  const projects = openProjects(allProjects, initial.projectId);
   const { clients, refetch: refetchClients } = useClients();
   const [pickerRefresh, setPickerRefresh] = useState(0);
   const [creatingClient, setCreatingClient] = useState(false);
-  const [clientId, setClientId] = useState(initial.clientId ?? '');
-  const syndicName = initial.documentSyndicName?.trim() || null;
-  const syndicMatch = syndicName ? (clients.find((client) => sameClientName(client.fullName, syndicName)) ?? null) : null;
+  const sender = {
+    name: initial.senderName?.trim() || initial.senderEmail?.trim() || null,
+    match: clients.find((client) => client._id === initial.senderClientId || (initial.senderEmail && client.email?.toLowerCase() === initial.senderEmail.toLowerCase()) || (initial.senderName && sameClientName(client.fullName, initial.senderName))) ?? null,
+  };
+  const [clientChoice, setClientId] = useState<string | null>(initial.clientId);
+  // Nobody named as client: the one who sent the tender is the client of the offer.
+  const clientId = clientChoice ?? initial.senderClientId ?? sender.match?._id ?? '';
+  // The syndic the document names is billed; else the sender of the tender.
+  const documentSyndic = initial.documentSyndicName?.trim() || null;
+  const syndicName = documentSyndic ?? sender.name;
+  const syndicMatch = documentSyndic ? (clients.find((client) => sameClientName(client.fullName, documentSyndic)) ?? null) : sender.match;
   const [billToChoice, setBillToChoice] = useState<string | null>(null);
   // The syndic's client is proposed once the client list has loaded, until the user picks another one.
   const billToClientId = billToChoice ?? syndicMatch?._id ?? '';
@@ -90,14 +99,14 @@ export function ValidateDialog({
   const match = documentName ? (clients.find((client) => sameClientName(client.fullName, documentName)) ?? null) : null;
   const mismatch = documentName !== null && !(chosen && sameClientName(chosen.fullName, documentName));
 
-  async function createDocumentClient(name: string | null = documentName, select: (id: string) => void = setClientId) {
+  async function createDocumentClient(name: string | null = documentName, select: (id: string) => void = setClientId, contact: { email?: string | null; phone?: string | null } = {}) {
     if (!name) return;
     setCreatingClient(true);
     try {
       const response = await fetch('/api/clients', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(clientPayloadFromName(name)),
+        body: JSON.stringify({ ...clientPayloadFromName(name), ...(contact.email ? { email: contact.email } : {}), ...(contact.phone ? { phone: contact.phone } : {}) }),
       });
       const body = (await response.json().catch(() => ({}))) as { data?: { _id?: string }; message?: string };
       if (!response.ok || !body.data?._id) {
@@ -125,7 +134,7 @@ export function ValidateDialog({
   return (
     <ResponsivePanel open={open} onOpenChange={(next) => (busy ? undefined : onOpenChange(next))} title={t('validateTitle')} description={t('validateDescription')} testId="review-validate-panel"
       // Client already known (tender import): focusing its picker would open the list over it and hide the name.
-      initialFocusSelector={initial.clientId ? '[data-testid="review-validate-submit"]' : undefined}
+      initialFocusSelector={clientId ? '[data-testid="review-validate-submit"]' : undefined}
     >
       <form onSubmit={submit} className="space-y-4 pt-2" noValidate>
         <div className="space-y-1.5">
@@ -156,7 +165,7 @@ export function ValidateDialog({
         {syndicName ? (
           <div className="space-y-1.5" data-testid="review-validate-bill-to">
             <Label htmlFor="review-validate-bill-to-input">{t('billTo')}</Label>
-            <p className="text-xs text-muted-foreground">{t('billToHint').replace('{name}', syndicName)}</p>
+            <p className="text-xs text-muted-foreground">{documentSyndic ? t('billToHint').replace('{name}', syndicName) : translate(locale, 'tenderResponse.respond.billToSender', { name: syndicName })}</p>
             <ClientPicker inputId="review-validate-bill-to-input" value={billToClientId} onChange={setBillToChoice} onClientSelected={() => undefined} inline refreshKey={pickerRefresh} />
             {!syndicMatch ? (
               <Button
@@ -165,7 +174,7 @@ export function ValidateDialog({
                 variant="outline"
                 className="h-auto max-w-full whitespace-normal py-1.5 text-left"
                 disabled={creatingClient}
-                onClick={() => void createDocumentClient(syndicName, setBillToChoice)}
+                onClick={() => void createDocumentClient(syndicName, setBillToChoice, documentSyndic ? {} : { email: initial.senderEmail, phone: initial.senderPhone })}
                 data-testid="review-validate-create-syndic"
               >
                 {creatingClient ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}

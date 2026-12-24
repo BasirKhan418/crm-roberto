@@ -5,7 +5,7 @@
  * recipient whether the e-mail was opened.
  */
 import useSWR from 'swr';
-import { CheckCircle2Icon, CircleIcon, MailIcon, XCircleIcon } from 'lucide-react';
+import { CheckCircle2Icon, CircleIcon, MailIcon, PaperclipIcon, XCircleIcon } from 'lucide-react';
 
 import { useLocale } from '@/components/providers/locale-provider';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -31,7 +31,7 @@ export function useSendHistory(docType: SendDocType, docId: string | null | unde
 
 /** Pre-filled recipients of the send window (loaded while it is open). */
 export function useSendPrefill(docType: SendDocType, docId: string | null | undefined, open: boolean) {
-  const { data, isLoading } = useSWR<SendRecipients & { suggestions: RecipientSuggestion[] }>(
+  const { data, isLoading } = useSWR<SendRecipients & { suggestions: RecipientSuggestion[]; companyName?: string | null }>(
     open && docId ? `/api/send/prefill?docType=${docType}&docId=${docId}` : null,
     getJson,
     { revalidateOnFocus: false },
@@ -68,6 +68,21 @@ export function SendHistoryPanel({ docType, docId, className }: { docType: SendD
                 </span>
               </div>
               {send.subject ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{send.subject}</p> : null}
+              {/* Client report 24 Dec 2026 P1-04: the exact copies that left. */}
+              {send.attachments.some((item) => item.file) ? (
+                <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs" data-testid="send-history-files">
+                  {send.attachments.map((item, index) =>
+                    item.file ? (
+                      <li key={`${send._id}-file-${index}`}>
+                        <a href={`/api/document-sends/${send._id}/attachments/${index}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-primary underline underline-offset-2">
+                          <PaperclipIcon className="size-3" aria-hidden />
+                          {item.name}
+                        </a>
+                      </li>
+                    ) : null,
+                  )}
+                </ul>
+              ) : null}
               <ul className="mt-1.5 space-y-1">
                 {send.recipients.map((recipient) => (
                   <li key={`${send._id}-${recipient.email}`} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">

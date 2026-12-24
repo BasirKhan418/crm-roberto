@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { createActivityLog } from "@/db/repository/activity";
+import { promoteProspectOnAcceptance } from "@/db/repository/contact";
 import { validateTender } from "@/db/repository/tender";
+import { advanceLinkedProjectOnAcceptance } from "@/db/repository/work-item";
 import { newQuoteDefaults } from "@/lib/company-settings/server";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { customFieldsForCreate } from "@/lib/custom-fields/route-helpers";
@@ -73,6 +75,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       entityName: result.data.quote.quoteNumber,
       entityId: result.data.quote._id,
     });
+    // Client report 24 Dec 2026 P2-03: the quote of an accepted offer is accepted: same follow-ups as « Accepter » on a quote.
+    if (result.data.tender.responseStatus === "accepted") {
+      await advanceLinkedProjectOnAcceptance({ companyId: auth.companyId, quoteId: result.data.quote._id });
+      await promoteProspectOnAcceptance({ companyId: auth.companyId, quoteId: result.data.quote._id });
+    }
     return NextResponse.json({ success: true, quote: result.data.quote, tender: toTenderView(result.data.tender) }, { status: 201 });
   } catch (error) {
     const conflict = numberingConflictResponse(error);

@@ -96,6 +96,22 @@ export async function runEngine(input: PipelineInput): Promise<EngineResult> {
   }
 }
 
+/**
+ * Client report 24 Dec 2026: every line of a row on the original, in the units of its pages, to strike it when it is
+ * taken out of the offer (§3), and the page of its quantity (carry-overs, P1-03).
+ */
+export function withSourceBoxes(rows: TenderRowRecord[], drafts: readonly DraftRow[], engine: Pick<EngineResult, "lines">, sourceType: string): TenderRowRecord[] {
+  const scale = zoneUnitScale(sourceType);
+  return rows.map((row, index) => {
+    const draft = drafts[index];
+    const lines = [...new Set([...draft.sourceLineIndexes, ...(draft.consumedLines ?? [])])].sort((a, b) => a - b).map((position) => engine.lines[position]);
+    const boxes = lines.flatMap((line) => (line?.sourceRef.page && line.sourceRef.bbox ? [[line.sourceRef.page, ...line.sourceRef.bbox.slice(0, 4).map((value) => Math.round(value * scale * 100) / 100)]] : []));
+    if (boxes.length === 0) return row;
+    const quantityPage = row.kind === "item" ? (quantityLine(draft, engine.lines)?.sourceRef.page ?? null) : null;
+    return { ...row, sourceRef: { ...row.sourceRef, boxes, ...(quantityPage ? { quantityPage } : {}) } };
+  });
+}
+
 /** The detected fields and columns, then a position for every article left (client list 23 Dec 2026 §1). */
 function priceZones(params: { engine: EngineResult; drafts: DraftRow[]; rows: TenderRowRecord[]; sourceType: string; pages: NonNullable<EngineResult["pages"]> }): TenderZone[] {
   const { engine, drafts, rows, sourceType } = params;
@@ -146,7 +162,7 @@ export async function runTenderPipeline(input: PipelineInput): Promise<PipelineR
 
   await input.onProgress?.(95);
   const sourceTexts = drafts.map((draft) => draft.sourceLineIndexes.map((index) => engine.lines[index]?.text ?? "").join(" ") || null);
-  const { rows, documentInfo } = applyDocumentInfo(finalizeRows(drafts), sourceTexts);
+  const { rows, documentInfo } = applyDocumentInfo(withSourceBoxes(finalizeRows(drafts), drafts, engine, input.sourceType), sourceTexts);
   const zones = engine.pages?.length ? priceZones({ engine, drafts, rows, sourceType: input.sourceType, pages: engine.pages }) : [];
   return {
     rows,

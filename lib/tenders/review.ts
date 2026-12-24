@@ -19,6 +19,7 @@ import { assignLevelsAndIssues, type DraftRow } from "@/lib/tenders/classify";
 import type { TenderIssueCode, TenderRowKind } from "@/lib/tenders/constants";
 import { MAX_TENDER_ROWS } from "@/lib/tenders/constants";
 import { normalizeUnit } from "@/lib/tenders/units";
+import { USER_DELETED } from "@/lib/tenders/zones";
 
 /** Issue codes that only the extraction can detect: kept until the row's content is edited. */
 export const EXTRACTION_ONLY_ISSUES: ReadonlySet<string> = new Set<TenderIssueCode>(["text_mismatch", "low_ocr_confidence", "unassigned", "qty_unparsed"]);
@@ -36,6 +37,8 @@ export type TenderRowEdit = {
   unitPriceExcludingTax?: number | null;
   vatRate?: number | null;
   hidden?: boolean;
+  /** Client report 24 Dec 2026 §3: hidden because the user took it out of the offer; omitted = unchanged. */
+  deleted?: boolean;
   /** v3 I24: the row's alerts were checked by a person. */
   verified?: boolean;
   /** Client report B3: option / variant, out of the total. */
@@ -92,6 +95,7 @@ function editedRow(base: TenderRowRecord, edit: TenderRowEdit, isNew: boolean): 
     content ||
     pricingChanged(base, edit) ||
     Boolean(base.hidden) !== Boolean(edit.hidden) ||
+    (edit.deleted !== undefined && (base.hiddenReason === USER_DELETED) !== edit.deleted) ||
     Boolean(base.verified) !== verified ||
     Boolean(base.option) !== option ||
     Boolean(base.variant) !== variant ||
@@ -112,7 +116,8 @@ function editedRow(base: TenderRowRecord, edit: TenderRowEdit, isNew: boolean): 
     vatRate: item ? nullable(edit.vatRate) : null,
     hidden: Boolean(edit.hidden),
     // v3 I14: the extraction's reason stays while the row is hidden; a restored row has none.
-    hiddenReason: edit.hidden ? (base.hiddenReason ?? null) : null,
+    // Client report 24 Dec 2026 §3: « Supprimer » and « Masquer » are told apart by the reason.
+    hiddenReason: !edit.hidden ? null : edit.deleted ? USER_DELETED : edit.deleted === false && base.hiddenReason === USER_DELETED ? null : (base.hiddenReason ?? null),
     verified,
     option,
     variant,
@@ -215,7 +220,8 @@ export function applyRowEdits(params: {
  * have no parent. Extraction-only issues already on a row are kept. Returns new row objects.
  */
 export function recomputeTenderRows(rows: readonly TenderRowRecord[]): TenderRowRecord[] {
-  const visible = rows.filter((row) => !row.hidden);
+  // Client report 24 Dec 2026 §3: a line taken out of the offer keeps its number and place (no false « numbering gap »).
+  const visible = rows.filter((row) => !row.hidden || row.hiddenReason === USER_DELETED);
   const drafts: DraftRow[] = visible.map((row) => ({
     kind: row.kind,
     number: row.number,

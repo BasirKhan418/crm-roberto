@@ -30,6 +30,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       userId: auth.user.id,
       rows: parsed.data.rows,
       baseUpdatedAt: parsed.data.baseUpdatedAt,
+      confirmSentChange: parsed.data.confirmSentChange,
       ipAddress: getClientIp(request),
     });
     if (!result.success) return tenderFailureResponse(result);

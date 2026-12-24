@@ -26,7 +26,18 @@ export type TenderZone = {
   userPlaced: boolean;
   fontSize: number | null;
   text: string | null;
+  /** General contractor's statement only: the figure of the situation written here (« netToPay »…). */
+  valueKey?: string | null;
+  /** The text is an amount: right-aligned. */
+  numeric?: boolean;
 };
+
+/** Text of a zone on the PDF and on the screen: 95 % of its height, at most 10 pt (client report 24 Dec 2026 P1-03: same size in both). */
+export const ZONE_TEXT_RATIO = 0.95;
+export const ZONE_TEXT_MAX = 10;
+
+/** Client report 24 Dec 2026 §3: the reason of a row the user took out of the offer (red, struck, restorable). */
+export const USER_DELETED = "user_deleted";
 
 export const ZONE_MIN_WIDTH = 12;
 export const ZONE_MIN_HEIGHT = 6;

@@ -11,7 +11,7 @@ import Project from "@/db/models/Project";
 import TenderDocument from "@/db/models/TenderDocument";
 import { recordAuditLog } from "@/db/repository/audit";
 import { createLinkedDocument } from "@/db/repository/document";
-import { createQuote } from "@/db/repository/quote";
+import { createQuote, type GeneralContractorRecord } from "@/db/repository/quote";
 import { emitActivityChanged } from "@/lib/activity-events";
 import { escapeRegex } from "@/lib/custom-fields/values";
 import { createI18nKey } from "@/lib/i18n/messages";
@@ -29,6 +29,9 @@ import {
   type TenderRowEdit,
 } from "@/lib/tenders/review";
 import { computeTenderStats } from "@/lib/tenders/stats";
+import { answerFilesToFile } from "@/lib/tenders/answer-files";
+import { computeTenderPricing } from "@/lib/tenders/pricing";
+import { buildSentOffer, offerKey, type SentOffer } from "@/lib/tenders/sent-offer";
 import { autoNumbers } from "@/lib/tenders/review-editor";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
@@ -79,7 +82,7 @@ export type TenderRowRecord = {
   quantity: number | null;
   unitPriceExcludingTax: number | null;
   vatRate: number | null;
-  sourceRef: { page?: number | null; sheet?: string | null; cell?: string | null; line?: number | null; bbox?: number[] };
+  sourceRef: { page?: number | null; sheet?: string | null; cell?: string | null; line?: number | null; bbox?: number[]; /** Every line of the row: [page, x, y, width, height]. */ boxes?: number[][]; quantityPage?: number | null };
   confidence: number;
   issues: string[];
   editedByUser: boolean;
@@ -145,6 +148,9 @@ export type TenderResponseFields = {
   pricing?: { adjustmentPercent?: number; vatRate?: number; validityDays?: number; leadTime?: string | null; reservations?: string | null; updatedAt?: Date | null } | null;
   pricedFile?: TenderStoredFile | null;
   offerLetter?: TenderStoredFile | null;
+  /** Client report 24 Dec 2026 P1-05: prices of the last offer sent (lib/tenders/sent-offer.ts). */
+  sentOffer?: SentOffer | null;
+  sentOfferUnlockedAt?: Date | null;
   answeredAt?: Date | null;
   answerSendId?: ObjectIdT | null;
   acceptance?: { channel?: TenderAcceptChannel | null; date?: Date | null; contactName?: string | null; note?: string | null; attachmentId?: string | null; recordedAt?: Date | null; recordedBy?: ObjectIdT | null } | null;
@@ -524,6 +530,32 @@ async function saveReviewedRows(params: { companyId: ObjectIdT; tender: TenderRe
 }
 
 /**
+ * Client report 24 Dec 2026 P1-05: the prices of an offer already sent change only after a confirmation (409 with the
+ * date of the send otherwise). The confirmation holds until the next send; the prices sent stay on the tender — an
+ * offer sent before they were kept takes the prices it has at that moment.
+ */
+export async function sentOfferGuard(params: { tender: TenderRecord; changes: boolean; confirmed: boolean; userId: string; ipAddress?: string | null }): Promise<Failure | null> {
+  const { tender } = params;
+  if (!params.changes || !tender.answeredAt || tender.sentOfferUnlockedAt) return null;
+  if (!params.confirmed) return fail(409, "tenderResponse.sentOffer.confirmRequired", undefined, { sentOfferAt: tender.sentOffer?.at ?? tender.answeredAt });
+  const pricing = computeTenderPricing(tender.rows, tender.zones ?? [], { adjustmentPercent: tender.pricing?.adjustmentPercent ?? 0, vatRate: tender.pricing?.vatRate ?? 17 });
+  const sentOffer = tender.sentOffer ?? buildSentOffer(tender.rows, pricing, new Date(tender.answeredAt), tender.answerSendId ? String(tender.answerSendId) : null);
+  // Not an edit of the rows: `updatedAt` (the version the screen saves on) does not move.
+  await TenderDocument.updateOne({ _id: tender._id, companyId: tender.companyId }, { $set: { sentOffer, sentOfferUnlockedAt: new Date() } }, { timestamps: false });
+  await recordAuditLog({
+    entityType: "tender",
+    entityId: String(tender._id),
+    companyId: String(tender.companyId),
+    action: "updated",
+    performedBy: params.userId,
+    fieldName: "sentOffer",
+    newValue: { unlocked: true, sentAt: sentOffer.at, offerExclTax: sentOffer.offerExclTax },
+    ipAddress: params.ipAddress,
+  });
+  return null;
+}
+
+/**
  * PATCH /api/tenders/[id]/rows: the whole ordered list (optimistic concurrency on updatedAt). The server checks the
  * operations (lib/tenders/review.ts) and recomputes level, parents, issues and stats.
  */
@@ -533,6 +565,8 @@ export async function updateTenderRows(params: {
   userId: string;
   rows: TenderRowEdit[];
   baseUpdatedAt: Date;
+  /** The user confirmed changing the prices of an offer already sent. */
+  confirmSentChange?: boolean;
   ipAddress?: string | null;
 }): Promise<TenderResult<TenderRecord>> {
   await ConnectDb();
@@ -545,6 +579,8 @@ export async function updateTenderRows(params: {
   const applied = applyRowEdits({ current: tender.rows, snapshot: tender.rowsOriginal ?? [], edits: params.rows });
   if (!applied.ok) return fail(400, ROW_EDIT_FAILURE_KEYS[applied.code], "rows", { rowIds: applied.rowIds });
 
+  const locked = await sentOfferGuard({ tender, changes: offerKey(tender.rows) !== offerKey(applied.rows), confirmed: Boolean(params.confirmSentChange), userId: params.userId, ipAddress: params.ipAddress });
+  if (locked) return locked;
   const saved = await saveReviewedRows({ companyId, tender, rows: recomputeTenderRows(applied.rows) });
   if (!saved.success) return saved;
   await recordAuditLog({
@@ -621,6 +657,8 @@ export function quoteTermsFromDocument(info: TenderDocumentInfo | null, defaults
     validityDays: tenderValidityDays(answer?.pricing, info) ?? defaults.validityDays,
     ...(answer?.response?.projectReference ? { tenderReference: answer.response.projectReference } : {}),
     ...(answer?.response?.lot ? { tenderLot: answer.response.lot } : {}),
+    // Client report 24 Dec 2026 P2-03: the lead time promised in the offer.
+    ...(answer?.pricing?.leadTime?.trim() ? { leadTime: answer.pricing.leadTime.trim().slice(0, 300) } : {}),
     ...(notes ? { notes } : {}),
     // Typed on the tender first (site address, planned start), else what was read in the document.
     ...(siteAddress ? { siteAddress: siteAddress.slice(0, 300) } : {}),
@@ -741,7 +779,28 @@ export function documentDiscountPercent(info: TenderDocumentInfo | null | undefi
 }
 
 /**
- * POST /api/tenders/[id]/validate: creates a DRAFT quote through the regular quote path (numbering, totals,
+ * Client report 24 Dec 2026 P2-03: the general contractor is who sent the tender: the linked contact, else what was
+ * typed about the sender. null when nothing is known.
+ */
+async function generalContractorOf(tender: TenderRecord, scope: TenantScope): Promise<GeneralContractorRecord | null> {
+  const response = tender.response ?? null;
+  if (!response) return null;
+  const linked = response.senderClientId
+    ? await Client.findOne(scopedFilter(scope, "user", { _id: response.senderClientId })).select("companyName fullName email phone").lean<{ companyName?: string | null; fullName?: string | null; email?: string | null; phone?: string | null } | null>()
+    : null;
+  const name = linked?.companyName || linked?.fullName || response.senderName || response.contact?.name || response.senderEmail || null;
+  if (!name) return null;
+  return {
+    clientId: response.senderClientId ?? null,
+    name: name.slice(0, 200),
+    contactName: response.contact?.name ?? null,
+    email: response.senderEmail ?? linked?.email ?? response.contact?.email ?? null,
+    phone: response.senderPhone ?? linked?.phone ?? response.contact?.phone ?? null,
+  };
+}
+
+/**
+ * POST /api/tenders/[id]/validate: creates a DRAFT quote (accepted at once when the offer already was) through the regular quote path (numbering, totals,
  * workflow entry), links it to the tender (and to the project when given), and marks the tender validated.
  * The tender is claimed first (status review → validated at the reviewed updatedAt), so two concurrent calls
  * create one quote; a failed quote creation releases the claim. Already validated → 409 with the quoteId.
@@ -823,7 +882,12 @@ export async function validateTender(params: {
   let created: Awaited<ReturnType<typeof createQuote>>;
   try {
     const payload = params.quoteDefaults.customFields ? { ...parsed.data, customFields: params.quoteDefaults.customFields } : parsed.data;
-    created = await createQuote(params.userId, payload, params.scope, String(companyId), { tenderDocumentId: tender._id, projectId });
+    created = await createQuote(params.userId, payload, params.scope, String(companyId), {
+      tenderDocumentId: tender._id,
+      projectId,
+      generalContractor: await generalContractorOf(tender, params.scope),
+      acceptedAt: tender.responseStatus === "accepted" ? (tender.acceptance?.date ?? now) : null,
+    });
   } catch (error) {
     await release();
     throw error;
@@ -843,6 +907,9 @@ export async function validateTender(params: {
     .lean<TenderRecord | null>();
 
   if (projectId) {
+    const contractor = await generalContractorOf(tender, params.scope);
+    if (contractor) await Project.updateOne({ _id: projectId, companyId, generalContractor: null }, { $set: { generalContractor: contractor } });
+    for (const file of await answerFilesToFile(tender)) await createLinkedDocument({ companyId, userId: params.userId, projectId, clientId, name: file.fileName, category: "plan", file, ipAddress: params.ipAddress });
     await createLinkedDocument({
       companyId,
       userId: params.userId,

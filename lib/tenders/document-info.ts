@@ -196,7 +196,7 @@ export function subjectFromTitle(title: string | null): string | null {
 
 const RECAP_SECTION = /r[ée]capitulatif|r[ée]sum[ée] financier|totaux|synth[eè]se financi[eè]re|montant (?:total|global)/iu;
 const CONDITIONS_SECTION = /conditions|modalit[ée]s|clauses|dispositions (?:particuli[eè]res|g[ée]n[ée]rales)|planning|d[ée]lais/iu;
-const TOTAL_LINE = /^(?:(?:total|montant)\b.*\b(?:ht|h\.\s?t\.?|ttc|t\.\s?t\.\s?c\.?|hors taxes?|toutes taxes comprises)\b|(?:total|montant)\s+(?:g[ée]n[ée]ral|global)\b|t\.?\s?v\.?\s?a\.?\b|vat\b)/iu;
+const TOTAL_LINE = /^(?:(?:total|montant)\b.*\b(?:ht|h\.\s?t\.?|htva|hors t\.?v\.?a\.?|ttc|t\.\s?t\.\s?c\.?|hors taxes?|toutes taxes comprises)\b|(?:total|montant)\s+(?:g[ée]n[ée]ral|global)\b|t\.?\s?v\.?\s?a\.?\b|vat\b)/iu;
 
 const CONDITION_KINDS: Array<[ConditionKind, RegExp]> = [
   ["validity", /^validit[ée]|dur[ée]e de validit[ée]|offre valable/iu],
@@ -430,7 +430,9 @@ export function detectDocumentInfo(rows: readonly DocumentInfoRow[]): { info: Te
   const hasPrice = (row: DocumentInfoRow) => typeof row.unitPriceExcludingTax === "number";
   const pricedLast = lastWhere((row) => hasQuantity(row) && hasPrice(row));
   const quantityLast = lastWhere(hasQuantity);
-  const lastItem = pricedLast >= 0 ? pricedLast : quantityLast >= 0 ? quantityLast : lastWhere(() => true);
+  const lastRead = pricedLast >= 0 ? pricedLast : quantityLast >= 0 ? quantityLast : lastWhere(() => true);
+  // Client report 24 Dec 2026 P1-02: a numbered position after it is a position too, whatever could be read of it.
+  const lastItem = Math.max(lastRead, lastWhere((row) => Boolean(row.number) && pricedLast < 0));
   const firstItem = rows.findIndex((row) => row.kind === "item");
 
   // ── cover page: everything before the first lot ──
@@ -606,7 +608,7 @@ export function detectDocumentInfo(rows: readonly DocumentInfoRow[]): { info: Te
     if (TOTAL_LINE.test(text) && row.kind !== "item") {
       const amount = amountOf(row);
       if (/ttc|t\.\s?t\.\s?c|toutes taxes/iu.test(text)) info.totals.includingTax = amount;
-      else if (/^(?:t\.?\s?v\.?\s?a\.?|vat)\b/iu.test(text) || /\btva\b/iu.test(text)) {
+      else if (/^(?:t\.?\s?v\.?\s?a\.?|vat)\b/iu.test(text) || (/\btva\b/iu.test(text) && !/hors\s+t\.?v\.?a/iu.test(text))) {
         info.totals.vat = amount;
         info.totals.vatRate = percentIn(text) ?? info.totals.vatRate;
       } else if (!PARTIAL_TOTAL.test(text)) info.totals.excludingTax = amount;

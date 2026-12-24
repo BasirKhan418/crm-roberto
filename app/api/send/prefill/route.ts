@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 
 import { authorizeCompanyRoute, authorizeSelfRoute } from "@/lib/company-route-access";
 import { createI18nKey } from "@/lib/i18n/messages";
+import { companyBlock } from "@/lib/pdf/company-block";
 import { internalError } from "@/lib/projects/http";
 import { SEND_DOC_MODULE } from "@/lib/send/doc-modules";
 import { prefillRecipientsFor } from "@/lib/send/prefill";
@@ -25,8 +26,9 @@ export async function GET(request: NextRequest) {
     }
     const auth = await authorizeCompanyRoute({ moduleKey: SEND_DOC_MODULE[docType], action: "view" });
     if (!auth.success) return auth.response;
-    const prefill = await prefillRecipientsFor(auth.companyObjectId, docType, docId);
-    return NextResponse.json({ success: true, ...prefill });
+    const [prefill, company] = await Promise.all([prefillRecipientsFor(auth.companyObjectId, docType, docId), companyBlock(auth.companyObjectId).catch(() => null)]);
+    // The name that closes the message (client report 24 Dec 2026 P3-02).
+    return NextResponse.json({ success: true, ...prefill, companyName: company?.name || null });
   } catch (error) {
     return internalError("GET /api/send/prefill", error);
   }

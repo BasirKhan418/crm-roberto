@@ -35,6 +35,9 @@ export const TenderRowSchema = new mongoose.Schema(
       cell: { type: String, default: null },
       line: { type: Number, default: null },
       bbox: { type: [Number], default: undefined },
+      // Client report 24 Dec 2026: every line of the row ([page, x, y, width, height]) and the page of its quantity.
+      boxes: { type: [[Number]], default: undefined },
+      quantityPage: { type: Number, default: undefined },
     },
     confidence: { type: Number, min: 0, max: 1, default: 1 },
     issues: { type: [String], default: [] },
@@ -182,6 +185,9 @@ const TenderDocumentSchema = new mongoose.Schema(
     },
     pricedFile: { type: TenderStoredFileSchema, default: null },
     offerLetter: { type: TenderStoredFileSchema, default: null },
+    // Client report 24 Dec 2026 P1-05: the prices of the last offer sent, and when someone confirmed changing them.
+    sentOffer: { type: mongoose.Schema.Types.Mixed, default: null },
+    sentOfferUnlockedAt: { type: Date, default: null },
     answeredAt: { type: Date, default: null },
     answerSendId: { type: ObjectId, ref: "DocumentSend", default: null },
     // §2.5 « Marquer comme accepté ».

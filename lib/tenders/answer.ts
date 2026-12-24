@@ -10,9 +10,10 @@ import React from "react";
 import ConnectDb from "@/db/connectDb";
 import Client from "@/db/models/Client";
 import TenderDocument from "@/db/models/TenderDocument";
-import { markDocumentSend, prepareDocumentSend } from "@/db/repository/document-send";
+import User from "@/db/models/User";
+import { markDocumentSend, prepareDocumentSend, wasSent } from "@/db/repository/document-send";
 import { recordAuditLog } from "@/db/repository/audit";
-import { fail, getTender, tenderValidityDays, type TenderRecord, type TenderResult, type TenderStoredFile } from "@/db/repository/tender";
+import { fail, getTender, sentOfferGuard, tenderValidityDays, type TenderRecord, type TenderResult, type TenderStoredFile } from "@/db/repository/tender";
 import { markTenderPricing } from "@/db/repository/tender-response";
 import { finalizeCompanyPdf } from "@/db/repository/trial-documents";
 import { emitActivityChanged } from "@/lib/activity-events";
@@ -29,7 +30,9 @@ import { buildPricedFile, pricedCoverage } from "@/lib/tenders/priced-file";
 import { pricedFingerprint } from "@/lib/tenders/priced-fingerprint";
 import { computeTenderPricing, formatEuros, type PricingRow } from "@/lib/tenders/pricing";
 import { effectiveResponseStatus, TENDER_CLOSED_STATUSES } from "@/lib/tenders/response";
-import type { TenderZone } from "@/lib/tenders/zones";
+import { buildSentOffer } from "@/lib/tenders/sent-offer";
+import { USER_DELETED, type TenderZone } from "@/lib/tenders/zones";
+import { zoneUnitScale } from "@/lib/tenders/zones-fill";
 import { ensureTenderZones, printedOptionIds } from "@/lib/tenders/zones-backfill";
 
 type IdLike = string | mongoose.Types.ObjectId;
@@ -41,7 +44,15 @@ const ORIGINAL_MAX_BYTES = 60 * 1024 * 1024;
 /** All the files of one answer e-mail together (most mail servers refuse more than ~25 MB). */
 export const ANSWER_ATTACHMENTS_MAX_BYTES = 20 * 1024 * 1024;
 
-function pricingRows(tender: TenderRecord): PricingRow[] {
+/** Where a row is printed: its stored lines, else (older imports) its first line, in the units of the page. */
+function rowBoxes(tender: TenderRecord, row: TenderRecord["rows"][number]): number[][] {
+  if (row.sourceRef?.boxes?.length) return row.sourceRef.boxes;
+  const { page, bbox } = row.sourceRef ?? {};
+  const scale = zoneUnitScale(tender.sourceType);
+  return page && bbox && bbox.length >= 4 ? [[page, ...bbox.slice(0, 4).map((value) => value * scale)]] : [];
+}
+
+export function pricingRows(tender: TenderRecord): PricingRow[] {
   return tender.rows.map((row) => ({
     rowId: row.rowId,
     kind: row.kind,
@@ -54,6 +65,7 @@ function pricingRows(tender: TenderRecord): PricingRow[] {
     variant: row.variant,
     mention: row.mention ?? null,
     hidden: row.hidden,
+    hiddenReason: row.hiddenReason ?? null,
     subtotalKind: row.subtotalKind ?? null,
     proposedProduct: row.proposedProduct ?? null,
     addedByUser: row.addedByUser,
@@ -77,7 +89,8 @@ async function storeGenerated(companyId: IdLike, fileName: string, bytes: Buffer
 async function replaceStoredFile(params: { tender: TenderRecord; field: "pricedFile" | "offerLetter"; file: TenderStoredFile }): Promise<void> {
   await TenderDocument.updateOne({ _id: params.tender._id, companyId: params.tender.companyId }, { $set: { [params.field]: params.file } }, { timestamps: false });
   const previous = params.tender[params.field]?.storageKey;
-  if (previous && previous !== params.file.storageKey) await getStorageDriver().deleteObject(previous).catch(() => undefined);
+  // Client report 24 Dec 2026 P1-04: a file that was sent is kept as it left (« Envois »).
+  if (previous && previous !== params.file.storageKey && !(await wasSent(params.tender.companyId, previous))) await getStorageDriver().deleteObject(previous).catch(() => undefined);
 }
 
 /** POST /api/tenders/[id]/priced-file: builds the priced copy of the original and keeps it on the tender. */
@@ -103,6 +116,7 @@ export async function generatePricedFile(params: { companyId: IdLike; id: string
       settings: { adjustmentPercent: tender.pricing?.adjustmentPercent ?? 0, vatRate: tender.pricing?.vatRate ?? 17 },
       columnMap: tender.extraction?.columnMap ?? null,
       printedRowIds,
+      strikeBoxes: new Map(tender.rows.filter((row) => row.hidden && row.hiddenReason === USER_DELETED && !row.addedByUser).map((row) => [row.rowId, rowBoxes(tender, row)])),
     });
   } catch (error) {
     if ((error as Error)?.message === "unsupported_priced_format") return fail(400, "tenderResponse.answer.unsupportedFormat");
@@ -147,6 +161,8 @@ export function offerLetterData(params: {
   tender: TenderRecord;
   company: { name: string; rows: string[]; logoUrl: string | null; city: string | null };
   client: { name: string; rows: string[] } | null;
+  /** Name of the person who sends the offer. */
+  signatory?: string | null;
   locale: TranslationLocale;
   now: Date;
 }): OfferLetterPdfData {
@@ -189,6 +205,9 @@ export function offerLetterData(params: {
     reservations: has(tender.pricing?.reservations) ? { title: t("reservations"), text: tender.pricing!.reservations!.trim() } : null,
     closing: t("closing"),
     signature: params.company.name,
+    // Client report 24 Dec 2026 P3-02: who signs, and the place for the signature.
+    signatory: params.signatory?.trim() || null,
+    signatureLabel: t("signatureLabel"),
     footer: [params.company.name, ...params.company.rows].join(" · "),
   };
 }
@@ -212,8 +231,9 @@ export async function generateOfferLetter(params: { companyId: IdLike; id: strin
   const locale = params.locale ?? "fr";
   const company = await companyBlock(params.companyId);
   const client = await clientBlock(tender);
+  const signatory = (await User.findOne({ _id: oid(params.actorId) }).select("name").lean<{ name?: string } | null>())?.name ?? null;
   const element = (logoUrl: string | null) =>
-    React.createElement(TenderOfferLetterPdf, { data: offerLetterData({ tender, company: { ...company, logoUrl }, client, locale, now }) }) as unknown as React.ReactElement<DocumentProps>;
+    React.createElement(TenderOfferLetterPdf, { data: offerLetterData({ tender, company: { ...company, logoUrl }, client, signatory, locale, now }) }) as unknown as React.ReactElement<DocumentProps>;
   const finalize = (pdf: Buffer) => finalizeCompanyPdf({ companyId: params.companyId, documentKey: `tenderOffer:${String(tender._id)}`, createdAt: now, pdf });
   let pdf: Buffer;
   try {
@@ -254,19 +274,24 @@ export async function sendTenderAnswer(params: {
 }): Promise<TenderResult<{ tender: TenderRecord; sendId: string }>> {
   await ConnectDb();
   const companyId = oid(params.companyId);
-  const tender = await getTender({ companyId, id: params.id });
+  let tender = await getTender({ companyId, id: params.id });
   if (!tender) return fail(404, "tenders.notFound");
   const status = effectiveResponseStatus(tender);
   if (TENDER_CLOSED_STATUSES.includes(status)) return fail(409, "tenderResponse.validation.closed", "status");
 
   const files: Array<{ fileName: string; mimeType: string; storageKey: string; kind: string }> = [];
   if (params.attachments.pricedFile) {
-    if (!tender.pricedFile) return fail(400, "tenderResponse.answer.pricedFileMissing", "attachments");
-    files.push({ ...tender.pricedFile, kind: "priced_bordereau" });
+    // Client report 24 Dec 2026 P1-04: always made from what the screen shows now, never the last file generated.
+    const priced = await generatePricedFile({ companyId, id: params.id, actorId: params.actorId });
+    if (!priced.success) return { ...priced, field: "attachments" };
+    tender = priced.data.tender;
+    files.push({ ...priced.data.file, kind: "priced_bordereau" });
   }
   if (params.attachments.offerLetter) {
-    if (!tender.offerLetter) return fail(400, "tenderResponse.answer.offerLetterMissing", "attachments");
-    files.push({ ...tender.offerLetter, kind: "offer_letter" });
+    const letter = await generateOfferLetter({ companyId, id: params.id, actorId: params.actorId, locale: params.locale, now: params.now });
+    if (!letter.success) return { ...letter, field: "attachments" };
+    tender = letter.data.tender;
+    files.push({ ...letter.data.file, kind: "offer_letter" });
   }
   for (const attachmentId of params.attachments.attachmentIds) {
     const attachment = tender.response?.attachments?.find((item) => item.attachmentId === attachmentId);
@@ -301,7 +326,8 @@ export async function sendTenderAnswer(params: {
     sentBy: params.actorId,
     subject: params.subject,
     recipients: { to: params.to, cc: params.cc },
-    attachments: files.map((file) => ({ name: file.fileName, kind: file.kind })),
+    // The files made for this answer are kept as sent; attachments and company documents keep their own storage.
+    attachments: files.map((file) => ({ name: file.fileName, kind: file.kind, ...(file.kind === "priced_bordereau" || file.kind === "offer_letter" ? { storageKey: file.storageKey, mimeType: file.mimeType } : {}) })),
   });
   try {
     await sendDocumentToRecipients({
@@ -331,7 +357,11 @@ export async function sendTenderAnswer(params: {
   await markDocumentSend(prepared.sendId, "sent");
 
   const now = params.now ?? new Date();
-  const set: Record<string, unknown> = { answerSendId: new mongoose.Types.ObjectId(prepared.sendId), answeredAt: tender.answeredAt ?? now };
+  const set: Record<string, unknown> = { answerSendId: new mongoose.Types.ObjectId(prepared.sendId), answeredAt: tender.answeredAt ?? now,
+    // Client report 24 Dec 2026 P1-05: the prices as sent; the next change asks again.
+    sentOffer: buildSentOffer(pricingRows(tender), pricing, now, prepared.sendId),
+    sentOfferUnlockedAt: null,
+  };
   const update: Record<string, unknown> = { $set: set };
   if (status !== "answered") {
     set.responseStatus = "answered";
@@ -375,10 +405,14 @@ export async function saveTenderPricingSettings(params: {
   id: string;
   actorId: string;
   input: { adjustmentPercent?: number; vatRate?: number; validityDays?: number; leadTime?: string | null; reservations?: string | null };
+  confirmSentChange?: boolean;
 }): Promise<TenderResult<TenderRecord>> {
   await ConnectDb();
   const tender = await getTender({ companyId: params.companyId, id: params.id });
   if (!tender) return fail(404, "tenders.notFound");
+  const adjusted = params.input.adjustmentPercent !== undefined && params.input.adjustmentPercent !== (tender.pricing?.adjustmentPercent ?? 0);
+  const locked = await sentOfferGuard({ tender, changes: adjusted, confirmed: Boolean(params.confirmSentChange), userId: params.actorId });
+  if (locked) return locked;
   const set: Record<string, unknown> = { "pricing.updatedAt": new Date() };
   for (const key of ["adjustmentPercent", "vatRate", "validityDays", "leadTime", "reservations"] as const) {
     if (params.input[key] !== undefined) set[`pricing.${key}`] = params.input[key];

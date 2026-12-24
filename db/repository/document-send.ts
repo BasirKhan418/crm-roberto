@@ -22,7 +22,8 @@ export type DocumentSendView = {
   sentBy: { _id: string; name: string } | null;
   subject: string | null;
   recipients: DocumentSendRecipientView[];
-  attachments: Array<{ name: string; kind: string | null }>;
+  /** `file`: the exact copy sent is kept (GET /api/document-sends/[id]/attachments/[index]). */
+  attachments: Array<{ name: string; kind: string | null; file: boolean }>;
 };
 
 /** One prepared send: its id and, per recipient, the URL of the "opened" image to put in that recipient's e-mail. */
@@ -45,7 +46,7 @@ export async function prepareDocumentSend(params: {
   sentBy?: IdLike | null;
   subject?: string | null;
   recipients: SendRecipients;
-  attachments?: Array<{ name: string; kind?: string | null }>;
+  attachments?: Array<{ name: string; kind?: string | null; storageKey?: string | null; mimeType?: string | null }>;
   baseUrl?: string | null;
 }): Promise<PreparedSend> {
   await ConnectDb();
@@ -66,7 +67,7 @@ export async function prepareDocumentSend(params: {
     sentBy: params.sentBy ? new mongoose.Types.ObjectId(String(params.sentBy)) : null,
     subject: params.subject ?? null,
     recipients,
-    attachments: (params.attachments ?? []).map((item) => ({ name: item.name.slice(0, 255), kind: item.kind ?? null })),
+    attachments: (params.attachments ?? []).map((item) => ({ name: item.name.slice(0, 255), kind: item.kind ?? null, storageKey: item.storageKey ?? null, mimeType: item.mimeType ?? null })),
     status: "pending",
     sentAt: new Date(),
   });
@@ -114,7 +115,7 @@ type SendRow = {
   sentBy?: { _id: mongoose.Types.ObjectId; name?: string | null; firstName?: string | null; lastName?: string | null; email?: string | null } | null;
   subject?: string | null;
   recipients: Array<{ email: string; role: "to" | "cc"; openedAt?: Date | null; openCount?: number }>;
-  attachments?: Array<{ name: string; kind?: string | null }>;
+  attachments?: Array<{ name: string; kind?: string | null; storageKey?: string | null; mimeType?: string | null }>;
 };
 
 function toView(row: SendRow): DocumentSendView {
@@ -134,7 +135,7 @@ function toView(row: SendRow): DocumentSendView {
       openedAt: recipient.openedAt ? new Date(recipient.openedAt).toISOString() : null,
       openCount: recipient.openCount ?? 0,
     })),
-    attachments: (row.attachments ?? []).map((item) => ({ name: item.name, kind: item.kind ?? null })),
+    attachments: (row.attachments ?? []).map((item) => ({ name: item.name, kind: item.kind ?? null, file: Boolean(item.storageKey) })),
   };
 }
 
@@ -146,6 +147,29 @@ export async function listDocumentSends(companyId: IdLike, docTypes: SendDocType
     .populate({ path: "sentBy", select: "name firstName lastName email", model: User })
     .lean<SendRow[]>();
   return rows.map(toView);
+}
+
+export type SentFile = { name: string; kind: string | null; storageKey: string; mimeType: string };
+
+/** Client report 24 Dec 2026 P1-04: the files of one send, exactly as they left. */
+export async function sentFiles(companyId: IdLike, sendId: IdLike): Promise<{ docType: SendDocType; docId: string; files: Array<SentFile | null> } | null> {
+  if (!mongoose.isValidObjectId(sendId)) return null;
+  await ConnectDb();
+  const row = await DocumentSend.findOne({ _id: sendId, companyId })
+    .select({ docType: 1, docId: 1, attachments: 1 })
+    .lean<{ docType: SendDocType; docId: mongoose.Types.ObjectId; attachments?: SendRow["attachments"] } | null>();
+  if (!row) return null;
+  return {
+    docType: row.docType,
+    docId: String(row.docId),
+    files: (row.attachments ?? []).map((item) => (item.storageKey ? { name: item.name, kind: item.kind ?? null, storageKey: item.storageKey, mimeType: item.mimeType || "application/octet-stream" } : null)),
+  };
+}
+
+/** True when a stored file was sent: it is kept, whatever replaces it on its document. */
+export async function wasSent(companyId: IdLike, storageKey: string): Promise<boolean> {
+  await ConnectDb();
+  return Boolean(await DocumentSend.exists({ companyId, "attachments.storageKey": storageKey }));
 }
 
 /** The recipients of the last successful send (reminders go back to them). */

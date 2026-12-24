@@ -14,6 +14,15 @@ import {
   QuantityInput,
   TextCommitInput,
 } from "@/components/tenders/respond/fields";
+import {
+  DELETED_ROW_CLASS,
+  DeletedLinesNotice,
+  LineDeletionToolbar,
+  lineDeletionText,
+  LotDeletionButton,
+  type LineDeletion,
+} from "@/components/tenders/LineDeletion";
+import { unitText } from "@/lib/units/display";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -22,7 +31,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { formatEuros, type TenderPricing } from "@/lib/tenders/pricing";
-import type { EditorRow } from "@/lib/tenders/review-editor";
+import { isDeletedRow, type EditorRow } from "@/lib/tenders/review-editor";
 import { cn } from "@/lib/utils";
 
 type Locale = "en" | "fr";
@@ -56,6 +65,7 @@ export function PositionsTable({
   onAddSpecial,
   onRemoveRow,
   onAttachDatasheet,
+  deletion,
   locale,
   t,
 }: {
@@ -70,13 +80,17 @@ export function PositionsTable({
   onAddSpecial: (kind: SpecialKind) => void;
   onRemoveRow: (rowId: string) => void;
   onAttachDatasheet: (rowId: string, file: File) => void;
+  /** Client report 24 Dec 2026 §3: lines and lots taken out of the offer. */
+  deletion: LineDeletion;
   locale: Locale;
   t: T;
 }) {
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   const addedSpecialRef = useRef(false);
   const visible = rows.filter(
-    (row) => !row.hidden && !(row.kind === "subtotal" && row.subtotalKind),
+    (row) =>
+      (!row.hidden || isDeletedRow(row)) &&
+      !(row.kind === "subtotal" && row.subtotalKind),
   );
 
   useEffect(() => {
@@ -159,6 +173,9 @@ export function PositionsTable({
           </DropdownMenu>
         ) : null}
       </div>
+      {editable ? (
+        <LineDeletionToolbar deletion={deletion} className="border-b px-3 py-1.5" />
+      ) : null}
       <div className="min-h-0 flex-1 overflow-auto" data-positions-scroll>
         <table
           className="w-full min-w-[560px] border-collapse text-sm"
@@ -166,6 +183,21 @@ export function PositionsTable({
         >
           <thead className="sticky top-0 z-[1] bg-background text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
             <tr>
+              {editable ? (
+                <th scope="col" className="w-8 px-2 py-2 text-left">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-primary"
+                    aria-label={lineDeletionText(locale, "selectAll")}
+                    checked={
+                      visible.length > 0 &&
+                      visible.every((row) => deletion.selected.has(row.rowId))
+                    }
+                    onChange={(event) => deletion.toggleAll(event.target.checked)}
+                    data-testid="respond-select-all"
+                  />
+                </th>
+              ) : null}
               <th scope="col" className="w-12 px-2 py-2 text-left font-medium">
                 {t("columns.number")}
               </th>
@@ -188,13 +220,38 @@ export function PositionsTable({
           </thead>
           <tbody ref={bodyRef}>
             {visible.map((row) => {
+              const deleted = isDeletedRow(row);
+              const selectCell = editable ? (
+                <td
+                  className="px-2 py-1.5 align-top"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-primary"
+                    aria-label={lineDeletionText(locale, "select", {
+                      n: row.number ?? row.description.slice(0, 30),
+                    })}
+                    checked={deletion.selected.has(row.rowId)}
+                    onChange={(event) =>
+                      deletion.toggle(row.rowId, event.target.checked)
+                    }
+                    data-testid={`respond-select-${row.rowId}`}
+                  />
+                </td>
+              ) : null;
               if (row.kind !== "item") {
                 return (
                   <tr
                     key={row.rowId}
-                    className="border-b bg-muted/30"
+                    className={cn(
+                      "border-b bg-muted/30",
+                      deleted && DELETED_ROW_CLASS,
+                    )}
                     data-row-id={row.rowId}
+                    data-deleted={deleted || undefined}
                   >
+                    {selectCell}
                     <td className="px-2 py-1.5 align-top text-xs font-semibold tabular-nums">
                       {row.number}
                     </td>
@@ -207,12 +264,62 @@ export function PositionsTable({
                           : "text-muted-foreground",
                       )}
                     >
-                      {row.description}
+                      {row.kind === "section" && editable ? (
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="min-w-0">{row.description}</span>
+                          <LotDeletionButton deletion={deletion} row={row} />
+                        </span>
+                      ) : (
+                        row.description
+                      )}
                     </td>
                   </tr>
                 );
               }
               const label = row.number ?? row.description.slice(0, 30);
+              if (deleted) {
+                return (
+                  <tr
+                    key={row.rowId}
+                    data-row-id={row.rowId}
+                    data-deleted="true"
+                    className={cn("border-b align-top", DELETED_ROW_CLASS)}
+                  >
+                    {selectCell}
+                    <td className="px-2 py-1.5 text-xs font-medium tabular-nums">
+                      {row.number}
+                    </td>
+                    <td className="px-2 py-1.5">
+                      <p className="line-clamp-2 text-sm" title={row.description}>
+                        {row.description}
+                      </p>
+                    </td>
+                    <td className="px-2 py-1.5 text-xs">{unitText(row.unit)}</td>
+                    <td className="px-2 py-1.5 text-right text-xs tabular-nums">
+                      {quantityFormat(row.quantity, locale)}
+                    </td>
+                    <td className="px-2 py-1.5 text-right text-xs tabular-nums">
+                      {typeof row.unitPriceExcludingTax === "number"
+                        ? formatEuros(row.unitPriceExcludingTax)
+                        : ""}
+                    </td>
+                    <td className="px-2 py-1 text-right">
+                      {editable ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2 text-xs text-foreground no-underline"
+                          onClick={() => deletion.restore([row.rowId])}
+                          data-testid={`respond-restore-${row.rowId}`}
+                        >
+                          {lineDeletionText(locale, "restore")}
+                        </Button>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              }
               const total = pricing.lineTotals[row.rowId];
               const outOfTotal = Boolean(row.option || row.variant);
               const missing = pricing.missingPriceRowIds.includes(row.rowId);
@@ -232,6 +339,7 @@ export function PositionsTable({
                   )}
                   onClick={() => onSelectRow(row.rowId)}
                 >
+                  {selectCell}
                   <td className="px-2 py-1.5 text-xs font-medium tabular-nums">
                     {row.number}
                   </td>
@@ -343,7 +451,7 @@ export function PositionsTable({
                       </div>
                     ) : null}
                   </td>
-                  <td className="px-2 py-1.5 text-xs">{row.unit}</td>
+                  <td className="px-2 py-1.5 text-xs">{unitText(row.unit)}</td>
                   <td
                     className="px-2 py-1.5 text-right text-xs tabular-nums"
                     onClick={(event) => event.stopPropagation()}
@@ -400,6 +508,11 @@ export function PositionsTable({
           </tbody>
         </table>
       </div>
+      <DeletedLinesNotice
+        rows={rows}
+        locale={locale}
+        className="border-t px-3 py-1.5"
+      />
     </div>
   );
 }

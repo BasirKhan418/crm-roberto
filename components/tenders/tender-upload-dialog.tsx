@@ -22,7 +22,7 @@ import { attachmentMimeType, putWithProgress } from '@/lib/tenders/upload-client
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
-import { useProjects } from '@/hooks/useProjects';
+import { openProjects, useProjects } from '@/hooks/useProjects';
 import { formatDay } from '@/lib/business-center/format';
 import { formatFileSize } from '@/lib/documents/format';
 import { translate } from '@/lib/i18n/messages';
@@ -99,7 +99,8 @@ export function TenderUploadDialog({
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const autoTitle = useRef('');
-  const { projects } = useProjects({ limit: 100 }, open && canViewProjects);
+  const { projects: allProjects } = useProjects({ limit: 100 }, open && canViewProjects);
+  const projects = openProjects(allProjects);
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState('');
   const [clientId, setClientId] = useState('');

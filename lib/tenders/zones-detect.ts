@@ -12,7 +12,7 @@
  */
 import type { DraftRow } from "@/lib/tenders/classify";
 import type { RawLine } from "@/lib/tenders/extract/types";
-import { clampZoneBox, isDottedField, subtotalKindOf, type TenderZone, type TenderZoneKind } from "@/lib/tenders/zones";
+import { clampZoneBox, isDottedField, PRICE_IN_WORDS_PATTERN, PROPOSED_PRODUCT_PATTERN, subtotalKindOf, type TenderZone, type TenderZoneKind } from "@/lib/tenders/zones";
 import { priceColumnRight } from "@/lib/tenders/zones-fill";
 
 type Box = [number, number, number, number];
@@ -28,18 +28,46 @@ function union(boxes: readonly Box[]): Box {
   return [left, top, right - left, bottom - top];
 }
 
-/** Cells of a line with their box (physical PDF lines only). */
-function cellsOf(line: RawLine): Array<{ text: string; box: Box }> {
-  const cells = line.cells ?? [];
-  const boxes = line.cellBoxes ?? [];
-  return cells.map((text, index) => ({ text, box: (boxes[index] as Box | undefined) ?? null })).filter((cell): cell is { text: string; box: Box } => Boolean(cell.box));
+type Cell = { text: string; box: Box };
+
+/** Relative width of the characters of a sans-serif text: dots and spaces are half a digit, capitals and « m » wide. */
+function charWidth(char: string): number {
+  if (/[.,:;'’|!iljt·\s]/.test(char)) return 0.28;
+  if (char === "…" || /[mwMW@%]/.test(char)) return 0.9;
+  return /[\p{Lu}]/u.test(char) ? 0.68 : 0.55;
+}
+const textWidth = (text: string) => Array.from(text).reduce((sum, char) => sum + charWidth(char), 0);
+
+/** The part [from, to) of a cell, placed from the widths of its characters. */
+function partOf(cell: Cell, from: number, to: number): Cell {
+  const unit = cell.box[2] / Math.max(0.1, textWidth(cell.text));
+  const x = cell.box[0] + textWidth(cell.text.slice(0, from)) * unit;
+  return { text: cell.text.slice(from, to), box: [x, cell.box[1], Math.max(textWidth(cell.text.slice(from, to)) * unit, 12), cell.box[3]] };
 }
 
-/** The part of a cell after its label (« P.u.e.t.l. : ……… » in one cell): estimated from the character count. */
-function afterLabel(cell: { text: string; box: Box }, labelLength: number, endLength = cell.text.length): Box {
-  const perChar = cell.box[2] / Math.max(1, cell.text.length);
-  const x = cell.box[0] + perChar * labelLength;
-  return [x, cell.box[1], Math.max(perChar * (endLength - labelLength), 12), cell.box[3]];
+/**
+ * Cells of a line with their box (physical PDF lines only). Client report 24 Dec 2026 P1-03: the fill-in dots printed
+ * in the same text run as their neighbours (« m2 36 ……… ……… ») are cells of their own.
+ */
+function cellsOf(line: RawLine): Cell[] {
+  const cells = line.cells ?? [];
+  const boxes = line.cellBoxes ?? [];
+  return cells.flatMap((text, index): Cell[] => {
+    const box = boxes[index] as Box | undefined;
+    if (!box) return [];
+    const cell = { text, box };
+    const runs = [...text.matchAll(/(?<=^|\s)[.…_·]{3,}(?=$|\s)/gu)];
+    if (runs.length === 0 || isDottedField(text) && runs.length === 1) return [cell];
+    const parts: Cell[] = [];
+    let from = 0;
+    for (const run of runs) {
+      if (text.slice(from, run.index).trim()) parts.push(partOf(cell, from, run.index));
+      parts.push(partOf(cell, run.index, run.index + run[0].length));
+      from = run.index + run[0].length;
+    }
+    if (text.slice(from).trim()) parts.push(partOf(cell, from, text.length));
+    return parts;
+  });
 }
 
 /** Dotted area of a « label : …… » line: separate dotted cells, else the dots inside the label cell. */
@@ -48,11 +76,9 @@ function dottedArea(line: RawLine, label: RegExp): Box | null {
   const dotted = cells.filter((cell) => isDottedField(cell.text));
   if (dotted.length > 0) return union(dotted.map((cell) => cell.box));
   const first = cells.find((cell) => label.test(cell.text));
-  if (!first) return null;
-  const labelMatch = first.text.match(label);
-  const dots = first.text.match(/[.…_·]{3,}/u);
-  if (!labelMatch || !dots || dots.index === undefined) return null;
-  return afterLabel(first, dots.index, dots.index + dots[0].length);
+  const dots = first?.text.match(/[.…_·]{3,}/u);
+  if (!first || !dots || dots.index === undefined) return null;
+  return partOf(first, dots.index, dots.index + dots[0].length).box;
 }
 
 function zoneFromColumn(line: RawLine, role: "unitPrice" | "total", page: Page): Box | null {
@@ -72,7 +98,9 @@ function isBlankTotal(line: RawLine): boolean {
 
 /** The line of a position that carries its quantity (wrapped designations: the line with the numbers). */
 export function quantityLine(draft: DraftRow, lines: readonly RawLine[]): RawLine | null {
-  const own = draft.sourceLineIndexes.map((index) => lines[index]).filter(Boolean);
+  if (draft.quantityLineIndex !== undefined) return lines[draft.quantityLineIndex] ?? null;
+  // The dots of « Marque et produit proposé » and « P.u.e.t.l. » are never the place of a price.
+  const own = draft.sourceLineIndexes.map((index) => lines[index]).filter((line) => line && !PROPOSED_PRODUCT_PATTERN.test(line.text) && !PRICE_IN_WORDS_PATTERN.test(line.text));
   return own.find((line) => line.columns?.quantity || line.columns?.unit) ?? own.find((line) => cellsOf(line).some((cell) => isDottedField(cell.text))) ?? own[0] ?? null;
 }
 
@@ -126,7 +154,8 @@ export function detectZones(params: { lines: readonly RawLine[]; drafts: readonl
     }
     // Carry-overs and the total of the bordereau.
     const kind = subtotalKindOf(draft.description);
-    if (kind === null || draft.kind === "item") return;
+    // « Sous-total » is the total of its section: the total of the bordereau is never written there.
+    if (kind === null || draft.kind === "item" || /^sous/iu.test(draft.description.trim())) return;
     const line = lines[draft.sourceLineIndexes[0]];
     if (!line) return;
     const pageNumber = line.sourceRef.page ?? null;

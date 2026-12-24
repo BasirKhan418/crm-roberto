@@ -27,7 +27,9 @@ export type PricingRow = {
   subtotalKind?: string | null;
   proposedProduct?: string | null;
   addedByUser?: boolean;
-  sourceRef?: { page?: number | null } | null;
+  sourceRef?: { page?: number | null; quantityPage?: number | null } | null;
+  /** « user_deleted »: taken out of the offer (lib/tenders/zones.ts USER_DELETED). */
+  hiddenReason?: string | null;
 };
 
 export type PricingSettings = { adjustmentPercent?: number | null; vatRate?: number | null };
@@ -68,10 +70,10 @@ export function roundHalfAway(value: number): number {
   return Math.sign(value) * Math.round(Math.abs(value) + 1e-9);
 }
 
-/** Page of a position on the original: its price zone, else where the extraction read it. */
+/** Page of a position on the original: its price zone, else the page of its quantity (client report 24 Dec 2026 P1-03), else where it starts. */
 export function rowPage(row: PricingRow, zones: readonly TenderZone[]): number | null {
   const zone = zones.find((entry) => entry.rowId === row.rowId && (entry.kind === "unit_price" || entry.kind === "line_total"));
-  return zone?.page ?? row.sourceRef?.page ?? null;
+  return zone?.page ?? row.sourceRef?.quantityPage ?? row.sourceRef?.page ?? null;
 }
 
 export function computeTenderPricing(rows: readonly PricingRow[], zones: readonly TenderZone[], settings: PricingSettings = {}): TenderPricing {
@@ -153,7 +155,8 @@ export function zoneText(zone: TenderZone, rowById: ReadonlyMap<string, PricingR
   }
   if (zone.kind === "total") return formatEuros(pricing.totalExclTax);
   const row = zone.rowId ? rowById.get(zone.rowId) : undefined;
-  if (!row) return null;
+  // Client report 24 Dec 2026 §3: nothing is written for a line that was taken out of the offer.
+  if (!row || row.hidden) return null;
   if (zone.kind === "proposed_product") return row.proposedProduct?.trim() || null;
   const mention = row.mention === "pm" ? "PM" : row.mention === "included" ? "Inclus" : null;
   if (zone.kind === "unit_price") return mention ?? (typeof row.unitPriceExcludingTax === "number" ? formatEuros(row.unitPriceExcludingTax) : null);

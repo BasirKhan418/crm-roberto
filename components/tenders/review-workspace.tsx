@@ -12,6 +12,8 @@ import { DocumentInfoCard } from '@/components/tenders/document-info-card';
 import { OriginalViewer } from '@/components/tenders/original-viewer';
 import { RowsEditor } from '@/components/tenders/rows-editor';
 import { TenderSenderCard } from '@/components/tenders/SenderFields';
+import { DeletedLinesNotice, LineDeletionToolbar, LotDeletionDialog, useLineDeletion } from '@/components/tenders/LineDeletion';
+import { useSentOfferConfirm } from '@/components/tenders/SentOfferConfirm';
 import { TenderStatusBadge } from '@/components/tenders/TenderStatusBadge';
 import { ValidateDialog, type ValidateValues } from '@/components/tenders/validate-dialog';
 import {
@@ -49,6 +51,8 @@ import {
   type EditorRow,
   type History,
 } from '@/lib/tenders/review-editor';
+import type { PricingRow } from '@/lib/tenders/pricing';
+import { offerKey } from '@/lib/tenders/sent-offer';
 import { cn } from '@/lib/utils';
 
 type Locale = 'en' | 'fr';
@@ -106,6 +110,9 @@ export function ReviewWorkspace({
   const router = useRouter();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `tenders.review.ui.${key}`, vars);
   const editable = canEdit && tender.status === 'review';
+  // Client report 24 Dec 2026 P2-04: one button creates the quote at any time — here while no answer was sent, then
+  // « Convertir » of the answer screen once the general contractor accepted.
+  const createsQuote = canValidate && ['received', 'pricing'].includes(tender.responseView?.responseStatus ?? 'received');
   const wide = useMediaQuery('(min-width: 1024px)');
   const compact = !useMediaQuery('(min-width: 640px)');
 
@@ -119,7 +126,8 @@ export function ReviewWorkspace({
   const [invalidRowIds, setInvalidRowIds] = useState<ReadonlySet<string>>(() => new Set());
   const [sessionRowIds, setSessionRowIds] = useState<ReadonlySet<string>>(() => new Set());
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
-  const [issuesOnly, setIssuesOnly] = useState(false);
+  // Client report 24 Dec 2026 P3-04: « lignes à vérifier » links here with the filter on.
+  const [issuesOnly, setIssuesOnly] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('issues') === '1');
   const [mobileTab, setMobileTab] = useState<'lines' | 'original'>('lines');
   const [pane, setPane] = useState(38);
   const [validateOpen, setValidateOpen] = useState(false);
@@ -163,6 +171,17 @@ export function ReviewWorkspace({
 
   const change = useCallback((next: EditorRow[], group: string | null = null) => setHistory((current) => pushHistory(current, next, group)), []);
 
+  // Client report 24 Dec 2026 P1-05: the prices of an offer already sent change only after « Modifier ».
+  const sentOffer = useSentOfferConfirm({ tender, locale });
+  const changeOffer = useCallback(
+    (next: EditorRow[], group: string | null = null) => {
+      if (offerKey(next as PricingRow[]) === offerKey(rows as PricingRow[])) change(next, group);
+      else sentOffer.run(() => change(next, group));
+    },
+    [change, rows, sentOffer],
+  );
+  const deletion = useLineDeletion({ rows, onRows: (apply) => changeOffer(apply(rows)), locale });
+
   const newRowId = useCallback(() => {
     const id = crypto.randomUUID();
     setSessionRowIds((current) => new Set(current).add(id));
@@ -175,7 +194,7 @@ export function ReviewWorkspace({
     const sentJson = JSON.stringify(sent);
     const run = (async () => {
       setSaving(true);
-      const result = await requestJson(`/api/tenders/${tender._id}/rows`, 'PATCH', { rows: sent, baseUpdatedAt: base.current });
+      const result = await requestJson(`/api/tenders/${tender._id}/rows`, 'PATCH', { rows: sent, baseUpdatedAt: base.current, ...(sentOffer.confirmed() ? { confirmSentChange: true } : {}) });
       setSaving(false);
       if (result.status === 200) {
         const saved = result.body.tender as TenderDetail;
@@ -214,7 +233,7 @@ export function ReviewWorkspace({
       inFlight.current = null;
     });
     return run;
-  }, [locale, onReload, rows, tender._id]);
+  }, [locale, onReload, rows, sentOffer, tender._id]);
 
   useEffect(() => {
     if (!editable || !dirty || conflict || payloadJson === failedJson) return;
@@ -324,6 +343,7 @@ export function ReviewWorkspace({
   const viewer = <OriginalViewer tenderId={tender._id} sourceType={tender.sourceType} fileName={tender.original.fileName} located={located} locale={locale} />;
   const editor = (
     <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border bg-card" aria-label={t('lines')}>
+      {editable ? <LineDeletionToolbar deletion={deletion} className="border-b px-2 py-1.5" /> : null}
       <RowsEditor
         rows={rows}
         editable={editable}
@@ -334,12 +354,15 @@ export function ReviewWorkspace({
         invalidRowIds={invalidRowIds}
         missingRowIds={missingSet}
         sessionRowIds={sessionRowIds}
-        onChange={change}
+        onChange={changeOffer}
         onSelect={setSelectedRowId}
         onReset={(rowId) => void resetRow(rowId)}
         onLocate={locate}
         newRowId={newRowId}
+        deletion={deletion}
+        defaultVatRate={tender.pricing?.updatedAt ? (tender.pricing.vatRate ?? defaultVatRate) : (documentVatRate(info) ?? defaultVatRate)}
       />
+      <DeletedLinesNotice rows={rows} locale={locale} className="border-t px-3 py-1.5" />
     </section>
   );
 
@@ -353,7 +376,7 @@ export function ReviewWorkspace({
           </Link>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="truncate font-heading text-xl font-bold tracking-tight">{tender.title}</h1>
-            <TenderStatusBadge status={tender.status} testId="review-status" />
+            <TenderStatusBadge status={tender.status} settled={tender.responseView?.responseStatus === 'accepted'} testId="review-status" />
           </div>
           <p className="text-xs text-muted-foreground" data-testid="review-counters">
             {t(counts.sections === 1 ? 'countersOneSection' : 'counters', { items: counts.items, sections: counts.sections, issues: counts.issues })}
@@ -498,7 +521,7 @@ export function ReviewWorkspace({
             ) : null}
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
-            {canValidate && blockReason ? (
+            {createsQuote && blockReason ? (
               <p id="review-validate-reason" className="text-xs font-medium text-rose-700 sm:max-w-xs sm:text-right dark:text-rose-300" data-testid="review-validate-reason">
                 {blockReason}
               </p>
@@ -509,7 +532,7 @@ export function ReviewWorkspace({
                 {t('markAllVerified')}
               </Button>
             ) : null}
-            {canValidate ? (
+            {createsQuote ? (
               <Button
                 type="button"
                 variant={respondHref ? 'outline' : 'default'}
@@ -547,6 +570,9 @@ export function ReviewWorkspace({
           onSubmit={(values) => void validate(values)}
         />
       ) : null}
+
+      <LotDeletionDialog deletion={deletion} />
+      {sentOffer.dialog}
 
       <AlertDialog open={gapConfirmOpen} onOpenChange={setGapConfirmOpen}>
         <AlertDialogContent data-testid="review-gap-confirm">

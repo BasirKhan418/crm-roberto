@@ -17,6 +17,9 @@ function hasDigit(text: string): boolean {
   return /\d/.test(text);
 }
 
+/** One-letter words that start a sentence or a carry-over in French. */
+const WORD_START = /^(?:a\s+reporter\b|y\s+(?:compris|inclus)\b|[ay]\s+\p{Ll})/iu;
+
 /**
  * Leading numbering of a text line and the text after it (leading separators "- . : )" removed).
  * `upperCaseLotOnly`: « Lot 03 - Menuiseries » is text, only « LOT 03 » is a lot (a title paragraph printed above
@@ -28,6 +31,8 @@ export function splitNumbering(text: string, options: { upperCaseLotOnly?: boole
   // Client report 17 Dec 2026 B3/B4: a postal code ("L-9999 Exempleville", "F-75001 Paris", "CH-1200") is not a
   // numbering, not even its letter alone.
   if (POSTAL_CODE_START.test(trimmed)) return null;
+  // Client report 24 Dec 2026 P1-02: « A REPORTER » is a carry-over and « Y compris … » a sentence, not sections A and Y.
+  if (WORD_START.test(trimmed)) return null;
   const match = NUMBER_PATTERN.exec(trimmed);
   if (!match) return null;
   const core = match[1];

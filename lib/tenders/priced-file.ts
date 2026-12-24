@@ -18,7 +18,7 @@ import * as XLSX from "xlsx";
 import { readPdfTextItems } from "@/lib/tenders/extract/pdf-text";
 import { uprightImage } from "@/lib/tenders/original-image";
 import { computeTenderPricing, formatEuros, zoneText, type PricingRow, type PricingSettings } from "@/lib/tenders/pricing";
-import { isDottedField, type TenderZone } from "@/lib/tenders/zones";
+import { isDottedField, USER_DELETED, ZONE_TEXT_MAX, ZONE_TEXT_RATIO, type TenderZone } from "@/lib/tenders/zones";
 import { pageUnit } from "@/lib/tenders/zones-fill";
 
 export type PricedFileInput = {
@@ -31,7 +31,12 @@ export type PricedFileInput = {
   columnMap?: unknown;
   /** Articles whose price is already printed on the original (priced options): nothing to write for them. */
   printedRowIds?: ReadonlySet<string>;
+  /** Client report 24 Dec 2026 §3: the lines ([page, x, y, width, height]) of each row taken out of the offer. */
+  strikeBoxes?: ReadonlyMap<string, ReadonlyArray<readonly number[]>>;
 };
+
+const deletedRow = (row: Pick<PricingRow, "hidden" | "hiddenReason">) => Boolean(row.hidden) && row.hiddenReason === USER_DELETED;
+const STRIKE_RED = rgb(0.78, 0.09, 0.09);
 
 /** `writtenRowIds`: the articles whose price is really in the file (client list 23 Dec 2026 §1). */
 export type PricedFile = { bytes: Buffer; mimeType: string; fileName: string; written: number; skipped: number; writtenRowIds: Set<string> };
@@ -79,7 +84,7 @@ export function safeText(font: PDFFont, text: string): string {
 
 /** The font size that fits the text in the zone (from the zone's own size, at most 10 pt, at least 4 pt; `unit`: photos). */
 export function fitFontSize(font: PDFFont, text: string, width: number, height: number, preferred?: number | null, unit = 1): number {
-  let size = Math.min(preferred ?? 10 * unit, Math.max(4, height * 0.8), 14 * unit);
+  let size = Math.min(preferred ?? ZONE_TEXT_MAX * unit, Math.max(4, height * ZONE_TEXT_RATIO), 14 * unit);
   while (size > 4 && font.widthOfTextAtSize(text, size) > width - 2) size -= 0.25;
   return Math.max(4, size);
 }
@@ -150,6 +155,17 @@ async function stampDocument(document: PDFDocument, input: PricedFileInput): Pro
     const right = Math.max(0, ...placements.filter((entry) => entry.pageIndex === index).map((entry) => entry.zone.bbox[0] + entry.zone.bbox[2]));
     if (right > placer.width) placer.widen(right - placer.width + 10);
   });
+  // Client report 24 Dec 2026 §3: what is not priced is struck in red, so the general contractor sees it is not an oversight.
+  for (const boxes of input.strikeBoxes?.values() ?? []) {
+    for (const [pageNumber, left, top, width, height] of boxes) {
+      const page = pages[pageNumber - 1];
+      const placer = placers[pageNumber - 1];
+      if (!page || !placer) continue;
+      const y = placer.height - top - height * 0.65;
+      page.drawLine({ start: placer.point(left, y), end: placer.point(left + width, y), thickness: Math.max(0.8, height * 0.09), color: STRIKE_RED });
+      written += 1;
+    }
+  }
   for (const { pageIndex, zone, text } of placements) {
     const page = pages[pageIndex];
     if (!page) {
@@ -167,8 +183,9 @@ async function stampDocument(document: PDFDocument, input: PricedFileInput): Pro
     const clean = safeText(font, text);
     const size = fitFontSize(font, clean, width, height, zone.fontSize, pageUnit(placer.width, input.mimeType.startsWith("image/") ? "image" : "pdf"));
     const textWidth = font.widthOfTextAtSize(clean, size);
-    const drawX = NUMERIC_ZONES.has(zone.kind) ? left + Math.max(1, width - textWidth - 1) : left + 1;
-    const drawY = bottom + Math.max(0.5, (height - size * 0.72) / 2);
+    const drawX = NUMERIC_ZONES.has(zone.kind) || zone.numeric ? left + Math.max(1, width - textWidth - 1) : left + 1;
+    // Detected fields and boxes as high as one: on the printed baseline (the bottom of the box). Higher boxes: centred.
+    const drawY = bottom + (height <= size * 1.2 ? height * 0.05 : (height - size * 0.72) / 2);
     page.drawText(clean, { ...placer.point(drawX, drawY), size, font, color: rgb(0.05, 0.1, 0.35), rotate: degrees(placer.angle) });
     if (zone.kind !== "free_text" || zone.userPlaced) written += 1;
     texts.push({ page: pageIndex + 1, text: clean, rowId: zone.kind === "unit_price" || zone.kind === "line_total" ? zone.rowId : null });
@@ -233,12 +250,20 @@ function sheetColumns(columnMap: unknown, sheet: string): { unitPrice?: string; 
 }
 
 /** The cells to write: unit price and line total of every priced article, in the columns the extraction found. */
-export function sheetCellWrites(input: PricedFileInput): { writes: CellWrite[]; skipped: number } {
+const NOT_PRICED = "Non chiffré";
+
+export function sheetCellWrites(input: PricedFileInput, options: { markDeleted?: boolean } = {}): { writes: CellWrite[]; skipped: number } {
   const pricing = computeTenderPricing(input.rows, input.zones, input.settings);
   const writes: CellWrite[] = [];
   const headed = new Set<string>();
   let skipped = 0;
   for (const row of input.rows) {
+    // .xls and .csv keep no styles here: a row taken out of the offer says so in its price cell.
+    if (row.kind === "item" && deletedRow(row) && options.markDeleted && row.sourceRef?.sheet && row.sourceRef.line) {
+      const target = sheetColumns(input.columnMap, row.sourceRef.sheet);
+      if (target.unitPrice ?? target.total) writes.push({ sheet: row.sourceRef.sheet, cell: `${target.unitPrice ?? target.total}${row.sourceRef.line}`, value: NOT_PRICED });
+      continue;
+    }
     if (row.kind !== "item" || row.hidden || row.addedByUser) continue;
     const sheet = row.sourceRef?.sheet;
     const line = row.sourceRef?.line;
@@ -308,6 +333,38 @@ export function writeSheetCell(xml: string, ref: string, value: number | string)
   return xml.replace(rowPattern, `<row r="${rowNumber}"${attributes}>${newInner}</row>`);
 }
 
+/**
+ * Client report 24 Dec 2026 §3: the styles of a workbook with a struck red copy of the styles asked for. Returns the
+ * new styles.xml and the index of the copy of each style.
+ */
+export function strikeStyles(xml: string, styles: ReadonlySet<number>): { xml: string; copies: Map<number, number> } {
+  const copies = new Map<number, number>();
+  const fonts = /<fonts\b[^>]*>([\s\S]*?)<\/fonts>/.exec(xml);
+  const cellXfs = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(xml);
+  if (!fonts || !cellXfs) return { xml, copies };
+  const fontList = fonts[1].match(/<font\b[^>]*\/>|<font\b[^>]*>[\s\S]*?<\/font>/g) ?? [];
+  const xfList = cellXfs[1].match(/<xf\b[^>]*\/>|<xf\b[^>]*>[\s\S]*?<\/xf>/g) ?? [];
+  const newFonts = [...fontList];
+  const newXfs = [...xfList];
+  for (const style of styles) {
+    const xf = xfList[style] ?? xfList[0];
+    if (!xf) continue;
+    const font = fontList[Number(/\sfontId="(\d+)"/.exec(xf)?.[1] ?? 0)] ?? "<font/>";
+    const inner = font.replace(/^<font\b[^>]*?(?:\/>|>)/, "").replace(/<\/font>$/, "").replace(/<strike\b[^>]*\/>|<color\b[^>]*\/>/g, "");
+    newFonts.push(`<font><strike/>${inner.replace(/(<sz\b[^>]*\/>)/, '$1<color rgb="FFC71717"/>')}${/<sz\b/.test(inner) ? "" : '<color rgb="FFC71717"/>'}</font>`);
+    const attributes = xf.replace(/\sapplyFont="[^"]*"/, "").replace(/\sfontId="\d+"/, "");
+    newXfs.push(attributes.replace(/^<xf\b/, `<xf fontId="${newFonts.length - 1}" applyFont="1"`));
+    copies.set(style, newXfs.length - 1);
+  }
+  const next = xml
+    .replace(fonts[0], `<fonts count="${newFonts.length}">${newFonts.join("")}</fonts>`)
+    .replace(cellXfs[0], `<cellXfs count="${newXfs.length}">${newXfs.join("")}</cellXfs>`);
+  return { xml: next, copies };
+}
+
+const rowXml = (xml: string, line: number) => new RegExp(`<row r="${line}"(?:\\s[^>]*)?>[\\s\\S]*?</row>`).exec(xml)?.[0] ?? null;
+const cellStyle = (attributes: string) => Number(/\ss="(\d+)"/.exec(attributes)?.[1] ?? 0);
+
 async function fillXlsx(input: PricedFileInput): Promise<PricedFile> {
   const zip = await JSZip.loadAsync(input.bytes);
   const workbook = (await zip.file("xl/workbook.xml")?.async("string")) ?? "";
@@ -342,6 +399,32 @@ async function fillXlsx(input: PricedFileInput): Promise<PricedFile> {
     }
     zip.file(path, xml);
   }
+  // The rows taken out of the offer: every cell in a struck red copy of its style.
+  const struck = input.rows.flatMap((row) => (deletedRow(row) && row.sourceRef?.sheet && row.sourceRef.line ? [{ sheet: row.sourceRef.sheet, line: row.sourceRef.line }] : []));
+  const stylesXml = struck.length ? await zip.file("xl/styles.xml")?.async("string") : undefined;
+  if (stylesXml) {
+    const sheets = new Map<string, string>();
+    const used = new Set<number>();
+    for (const { sheet, line } of struck) {
+      const path = sheetPaths.get(sheet);
+      const file = path ? zip.file(path) : null;
+      if (!path || !file) continue;
+      if (!sheets.has(path)) sheets.set(path, await file.async("string"));
+      for (const cell of (rowXml(sheets.get(path)!, line) ?? "").matchAll(/<c\b([^>]*)>/g)) used.add(cellStyle(cell[1]));
+    }
+    const { xml, copies } = strikeStyles(stylesXml, used);
+    for (const { sheet, line } of struck) {
+      const path = sheetPaths.get(sheet);
+      const sheetXml = path ? sheets.get(path) : undefined;
+      const row = sheetXml ? rowXml(sheetXml, line) : null;
+      if (!path || !sheetXml || !row) continue;
+      const next = row.replace(/<c\b([^>]*?)(\/?)>/g, (_match, attributes: string, close: string) => `<c${attributes.replace(/\ss="\d+"/, "")} s="${copies.get(cellStyle(attributes)) ?? 0}"${close}>`);
+      sheets.set(path, sheetXml.replace(row, next));
+      written += 1;
+    }
+    for (const [path, value] of sheets) zip.file(path, value);
+    zip.file("xl/styles.xml", xml);
+  }
   // Formulas depending on the new values are recalculated when the file is opened.
   const calc = await zip.file("xl/workbook.xml")?.async("string");
   if (calc && !/fullCalcOnLoad/.test(calc)) {
@@ -353,7 +436,7 @@ async function fillXlsx(input: PricedFileInput): Promise<PricedFile> {
 
 async function fillSheetJs(input: PricedFileInput, bookType: "xls" | "csv"): Promise<PricedFile> {
   const workbook = XLSX.read(input.bytes, { type: "array", cellStyles: true });
-  const { writes, skipped } = sheetCellWrites(input);
+  const { writes, skipped } = sheetCellWrites(input, { markDeleted: true });
   let written = 0;
   const writtenRowIds = new Set<string>();
   for (const write of writes) {
@@ -399,13 +482,25 @@ const PRICE_GRID_COLUMN = `<w:gridCol w:w="${PRICE_COLUMN_WIDTH}"/>`;
 const priceCell = (value: string) =>
   `<w:tc><w:tcPr><w:tcW w:w="${PRICE_COLUMN_WIDTH}" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:jc w:val="right"/></w:pPr>${value ? `<w:r><w:t xml:space="preserve">${escapeXml(value)}</w:t></w:r>` : ""}</w:p></w:tc>`;
 
+/** Every run of a table row struck in red (client report 24 Dec 2026 §3). */
+function strikeWordRow(row: string): string {
+  const mark = '<w:strike/><w:color w:val="C71717"/>';
+  return row.replace(/<w:r(\s[^>]*)?>(?:<w:rPr>([\s\S]*?)<\/w:rPr>|<w:rPr\s*\/>)?/g, (_match, attributes: string | undefined, properties: string | undefined) => {
+    const kept = (properties ?? "").replace(/<w:(?:strike|color)\b[^>]*\/>/g, "");
+    // The schema wants the font and the weight before, the size after.
+    const at = kept.search(/<w:(?:spacing|w|kern|position|sz|szCs|highlight|u|effect|shd|vertAlign|lang)\b/);
+    return `<w:r${attributes ?? ""}><w:rPr>${at < 0 ? kept + mark : kept.slice(0, at) + mark + kept.slice(at)}</w:rPr>`;
+  });
+}
+
 /** Fills the price cells of the Word tables: rows found by their position number (first cells of the row). */
 export function fillDocumentXml(xml: string, input: PricedFileInput): { xml: string; written: number; writtenRowIds: Set<string> } {
   const pricing = computeTenderPricing(input.rows, input.zones, input.settings);
   // The same number may come back in another lot: the rows are taken in the order of the document.
   const byNumber = new Map<string, PricingRow[]>();
   for (const row of input.rows) {
-    if (row.kind !== "item" || row.hidden || !row.number) continue;
+    // Rows taken out of the offer keep their place among the rows of the same number; they are struck, not priced.
+    if ((row.kind !== "item" && !deletedRow(row)) || (row.hidden && !deletedRow(row)) || !row.number) continue;
     const key = row.number.trim().replace(/\.$/, "");
     byNumber.set(key, [...(byNumber.get(key) ?? []), row]);
   }
@@ -452,6 +547,12 @@ export function fillDocumentXml(xml: string, input: PricedFileInput): { xml: str
       const texts = cells.map(cellText);
       const numberCell = numberOf(texts);
       const tenderRow = numberCell ? nextRow(numberCell.replace(/\.$/, "")) : undefined;
+      if (tenderRow && deletedRow(tenderRow)) {
+        const struckRow = strikeWordRow(row);
+        newTable = newTable.replace(row, appendColumns ? struckRow.replace(/<\/w:tr>$/, `${["", ""].map(priceCell).join("")}</w:tr>`) : struckRow);
+        written += 1;
+        continue;
+      }
       const mention = tenderRow?.mention === "pm" ? "PM" : tenderRow?.mention === "included" ? "Inclus" : null;
       const unitText = tenderRow ? (mention ?? (typeof tenderRow.unitPriceExcludingTax === "number" ? formatEuros(tenderRow.unitPriceExcludingTax) : null)) : null;
       const totalCents = tenderRow ? pricing.lineTotals[tenderRow.rowId] : undefined;

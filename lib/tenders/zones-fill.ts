@@ -3,8 +3,10 @@
  * fields and the printed price columns (zones-detect.ts); an article it could not place (a bordereau without price
  * columns, a scan, a photo, a tender imported before the zones existed) gets its position here, on its own line:
  *  1. in the printed « Prix unitaire » / « Montant » columns when the document has them;
- *  2. else in two columns right of the last one when the page has room;
- *  3. else in two columns outside the page: the stamping widens the exported page (lib/tenders/priced-file.ts), like
+ *  2. else under the dotted fields of the other articles, when the document has some (client report 24 Dec 2026 P1-03:
+ *     nothing is added to such a document);
+ *  3. else in two columns right of the last one when the page has room;
+ *  4. else in two columns outside the page: the stamping widens the exported page (lib/tenders/priced-file.ts), like
  *     the Word and Excel exports, which add their two price columns.
  * Never moves or removes an existing zone. Pure, client-safe.
  */
@@ -116,7 +118,22 @@ export function fillMissingZones(params: {
     return added;
   }
 
-  // 2 / 3. Two columns right of the table, at the same place on every page.
+  // 2. The dotted fields found for the other articles.
+  const fieldOf = (kind: TenderZone["kind"]) => {
+    const found = zones.filter((zone) => zone.kind === kind && !zone.userPlaced).sort((a, b) => a.bbox[0] - b.bbox[0]);
+    return found.length > 0 ? found[Math.floor(found.length / 2)].bbox : null;
+  };
+  const unitField = fieldOf("unit_price");
+  const totalField = fieldOf("line_total");
+  if (unitField || totalField) {
+    for (const { row, page, box } of missing) {
+      if (unitField) add("unit_price", row.rowId, page, [unitField[0], box[1], unitField[2], unitField[3]]);
+      if (totalField) add("line_total", row.rowId, page, [totalField[0], box[1], totalField[2], totalField[3]]);
+    }
+    return added;
+  }
+
+  // 3 / 4. Two columns right of the table, at the same place on every page.
   const lastColumnLeft = Math.max(0, ...[...columns.values()].map((span) => span.left * scale));
   const placedPages = [...new Set(missing.map((entry) => entry.page))];
   const everything = [...rows.map((row) => boxOf(row.sourceRef)), ...(params.occupied ?? []).map((entry) => boxOf(entry))].filter((entry): entry is { page: number; box: Box } => entry !== null);

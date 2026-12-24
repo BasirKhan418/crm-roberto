@@ -315,7 +315,7 @@ export function RecipientsField({
                 >
                   <PlusIcon className="size-3" aria-hidden />
                   <span className="truncate">{entry.name ? `${entry.name} · ${entry.email}` : entry.email}</span>
-                  <span className="text-muted-foreground">({t(`sources.${entry.source}`)})</span>
+                  <span className="text-foreground/80">({t(`sources.${entry.source}`)})</span>
                 </button>
               </li>
             ))}

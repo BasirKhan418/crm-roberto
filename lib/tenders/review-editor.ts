@@ -9,6 +9,7 @@
  */
 import type { TenderRowKind } from "@/lib/tenders/constants";
 import { lotNumberOf, splitNumbering } from "@/lib/tenders/numbering";
+import { USER_DELETED } from "@/lib/tenders/zones";
 
 export type EditorRow = {
   rowId: string;
@@ -22,7 +23,7 @@ export type EditorRow = {
   /** Integer cents (M04-D20). */
   unitPriceExcludingTax: number | null;
   vatRate: number | null;
-  sourceRef: { page?: number | null; sheet?: string | null; cell?: string | null; line?: number | null; bbox?: number[] };
+  sourceRef: { page?: number | null; sheet?: string | null; cell?: string | null; line?: number | null; bbox?: number[]; boxes?: number[][]; quantityPage?: number | null };
   confidence: number;
   issues: string[];
   editedByUser: boolean;
@@ -60,6 +61,8 @@ export type RowEditPayload = {
   unitPriceExcludingTax: number | null;
   vatRate: number | null;
   hidden: boolean;
+  /** Sent for hidden rows only: taken out of the offer by the user (client report 24 Dec 2026 §3). */
+  deleted?: boolean;
   verified: boolean;
   option: boolean;
   /** Sent only for rows that carry a mention field (null removes it). */
@@ -68,6 +71,39 @@ export type RowEditPayload = {
   variant?: boolean;
   proposedProduct?: string | null;
 };
+
+/** Client report 24 Dec 2026 §3: a row the user took out of the offer: struck in red, restorable, never counted. */
+export function isDeletedRow(row: Pick<EditorRow, "hidden" | "hiddenReason">): boolean {
+  return row.hidden && row.hiddenReason === USER_DELETED;
+}
+
+/** The rows of a lot: its title and everything under it, up to the next title of the same or a higher level. */
+export function lotRowIds(rows: readonly EditorRow[], sectionRowId: string): string[] {
+  const start = rows.findIndex((row) => row.rowId === sectionRowId && row.kind === "section");
+  if (start < 0) return [];
+  const ids = [sectionRowId];
+  for (let index = start + 1; index < rows.length; index += 1) {
+    const row = rows[index];
+    if (row.kind === "section" && row.level <= rows[start].level) break;
+    ids.push(row.rowId);
+  }
+  return ids;
+}
+
+/** Takes the rows out of the offer. Rows the import already left out keep their own reason. */
+export function deleteRows(rows: readonly EditorRow[], rowIds: ReadonlySet<string>): EditorRow[] {
+  return rows.map((row) => (rowIds.has(row.rowId) && !row.hidden ? { ...row, hidden: true, hiddenReason: USER_DELETED } : row));
+}
+
+/** Puts them back with the quantity and the price they had. */
+export function restoreRows(rows: readonly EditorRow[], rowIds: ReadonlySet<string>): EditorRow[] {
+  return rows.map((row) => (rowIds.has(row.rowId) && isDeletedRow(row) ? { ...row, hidden: false, hiddenReason: null } : row));
+}
+
+/** Positions taken out of the offer (articles only: « 3 positions supprimées »). */
+export function deletedItemCount(rows: readonly EditorRow[]): number {
+  return rows.filter((row) => row.kind === "item" && isDeletedRow(row)).length;
+}
 
 export function toRowEdits(rows: readonly EditorRow[]): RowEditPayload[] {
   return rows.map((row) => {
@@ -82,6 +118,7 @@ export function toRowEdits(rows: readonly EditorRow[]): RowEditPayload[] {
       unitPriceExcludingTax: item ? row.unitPriceExcludingTax : null,
       vatRate: item ? row.vatRate : null,
       hidden: row.hidden,
+      ...(row.hidden ? { deleted: isDeletedRow(row) } : {}),
       verified: Boolean(row.verified),
       option: item && Boolean(row.option),
       ...(row.mention !== undefined ? { mention: rowMention(row) } : {}),
@@ -97,13 +134,13 @@ export function missingQuantityRowIds(rows: readonly EditorRow[]): string[] {
   return rows.filter((row) => !row.hidden && row.kind === "item" && !row.option && !rowMention(row) && !(typeof row.quantity === "number" && row.quantity > 0)).map((row) => row.rowId);
 }
 
-export type EditorCounts = { items: number; sections: number; issues: number; hidden: number };
+export type EditorCounts = { items: number; sections: number; issues: number; hidden: number; deleted: number };
 
 export function editorCounts(rows: readonly EditorRow[]): EditorCounts {
-  const counts: EditorCounts = { items: 0, sections: 0, issues: 0, hidden: 0 };
+  const counts: EditorCounts = { items: 0, sections: 0, issues: 0, hidden: 0, deleted: deletedItemCount(rows) };
   for (const row of rows) {
     if (row.hidden) {
-      counts.hidden += 1;
+      if (!isDeletedRow(row)) counts.hidden += 1;
       continue;
     }
     if (row.kind === "item") counts.items += 1;
@@ -161,7 +198,7 @@ export function importedTotals(rows: readonly EditorRow[]): { totalCents: number
  * v3 I15: display numbers "1.1, 1.2…" for the visible rows that have none, from the open section's number
  * (or the section's position). Rows that carry a number keep it. Pure: the stored rows are not changed.
  */
-export function autoNumbers(rows: readonly (Pick<EditorRow, "rowId" | "kind" | "number" | "hidden"> & { description?: string })[]): Map<string, string> {
+export function autoNumbers(rows: readonly (Pick<EditorRow, "rowId" | "kind" | "number" | "hidden"> & { description?: string; hiddenReason?: string | null })[]): Map<string, string> {
   const numbers = new Map<string, string>();
   // Browser re-test 22 Dec: a special line added between 8.5 and 8.6 was numbered « 8.6 » too. An invented number
   // never repeats one the document already gives; such a line simply stays without number.
@@ -170,7 +207,8 @@ export function autoNumbers(rows: readonly (Pick<EditorRow, "rowId" | "kind" | "
   let sectionCount = 0;
   let itemCount = 0;
   for (const row of rows) {
-    if (row.hidden) continue;
+    // A deleted row keeps its number, so the ones after it do not move (client report 24 Dec 2026 §3).
+    if (row.hidden && row.hiddenReason !== USER_DELETED) continue;
     if (row.kind === "section") {
       sectionCount += 1;
       itemCount = 0;
@@ -298,7 +336,7 @@ export function mergeWithNext(rows: readonly EditorRow[], rowId: string, session
 /** Removes a row added in this session, hides any other row (M04-D30). */
 export function removeRow(rows: readonly EditorRow[], rowId: string, sessionRowIds: ReadonlySet<string>): EditorRow[] {
   if (sessionRowIds.has(rowId)) return rows.filter((row) => row.rowId !== rowId);
-  return updateRow(rows, rowId, { hidden: true });
+  return deleteRows(rows, new Set([rowId]));
 }
 
 /** Moves the row at `from` to position `to` (both clamped). */
@@ -327,7 +365,7 @@ export function mergeServerRows(local: readonly EditorRow[], server: readonly Ed
   return local.map((row) => {
     const saved = computed.get(row.rowId);
     return saved
-      ? { ...row, level: saved.level, parentRowId: saved.parentRowId, issues: saved.issues, confidence: saved.confidence, editedByUser: saved.editedByUser, hiddenReason: saved.hiddenReason ?? null }
+      ? { ...row, level: saved.level, parentRowId: saved.parentRowId, issues: saved.issues, confidence: saved.confidence, editedByUser: saved.editedByUser, hiddenReason: saved.hidden === row.hidden ? (saved.hiddenReason ?? null) : (row.hiddenReason ?? null) }
       : row;
   });
 }

@@ -9,6 +9,8 @@ import { toast } from 'sonner';
 
 import { AcceptDialog, AnswerSendDialog, CloseDialog } from '@/components/tenders/respond/AnswerDialogs';
 import { DecimalDraftInput } from '@/components/tenders/respond/fields';
+import { LotDeletionDialog, useLineDeletion } from '@/components/tenders/LineDeletion';
+import { useSentOfferConfirm } from '@/components/tenders/SentOfferConfirm';
 import { PositionsTable, type SpecialKind } from '@/components/tenders/respond/PositionsTable';
 import { ZonePages } from '@/components/tenders/respond/ZonePages';
 import { TenderDeadlineBadge, TenderResponseBadge } from '@/components/tenders/TenderResponseBadge';
@@ -17,6 +19,7 @@ import { TenderSenderCard } from '@/components/tenders/SenderFields';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { NumberInput } from '@/components/ui/number-input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
@@ -29,6 +32,7 @@ import { canMoveResponseStatus, TENDER_CLOSED_STATUSES, type TenderResponseStatu
 import { toRowEdits, uncheckedRowIds, type EditorRow } from '@/lib/tenders/review-editor';
 import { uploadTenderAttachment } from '@/lib/tenders/upload-client';
 import type { TenderZone } from '@/lib/tenders/zones';
+import { offerKey } from '@/lib/tenders/sent-offer';
 import { cn } from '@/lib/utils';
 
 type Locale = 'en' | 'fr';
@@ -121,6 +125,7 @@ export function RespondWorkspace({
   const [editZones, setEditZones] = useState(false);
   const [tab, setTab] = useState<'positions' | 'original'>('positions');
   const [busy, setBusy] = useState<null | 'priced' | 'letter' | 'convert'>(null);
+  const sentOffer = useSentOfferConfirm({ tender, locale });
   const [sendOpen, setSendOpen] = useState(false);
   const [acceptOpen, setAcceptOpen] = useState(false);
   const [closeStatus, setCloseStatus] = useState<'refused' | 'no_follow_up' | null>(null);
@@ -134,6 +139,10 @@ export function RespondWorkspace({
   // Same rule as the server's rowsToCheck: the quote is created only from checked lines (review page).
   const unchecked = useMemo(() => uncheckedRowIds(rows), [rows]);
   const pricing = useMemo(() => computeTenderPricing(pricingRows, zones, { adjustmentPercent: settings.adjustmentPercent, vatRate: settings.vatRate }), [pricingRows, zones, settings.adjustmentPercent, settings.vatRate]);
+  // A special line removed by the user takes its boxes with it.
+  useEffect(() => {
+    setZones((current) => (current.some((zone) => zone.rowId && !rowsById.has(zone.rowId)) ? current.filter((zone) => !zone.rowId || rowsById.has(zone.rowId)) : current));
+  }, [rowsById]);
   const itemRows = useMemo(() => pricingRows.filter((row) => row.kind === 'item' && !row.hidden), [pricingRows]);
   const datasheetCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -150,7 +159,7 @@ export function RespondWorkspace({
       let ok = true;
       const next = { ...saved };
       if (current.rowsJson !== saved.rows) {
-        const result = await sendBusinessRequest<{ tender: TenderDetail }>(`/api/tenders/${tender._id}/rows`, 'PATCH', { rows: JSON.parse(current.rowsJson), baseUpdatedAt: base.current });
+        const result = await sendBusinessRequest<{ tender: TenderDetail }>(`/api/tenders/${tender._id}/rows`, 'PATCH', { rows: JSON.parse(current.rowsJson), baseUpdatedAt: base.current, ...(sentOffer.confirmed() ? { confirmSentChange: true } : {}) });
         if (result.ok) {
           base.current = result.data.tender.updatedAt;
           next.rows = current.rowsJson;
@@ -172,6 +181,7 @@ export function RespondWorkspace({
           validityDays: value.validityDays,
           leadTime: value.leadTime || null,
           reservations: value.reservations || null,
+          ...(sentOffer.confirmed() ? { confirmSentChange: true } : {}),
         });
         if (result.ok) next.settings = current.settingsJson;
         else {
@@ -192,7 +202,7 @@ export function RespondWorkspace({
     } finally {
       if (inFlight.current === run) inFlight.current = null;
     }
-  }, [locale, saved, tender._id, onReload]);
+  }, [locale, saved, sentOffer, tender._id, onReload]);
 
   useUnsavedChangesGuard({ isDirty: dirty && editable, onSave: save, enabled: editable });
 
@@ -213,8 +223,20 @@ export function RespondWorkspace({
     return () => window.clearTimeout(timer);
   }, [rowsJson, zonesJson, settingsJson, dirty, editable, conflict, save]);
 
+  /** Client report 24 Dec 2026 P1-05: a change of the amounts of an offer already sent asks first. */
+  const applyRows = useCallback(
+    (change: (current: readonly EditorRow[]) => EditorRow[]) => {
+      const before = latest.current.rows;
+      const run = () => setRows((current) => change(current));
+      if (offerKey(change(before) as PricingRow[]) === offerKey(before as PricingRow[])) run();
+      else sentOffer.run(run);
+    },
+    [sentOffer],
+  );
+  const deletion = useLineDeletion({ rows, onRows: applyRows, locale });
+
   function changeRow(rowId: string, patch: Partial<EditorRow>) {
-    setRows((current) => current.map((row) => (row.rowId === rowId ? { ...row, ...patch, editedByUser: true } : row)));
+    applyRows((current) => current.map((row) => (row.rowId === rowId ? { ...row, ...patch, editedByUser: true } : row)));
   }
 
   function addSpecial(special: SpecialKind) {
@@ -242,7 +264,7 @@ export function RespondWorkspace({
       proposedProduct: null,
       addedByUser: true,
     };
-    setRows((current) => {
+    applyRows((current) => {
       const at = selectedRowId ? current.findIndex((entry) => entry.rowId === selectedRowId) : -1;
       return at >= 0 ? [...current.slice(0, at + 1), row, ...current.slice(at + 1)] : [...current, row];
     });
@@ -283,8 +305,31 @@ export function RespondWorkspace({
     await onReload();
   }
 
+  /** Client report 24 Dec 2026 P1-04: the file is made from the values on screen at each download. */
+  async function download(kindOf: 'priced' | 'letter') {
+    if (dirty && !(await save())) return;
+    setBusy(kindOf);
+    const path = kindOf === 'priced' ? 'priced-file' : 'offer-letter';
+    const result = await sendBusinessRequest(`/api/tenders/${tender._id}/${path}${kindOf === 'letter' ? `?locale=${locale}` : ''}`, 'POST', {});
+    setBusy(null);
+    if (!result.ok) {
+      toast.error(apiMessageText(locale, result.message));
+      return;
+    }
+    window.location.assign(`/api/tenders/${tender._id}/${path}?download=1`);
+    await onReload();
+  }
+
+  /** The acceptance compares the prices sent with the prices saved now. */
+  async function openAccept() {
+    if (dirty && !(await save())) return;
+    await onReload();
+    setAcceptOpen(true);
+  }
+
   async function openSend() {
     if (dirty && !(await save())) return;
+    await onReload();
     setSendOpen(true);
   }
 
@@ -373,10 +418,8 @@ export function RespondWorkspace({
             {t('generatePriced')}
           </Button>
           {tender.pricedFile ? (
-            <Button asChild variant="ghost" size="icon" className="size-9" aria-label={t('downloadPriced')}>
-              <a href={`/api/tenders/${tender._id}/priced-file?download=1`} data-testid="respond-download-priced">
-                <DownloadIcon className="size-4" aria-hidden />
-              </a>
+            <Button type="button" variant="ghost" size="icon" className="size-9" aria-label={t('downloadPriced')} disabled={busy !== null} onClick={() => (canEdit && tender.status === 'review' ? void download('priced') : window.location.assign(`/api/tenders/${tender._id}/priced-file?download=1`))} data-testid="respond-download-priced">
+              <DownloadIcon className="size-4" aria-hidden />
             </Button>
           ) : null}
         </div>
@@ -386,15 +429,14 @@ export function RespondWorkspace({
             {t('generateLetter')}
           </Button>
           {tender.offerLetter ? (
-            <Button asChild variant="ghost" size="icon" className="size-9" aria-label={t('downloadLetter')}>
-              <a href={`/api/tenders/${tender._id}/offer-letter?download=1`} data-testid="respond-download-letter">
-                <DownloadIcon className="size-4" aria-hidden />
-              </a>
+            <Button type="button" variant="ghost" size="icon" className="size-9" aria-label={t('downloadLetter')} disabled={busy !== null} onClick={() => (canEdit ? void download('letter') : window.location.assign(`/api/tenders/${tender._id}/offer-letter?download=1`))} data-testid="respond-download-letter">
+              <DownloadIcon className="size-4" aria-hidden />
             </Button>
           ) : null}
         </div>
         <span className="flex-1" />
-        {canEdit && !closed ? (
+        {/* Client report 24 Dec 2026 P3-03: once accepted there is nothing left to send. */}
+        {canEdit && !closed && status !== 'accepted' ? (
           <Button type="button" size="sm" onClick={() => void openSend()} disabled={busy !== null} data-testid="respond-send-open">
             <SendIcon className="size-4" aria-hidden />
             {t('send')}
@@ -409,7 +451,7 @@ export function RespondWorkspace({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem disabled={!canMoveResponseStatus(status, 'accepted')} onSelect={() => setAcceptOpen(true)} data-testid="respond-accept">
+              <DropdownMenuItem disabled={!canMoveResponseStatus(status, 'accepted')} onSelect={() => void openAccept()} data-testid="respond-accept">
                 {t('accept')}
               </DropdownMenuItem>
               <DropdownMenuItem disabled={!canMoveResponseStatus(status, 'refused')} onSelect={() => setCloseStatus('refused')} data-testid="respond-refuse">
@@ -438,7 +480,7 @@ export function RespondWorkspace({
             {unchecked.length > 0 ? (
               <p id="respond-convert-reason" className="text-xs font-medium text-amber-800 dark:text-amber-200" data-testid="respond-convert-reason">
                 {t('convertNeedsCheck', { count: unchecked.length })}{' '}
-                <Link href={`/tenders/${tender._id}/review`} className="underline underline-offset-2">
+                <Link href={`/tenders/${tender._id}/review?issues=1`} className="underline underline-offset-2">
                   {t('checkLines')}
                 </Link>
               </p>
@@ -494,7 +536,7 @@ export function RespondWorkspace({
                 className="h-8 w-24"
                 disabled={!editable}
                 value={settings.adjustmentPercent}
-                onValueChange={(next) => setSettings((value) => ({ ...value, adjustmentPercent: next }))}
+                onValueChange={(next) => sentOffer.run(() => setSettings((value) => ({ ...value, adjustmentPercent: next })))}
               />
               <span className="text-sm">%</span>
             </dd>
@@ -531,7 +573,7 @@ export function RespondWorkspace({
             <Label htmlFor="respond-validity" className="text-xs">
               {t('validityDays')}
             </Label>
-            <Input id="respond-validity" type="number" min={1} max={730} className="h-8 w-24" disabled={!editable} value={String(settings.validityDays)} onChange={(event) => setSettings((value) => ({ ...value, validityDays: Math.max(1, Math.round(Number(event.target.value) || 1)) }))} />
+            <NumberInput id="respond-validity" min={1} max={730} className="h-8 w-24" disabled={!editable} value={settings.validityDays} onValueChange={(next) => (next === null ? undefined : setSettings((value) => ({ ...value, validityDays: next })))} />
             <Label htmlFor="respond-lead-time" className="text-xs">
               {t('leadTime')}
             </Label>
@@ -559,10 +601,8 @@ export function RespondWorkspace({
           onSelectRow={setSelectedRowId}
           onChangeRow={changeRow}
           onAddSpecial={addSpecial}
-          onRemoveRow={(rowId) => {
-            setRows((current) => current.filter((row) => row.rowId !== rowId));
-            setZones((current) => current.filter((zone) => zone.rowId !== rowId));
-          }}
+          onRemoveRow={(rowId) => applyRows((current) => current.filter((row) => row.rowId !== rowId))}
+          deletion={deletion}
           onAttachDatasheet={(rowId, file) => void attachDatasheet(rowId, file)}
           locale={locale}
           t={t}
@@ -624,14 +664,20 @@ export function RespondWorkspace({
         </div>
       )}
 
-      {sendOpen ? <AnswerSendDialog open={sendOpen} onOpenChange={setSendOpen} tender={tender} onSent={onReload} t={t} locale={locale} /> : null}
+      {sendOpen ? <AnswerSendDialog open={sendOpen} onOpenChange={setSendOpen} tender={tender} onSent={onReload} uncheckedCount={unchecked.length} missingPrices={pricing.missingPriceRowIds.length} onShowPositions={() => {
+        setSendOpen(false);
+        setTab('positions');
+        setSelectedRowId(pricing.missingPriceRowIds[0] ?? null);
+      }} t={t} locale={locale} /> : null}
       {acceptOpen ? <AcceptDialog open={acceptOpen} onOpenChange={setAcceptOpen} tender={tender} onDone={onReload} t={t} locale={locale} /> : null}
+      <LotDeletionDialog deletion={deletion} />
+      {sentOffer.dialog}
       <CloseDialog status={closeStatus} onOpenChange={(open) => (!open ? setCloseStatus(null) : undefined)} tender={tender} onDone={onReload} t={t} locale={locale} />
       {convertOpen ? (
         <ValidateDialog
           open={convertOpen}
           onOpenChange={setConvertOpen}
-          initial={{ clientId: tender.clientId, projectId: tender.projectId, title: cleanSubject(info?.subject) ?? tender.title, documentClientName: info?.clientName ?? null, documentSyndicName: info?.syndicName ?? null }}
+          initial={{ clientId: tender.clientId, projectId: tender.projectId, title: cleanSubject(info?.subject) ?? tender.title, documentClientName: info?.clientName ?? null, documentSyndicName: info?.syndicName ?? null, senderClientId: tender.responseView?.info.senderClientId ?? null, senderName: tender.responseView?.info.senderName ?? null, senderEmail: tender.responseView?.info.senderEmail ?? null, senderPhone: tender.responseView?.info.senderPhone ?? null }}
           defaultVatRate={settings.vatRate || documentVatRate(info) || defaultVatRate}
           canViewProjects={canViewProjects}
           busy={busy === 'convert'}

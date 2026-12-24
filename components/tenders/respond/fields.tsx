@@ -3,6 +3,7 @@
 import { useCallback, useState, type CSSProperties } from 'react';
 
 import { formatCentsInput, formatDecimalInput, parseEuroInputToCents, parseQuantityInput } from '@/lib/tenders/review-editor';
+import { selectOnReach } from '@/components/ui/numeric-select';
 import { cn } from '@/lib/utils';
 
 type Locale = 'en' | 'fr';
@@ -61,7 +62,7 @@ export function MoneyInput({
         invalid && 'border-rose-500 bg-rose-50 dark:bg-rose-950/40',
         className
       )}
-      onFocus={onFocus}
+      {...selectOnReach({ onFocus })}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={commit}
       onKeyDown={(event) => {
@@ -120,6 +121,7 @@ export function QuantityInput({
         invalid && 'border-rose-500 bg-rose-50 dark:bg-rose-950/40',
         className
       )}
+      {...selectOnReach({})}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={commit}
       onKeyDown={(event) => {
@@ -237,7 +239,8 @@ export function DecimalDraftInput({
   disabled?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
-  const shown = draft ?? (locale === 'fr' ? String(value).replace('.', ',') : String(value));
+  // Client report 24 Dec 2026 P1-12: 0 is the grey hint of the field.
+  const shown = draft ?? (value === 0 ? '' : locale === 'fr' ? String(value).replace('.', ',') : String(value));
 
   return (
     <input
@@ -247,11 +250,14 @@ export function DecimalDraftInput({
       autoComplete="off"
       disabled={disabled}
       value={shown}
+      placeholder="0"
+      {...selectOnReach({})}
       className={cn('rounded-md border bg-background px-2 text-right tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50', className)}
       onChange={(event) => {
         const next = event.target.value.trim();
         if (!DECIMAL_DRAFT.test(next) || (!allowNegative && next.startsWith('-'))) return;
         setDraft(next);
+        if (next === '') onValueChange(0);
         if (next === '' || next === '-') return;
         const parsed = Number(next.replace(',', '.'));
         if (Number.isFinite(parsed) && parsed >= min && parsed <= max) onValueChange(parsed);

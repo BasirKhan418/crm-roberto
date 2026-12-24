@@ -21,6 +21,7 @@ import type { TenderIssueCode, TenderRowKind } from "@/lib/tenders/constants";
 import { normalizeSpaces, type RawLine, type SourceRef } from "@/lib/tenders/extract/types";
 import { isNumberingGap, lotNumberOf, numberingLevel, numberingParts, splitNumbering } from "@/lib/tenders/numbering";
 import { isIncludedToken, isMemoToken, isNumberToken, isPlaceholderToken, parseMoney, parsePercent, parseQuantity, parseSignedMoney } from "@/lib/tenders/parse-number";
+import { findOpenPositions, FOLLOW_UP_PATTERN, type OpenPosition } from "@/lib/tenders/positions";
 import { DATASHEET_PATTERN, isDottedField, PRICE_IN_WORDS_PATTERN, PROPOSED_PRODUCT_PATTERN, subtotalKindOf, type TenderSubtotalKind } from "@/lib/tenders/zones";
 import { isAcceptedUnit, isUnitToken, normalizeUnit } from "@/lib/tenders/units";
 
@@ -35,7 +36,7 @@ const SUBTOTAL_PATTERN = /^(sous[- ]?total|total|report|[àa]\s+reporter)\b/i;
  * Client spec 21 Dec 2026 §2.3: « Le prix comprend : … » under a position (often several paragraphs): it belongs to
  * that position and is never a line of its own.
  */
-export const PRICE_CLAUSE_PATTERN = /^(?:(?:le|ce)\s+prix\s+(?:unitaire\s+)?comprend|prix\s+comprenant|y\s+compris\s*:|comprenant\s*:)/iu;
+export const PRICE_CLAUSE_PATTERN = /^(?:(?:le|ce)\s+prix\s+(?:unitaire\s+)?comprend|prix\s+comprenant|y\s+compris\b|comprenant\s*:)/iu;
 /** Client report B3/B4: a footnote of the BOQ ("(1) …", "* …", "Nota : …"). */
 export const FOOTNOTE_PATTERN = /^(?:\(\d{1,2}\)|\d{1,2}\)|\*{1,3})\s|^(?:nota|n\.\s?b\.?)\s*[:.]/iu;
 /** Client report B4: a lot title ("LOT 03 — FAÇADES") even when it runs across the columns. */
@@ -93,6 +94,8 @@ export type DraftRow = {
   consumedLines?: number[];
   /** §2.3: a « Le prix comprend » clause is being read into this position. */
   clauseOpen?: boolean;
+  /** Client report 24 Dec 2026 P1-02 / P1-03: the line that prints the unit and the quantity (the place of the prices). */
+  quantityLineIndex?: number;
   /** §2.3: « Marque et produit proposé : …… (fiche technique à » whose end wraps to the next line. */
   openProductText?: string | null;
 };
@@ -407,13 +410,86 @@ export function isCarryOver(text: string): boolean {
   return kind === "carry_forward" || kind === "carried";
 }
 
+/** The row of a position that ends with its quantity line (lib/tenders/positions.ts), from its first line. */
+function openPosition(line: RawLine, fields: Fields, position: OpenPosition, index: number): DraftRow {
+  return {
+    kind: "item",
+    number: fields.number,
+    level: 0,
+    description: fields.description,
+    unit: position.unit,
+    unitNormalized: null,
+    quantity: position.quantity,
+    sourceRef: line.sourceRef,
+    confidence: typeof line.ocrConfidence === "number" ? Math.max(0, Math.min(1, line.ocrConfidence)) : 1,
+    issues: [],
+    sourceLineIndexes: position.end === index ? [index] : [index, position.end],
+    quantityLineIndex: position.end,
+    wrapX: null,
+    page: line.sourceRef.page ?? null,
+    // Nothing printed under the quantity line continues the designation, except the fill-in lines and clauses.
+    lastLine: null,
+    physical: Boolean(line.physical),
+    quantityText: position.quantityText,
+    ambiguousQuantity: false,
+    unitPrice: null,
+    vatRate: null,
+  };
+}
+
+/** One more line of an open position: a fill-in line, or text of its description. */
+function addToPosition(row: DraftRow, line: RawLine, index: number): void {
+  const text = normalizeSpaces(line.text);
+  const consume = () => (row.consumedLines ??= []).push(index);
+  if (typeof line.ocrConfidence === "number") row.confidence = Math.min(row.confidence, Math.max(0, line.ocrConfidence));
+  if (row.openProductText && !PRICE_IN_WORDS_PATTERN.test(text) && text.length <= 60) {
+    readProposedProduct(row, `${row.openProductText} ${text}`);
+    consume();
+    return;
+  }
+  row.openProductText = null;
+  if (PRICE_IN_WORDS_PATTERN.test(text) || PROPOSED_PRODUCT_PATTERN.test(text)) {
+    const product = PROPOSED_PRODUCT_PATTERN.test(text);
+    (row.zoneLines ??= []).push({ index, kind: product ? "proposed_product" : "price_in_words" });
+    consume();
+    if (product) readProposedProduct(row, text);
+    return;
+  }
+  if (isDottedField(text) || FOLLOW_UP_PATTERN.test(text)) {
+    consume();
+    return;
+  }
+  row.description = normalizeSpaces(`${row.description} ${typeof line.ocrConfidence === "number" ? cleanOcrDescription(text) : text}`);
+  row.sourceLineIndexes.splice(-1, 0, index);
+}
+
 /** Raw lines → draft rows (no ids yet). `hasNumberColumn`: the source maps a numbering column. */
 export function classifyLines(lines: readonly RawLine[], options: { hasNumberColumn?: boolean } = {}): DraftRow[] {
   const rows: DraftRow[] = [];
   let inTable = false;
-  lines.forEach((line, index) => {
+  const read = lines.map((line) => {
     if (line.columns) inTable = true;
-    const fields = readFields(line, Boolean(options.hasNumberColumn), inTable);
+    return readFields(line, Boolean(options.hasNumberColumn), inTable);
+  });
+  // Client report 24 Dec 2026 P1-02: positions that end with their unit and quantity are read as a whole.
+  const positions = findOpenPositions(lines, (index) => read[index]);
+  let openUntil = -1;
+  let current: DraftRow | null = null;
+  lines.forEach((line, index) => {
+    const fields = read[index];
+    const position = positions.get(index);
+    if (position) {
+      current = openPosition(line, fields, position, index);
+      rows.push(current);
+      openUntil = position.end;
+      return;
+    }
+    if (current && index <= openUntil && !isCarryOver(normalizeSpaces(line.text))) {
+      if (index < openUntil) addToPosition(current, line, index);
+      return;
+    }
+    // Fill-in dots alone are never a line, nor the « Suivi pos. 8.2 » of a page.
+    if (isDottedField(line.text) || FOLLOW_UP_PATTERN.test(normalizeSpaces(line.text))) return;
     const fallback = normalizeSpaces(line.text);
     // Client spec 21 Dec 2026 §2.3: « À REPORTER : …… » / « TOTAL HT : …… »: the dots are the fill-in field, not text.
     const description = fields.description || (SUBTOTAL_PATTERN.test(fallback) ? normalizeSpaces(fallback.replace(/(^|\s)[.…_·]{2,}(?=\s|$)/gu, " ")) : fallback);
@@ -423,7 +499,12 @@ export function classifyLines(lines: readonly RawLine[], options: { hasNumberCol
     const confidence = typeof line.ocrConfidence === "number" ? Math.max(0, Math.min(1, line.ocrConfidence)) : 1;
 
     // Client spec 21 Dec 2026 §2.3 (« Bordereau de soumission »): lines that belong to the position above.
-    const lastItem = previous && previous.kind === "item" ? previous : undefined;
+    // Client report 24 Dec 2026 P1-03: « P.u.e.t.l. » printed under the quantity line of a position that crossed a page
+    // comes after the carry-overs of that page.
+    let owner = previous;
+    if (PRICE_IN_WORDS_PATTERN.test(normalizeSpaces(line.text)) || PROPOSED_PRODUCT_PATTERN.test(normalizeSpaces(line.text)))
+      for (let back = rows.length - 1; owner?.subtotalKind && back >= 0; back -= 1) owner = rows[back];
+    const lastItem = owner && owner.kind === "item" ? owner : undefined;
     const wholeText = normalizeSpaces(line.text);
     if (lastItem?.openProductText && !fields.number && fields.quantity === null && !PRICE_IN_WORDS_PATTERN.test(wholeText) && wholeText.length <= 60) {
       // The end of a wrapped « Marque et produit proposé … (fiche technique à » line: « joindre) ».
@@ -556,9 +637,28 @@ export function classifyLines(lines: readonly RawLine[], options: { hasNumberCol
   });
 
   normalizeLotTitles(rows);
+  markMissingQuantities(rows);
   assignLevelsAndIssues(rows);
   markOptions(rows);
   return rows;
+}
+
+/**
+ * Client report 24 Dec 2026 P1-02: a numbered line without unit and quantity among the articles of the same group
+ * (« 8.7 » after « 8.6 ») is a position whose quantity could not be read, not a title: it stays an article and is
+ * flagged. A title has rows of its own (« 8.7.1 », or articles without a number under it). Mutates `rows`.
+ */
+export function markMissingQuantities(rows: DraftRow[]): void {
+  const parentOf = (number: string | null) => (number ? numberingParts(number)?.parent || null : null);
+  const itemParents = new Set(rows.filter((row) => row.kind === "item" && row.number).map((row) => parentOf(row.number)));
+  rows.forEach((row, index) => {
+    const parent = parentOf(row.number);
+    if (row.kind !== "section" || !row.number || !parent || lotNumberOf(row.number) || !itemParents.has(parent)) return;
+    const own = row.number.replace(/\.$/, "");
+    if (rows.some((other) => other !== row && other.number && (other.number.startsWith(`${own}.`) || other.number.startsWith(`${own}-`)))) return;
+    for (let next = index + 1; next < rows.length && !rows[next].number; next += 1) if (rows[next].kind === "item") return;
+    row.kind = "item";
+  });
 }
 
 /**

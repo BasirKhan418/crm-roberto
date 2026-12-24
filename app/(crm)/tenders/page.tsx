@@ -187,7 +187,7 @@ export default function TendersPage() {
                         <p className="truncate text-xs text-muted-foreground">{tender.client?.name || tender.original.fileName}</p>
                       </Link>
                       <div className="flex shrink-0 flex-col items-end gap-1">
-                        <TenderStatusBadge status={tender.status} progress={tender.extraction?.progress} stats={tender.stats ?? null} testId={`tender-status-${tender._id}`} />
+                        <TenderStatusBadge status={tender.status} progress={tender.extraction?.progress} stats={tender.stats ?? null} settled={tender.responseStatus === 'accepted'} testId={`tender-status-${tender._id}`} />
                         {responseBadges(tender)}
                       </div>
                     </div>
@@ -235,7 +235,7 @@ export default function TendersPage() {
                         </TableCell>
                         <TableCell>
                           <div className="flex flex-col items-start gap-1">
-                            <TenderStatusBadge status={tender.status} progress={tender.extraction?.progress} stats={tender.stats ?? null} testId={`tender-status-${tender._id}`} />
+                            <TenderStatusBadge status={tender.status} progress={tender.extraction?.progress} stats={tender.stats ?? null} settled={tender.responseStatus === 'accepted'} testId={`tender-status-${tender._id}`} />
                             {responseBadges(tender)}
                           </div>
                         </TableCell>
