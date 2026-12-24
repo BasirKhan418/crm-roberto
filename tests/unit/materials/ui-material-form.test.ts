@@ -71,7 +71,7 @@ describe("materialFormDefaults", () => {
 
   it("prefills an existing material in the user's decimal style; a missing price stays empty", () => {
     const material = { name: "Sand", sku: "S1", unit: "t", category: null, description: null, defaultSupplierId: null, purchasePriceExclTax: 12.5, vatRate: 8, reorderLevel: 0, isActive: false };
-    expect(materialFormDefaults(material, "fr")).toMatchObject({ sku: "S1", purchasePriceExclTax: "12,5", vatRate: "8", reorderLevel: "", isActive: false });
+    expect(materialFormDefaults(material, "fr")).toMatchObject({ sku: "S1", purchasePriceExclTax: "12,50", vatRate: "8", reorderLevel: "", isActive: false });
     const { purchasePriceExclTax: _hidden, ...withoutPrice } = material;
     void _hidden;
     expect(materialFormDefaults(withoutPrice, "en").purchasePriceExclTax).toBe("");

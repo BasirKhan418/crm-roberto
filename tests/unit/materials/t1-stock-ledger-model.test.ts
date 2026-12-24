@@ -52,6 +52,10 @@ function referenceMovement(state: { on: number; res: number }, type: StockMoveme
     case "receipt":
     case "return":
       return { ok: true, value: { on: state.on + q, res: state.res, from: 0 } };
+    // Delivered to / used on the site itself: the depot does not move (client report 24 Dec 2026 P1-09).
+    case "site_receipt":
+    case "site_consumption":
+      return { ok: true, value: { on: state.on, res: state.res, from: 0 } };
     case "reservation":
       return q > available ? { ok: false, code: "INSUFFICIENT_AVAILABLE" } : { ok: true, value: { on: state.on, res: state.res + q, from: 0 } };
     case "release":

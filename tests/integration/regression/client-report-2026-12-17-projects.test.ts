@@ -118,7 +118,7 @@ describe("R1/R2: time cost with a missing snapshot", () => {
 });
 
 describe("R12: « Marché HT » and « Facturé HT » cover the same chantiers", () => {
-  it("a closed chantier still owed counts in the collection tiles only", async () => {
+  it("a closed chantier still owed is shown on its own, never inside a tile (client report 24 Dec 2026 P2-19)", async () => {
     const asOf = "2026-12-15T12:00:00.000Z";
     const open = await makeProject({ companyId: A.companyId, createdBy: A.admin.id, clientId: client._id, number: "PRJ-D-1", status: "in_progress", startDate: new Date("2026-10-01T00:00:00.000Z"), endDate: new Date("2027-03-31T00:00:00.000Z") });
     const closed = await makeProject({ companyId: A.companyId, createdBy: A.admin.id, clientId: client._id, number: "PRJ-D-2", status: "completed", startDate: new Date("2026-06-01T00:00:00.000Z"), endDate: new Date("2026-11-15T00:00:00.000Z") });
@@ -138,8 +138,8 @@ describe("R12: « Marché HT » and « Facturé HT » cover the same chantiers",
     });
     // Marché = the open chantier only (100 000 cents); Facturé follows it (30 000), not 30 000 + 50 000.
     expect(data.kpis.money).toMatchObject({ contractualHT: 100000, invoicedHT: 30000, invoicedInPeriodHT: 30000 });
-    // The closed chantier's unpaid invoice is still to collect (B6): 35 100 + 58 500 TTC.
-    expect(data.kpis.money!.outstandingTTC).toBe(35100 + 58500);
+    // Every tile covers the open chantier; the closed one's unpaid invoice (B6) stays visible next to it.
+    expect(data.kpis.money).toMatchObject({ outstandingTTC: 35100, closedOutstandingTTC: 58500 });
   });
 });
 

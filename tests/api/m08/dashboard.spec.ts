@@ -42,6 +42,7 @@ const MONEY_KEYS = [
   "paymentsReceivedTTC",
   "paymentsReceivedToDateTTC",
   "outstandingTTC",
+  "closedOutstandingTTC",
   "completedNotInvoicedHT",
   "remainingToInvoiceOnContractHT",
   "marginIndicator",
@@ -105,6 +106,7 @@ const responseSchema = z
             paymentsReceivedTTC: money,
             paymentsReceivedToDateTTC: money,
             outstandingTTC: money,
+            closedOutstandingTTC: money,
             completedNotInvoicedHT: money,
             remainingToInvoiceOnContractHT: money,
             marginIndicator: money.optional(),
@@ -187,6 +189,7 @@ test.describe("golden numbers (Delta Chantiers, M08 §5)", () => {
       invoicedHT: cents(4300),
       paymentsReceivedTTC: cents(3000),
       outstandingTTC: cents(2031),
+      closedOutstandingTTC: 0,
       completedNotInvoicedHT: cents(1200),
       remainingToInvoiceOnContractHT: cents(16700),
     });

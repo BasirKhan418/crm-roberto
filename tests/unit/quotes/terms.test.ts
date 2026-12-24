@@ -26,7 +26,7 @@ describe('quote terms (report v3 I14, I22, I23, C6)', () => {
 
   it('defaults an empty quote', () => {
     const state = termsFromQuote(null);
-    expect(state).toMatchObject({ siteAddress: '', plannedStartDate: '', paymentSchedule: [], retentionPercent: '0', retentionMonths: '12' });
+    expect(state).toMatchObject({ siteAddress: '', plannedStartDate: '', paymentSchedule: [], retentionPercent: '', retentionMonths: '12' });
     expect(termsErrors(state)).toEqual({});
   });
 
@@ -60,6 +60,7 @@ describe('quote terms (report v3 I14, I22, I23, C6)', () => {
       siteAddress: 'Chantier Dupont',
       tenderReference: null,
       tenderLot: null,
+      leadTime: null,
       plannedStartDate: null,
       plannedEndDate: null,
       billToClientId: null,

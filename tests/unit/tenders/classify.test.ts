@@ -174,7 +174,8 @@ describe("wrapped continuation lines", () => {
       ],
       { hasNumberColumn: false }
     );
-    expect(rows.map((row) => row.kind)).toEqual(["item", "note", "section", "note", "section", "note"]);
+    expect(rows.map((row) => row.kind)).toEqual(["item", "note", "item", "note", "item", "note"]);
+    // Client report 24 Dec 2026 P1-02: a numbered position beside articles is an article; its missing quantity is said.
   });
 
   it("never merges logical rows (spreadsheets, CSV, Word tables)", () => {

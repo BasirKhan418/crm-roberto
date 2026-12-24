@@ -217,9 +217,9 @@ describe("projectProgress: every branch", () => {
     ["clamps above 100 (weighted)", progress({ count: 1, percentSum: 100, amount: 10, weightedAmount: 2000 }), true, 100],
     ["clamps below 0", progress({ count: 2, percentSum: -40 }), false, 0],
     ["exactly 100", progress({ count: 3, percentSum: 300 }), false, 100],
-    ["rounds to one decimal (2/3)", progress({ count: 3, percentSum: 200 }), false, 66.7],
-    ["rounds half up (x.x5)", progress({ count: 4, percentSum: 50.2 }), false, 12.6],
-    ["decimal percents", progress({ count: 2, percentSum: 0.1 }), false, 0.1],
+    ["rounds to two decimals (2/3)", progress({ count: 3, percentSum: 200 }), false, 66.67],
+    ["keeps the second decimal (x.x5)", progress({ count: 4, percentSum: 50.2 }), false, 12.55],
+    ["decimal percents", progress({ count: 2, percentSum: 0.1 }), false, 0.05],
     ["very large amounts (cents) stay exact", progress({ count: 2, percentSum: 150, amount: 1e13, weightedAmount: 1e13 * 75 }), true, 75],
   ])("%s", (_label, value, canViewFinancials, expected) => {
     expect(projectProgress(value, canViewFinancials)).toBe(expected);

@@ -10,12 +10,21 @@
  */
 import { expect, type APIRequestContext } from "@playwright/test";
 
+import mongoose from "mongoose";
+
 import { alpha, as, send } from "../helpers";
+import { withTestDb } from "../test-db";
 
 /** Deletes an own quote (after create-project nothing of the project reads it back). */
 export async function removeOwnQuote(request: APIRequestContext, quoteId: string | null | undefined): Promise<void> {
   if (!quoteId) return;
   const response = await send(request, "DELETE", `/api/quotes/${quoteId}`, as(alpha));
+  // Client report 24 Dec 2026 P2-08: an accepted quote, or one with a project, cannot be deleted by anybody. The spec's
+  // own quote is then taken out of the test database directly, so the seeded lists stay as they were.
+  if (response.status() === 409 && ((await response.json()) as { code?: string }).code === "quote_locked") {
+    await withTestDb((db) => db.collection("quotes").deleteOne({ _id: new mongoose.Types.ObjectId(quoteId), companyId: new mongoose.Types.ObjectId(alpha.id) }));
+    return;
+  }
   expect([200, 404], `delete own quote ${quoteId}: ${await response.text()}`).toContain(response.status());
 }
 

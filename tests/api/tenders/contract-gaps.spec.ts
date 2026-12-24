@@ -12,6 +12,7 @@ import { z } from "zod";
 
 import { alpha, as, beta, expectStatus, send, UNKNOWN_ID, type Role } from "../helpers";
 import { removeOwnProject } from "../m07/m07-cleanup";
+import { removeOwnQuote } from "../m07/m07-cleanup";
 
 const MONEY_KEYS = ["unitPriceExcludingTax", "vatRate", "contractAmountExcludingTax"];
 const retryResponse = z.object({ success: z.literal(true), tender: z.object({ id: z.string(), status: z.enum(["queued", "failed"]) }).strict() }).strict();
@@ -137,7 +138,7 @@ test.describe("M04 API contract gaps", () => {
     } finally {
       // A planned project is cancelled before its soft delete (canDeleteProject: draft or cancelled only).
       await removeOwnProject(request, projectId);
-      await expectStatus(await send(request, "DELETE", `/api/quotes/${quoteId}`, as(alpha)), 200);
+      await removeOwnQuote(request, quoteId);
     }
   });
 });

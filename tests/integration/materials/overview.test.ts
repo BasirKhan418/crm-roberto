@@ -86,7 +86,8 @@ describe("materials overview", () => {
     const rows = Object.fromEntries(item.items.map((row) => [(row.material as { name: string }).name, row]));
     expect(Object.keys(rows)).toEqual(["Cement", "Plaster", "Sand"]);
     expect(rows.Cement).toMatchObject({ requiredQty: 20, reservedQty: 9, consumedQty: 3, orderedQty: 4, receivedQty: 0, shortage: 4, status: "ordered", available: 3, riskFlags: ["overdue"] });
-    expect(rows.Plaster).toMatchObject({ requiredQty: 40, reservedQty: 25, orderedQty: 40, receivedQty: 25, shortage: 0, status: "partially_received", available: 0, riskFlags: ["needed_before_expected", "short_delivery"] });
+    // Received at the depot and reserved there: nothing is on the site yet (client report 24 Dec 2026 P1-09).
+    expect(rows.Plaster).toMatchObject({ requiredQty: 40, reservedQty: 25, orderedQty: 40, receivedQty: 0, shortage: 0, status: "partially_received", available: 0, riskFlags: ["needed_before_expected", "short_delivery"] });
     expect(rows.Sand).toMatchObject({ requiredQty: 5, shortage: 5, status: "open", available: 0, riskFlags: [], neededBy: null });
 
     // required: 20 × 8.335 = 166.70 (166.7 after rounding), 40 × 4.15 = 166.00, 5 × 32.4 = 162.00

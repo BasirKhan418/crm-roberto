@@ -74,7 +74,7 @@ describe("cursor", () => {
     expect(Object.keys(queries.media.filter)[0]).toBe("companyId");
     expect(queries.media.filter).toMatchObject({ companyId, projectId, deletedAt: null, capturedAt: { $type: "date" } });
     expect(queries.message.filter).toMatchObject({ companyId, projectId, threadId: { $in: [] }, deletedAt: null });
-    expect(queries.stock.filter).toMatchObject({ companyId, projectId, type: { $in: ["receipt", "consumption"] } });
+    expect(queries.stock.filter).toMatchObject({ companyId, projectId, type: { $in: ["receipt", "consumption", "return", "site_receipt", "site_consumption"] } });
     expect(queries.audit.filter).toMatchObject({ companyId, entityType: "project", entityId: ID(2) });
     for (const query of Object.values(queries)) expect(Object.values(query.sort)).toEqual([-1, -1]);
   });

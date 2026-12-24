@@ -84,7 +84,7 @@ async function requirement(materialId: unknown, requiredQty: number) {
 /** draft (manager) → submitted (manager) → approved (admin) → sent. */
 async function sentOrder(lines: Array<Record<string, unknown>>): Promise<Order> {
   as(W.manager);
-  const created = await call(createRoute, { supplierId: W.supplierA, projectId: W.projectA, lines });
+  const created = await call(createRoute, { supplierId: W.supplierA, projectId: W.projectA, deliveryTarget: "depot", lines });
   expect(created.status, JSON.stringify(created.body)).toBe(201);
   const id = created.body.item._id as string;
   expect((await call(submitRoute, {}, { id })).status).toBe(200);

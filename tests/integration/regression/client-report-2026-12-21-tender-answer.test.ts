@@ -213,7 +213,10 @@ describe("AO1–AO5 answer to the general contractor", () => {
     // Negotiation: 8.1 quantity and price changed before converting.
     const current = (await getTender({ companyId: A.companyId, id }))!;
     const negotiated = (current.rows as EditorRow[]).map((row) => (row.number === "8.1" ? { ...row, quantity: 400, unitPriceExcludingTax: 2300 } : row));
+    // Client report 24 Dec 2026 P1-05: prices already sent only change once the user confirmed it.
     response = await rowsRoute(request("PATCH", `/api/tenders/${id}/rows`, { rows: toRowEdits(negotiated), baseUpdatedAt: current.updatedAt }), ctx(id));
+    expect(response.status).toBe(409);
+    response = await rowsRoute(request("PATCH", `/api/tenders/${id}/rows`, { rows: toRowEdits(negotiated), baseUpdatedAt: current.updatedAt, confirmSentChange: true }), ctx(id));
     expect(response.status).toBe(200);
 
     response = await validateRoute(request("POST", `/api/tenders/${id}/validate`, { clientId, defaultVatRate: 17 }), ctx(id));

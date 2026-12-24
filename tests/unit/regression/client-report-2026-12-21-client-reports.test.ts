@@ -35,11 +35,11 @@ describe("CH3 — progress per main section", () => {
     { _id: "d", kind: "item", parentId: null, number: "10", description: "Nettoyage", contractQuantity: 1, completedQuantity: 1, completedPercent: 100 },
   ];
 
-  it("value-weighted under the top-level section (nested sections roll up), items outside a section grouped", () => {
+  it("value-weighted under the top-level section (nested sections roll up), one row per item outside a section", () => {
     expect(sectionPercents(rows, "Autres travaux")).toEqual([
-      { workItemId: "s1", label: "8 ÉTANCHÉITÉ", percent: 43.8 },
+      { workItemId: "s1", label: "8 ÉTANCHÉITÉ", percent: 43.75 },
       { workItemId: "s2", label: "9 ISOLATION", percent: 0 },
-      { workItemId: null, label: "Autres travaux", percent: 100 },
+      { workItemId: "d", label: "10 Nettoyage", percent: 100 },
     ]);
   });
 });

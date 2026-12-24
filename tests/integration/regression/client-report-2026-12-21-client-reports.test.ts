@@ -77,10 +77,13 @@ describe("CH3 — client progress report", () => {
     const created = await generate();
     expect(created.status, created.text).toBe(201);
     const draft = created.body.item;
-    expect(draft).toMatchObject({ number: 1, status: "draft", weatherStopDays: 1, photoIds: [String(photo._id)] });
+    expect(draft).toMatchObject({ number: 1, status: "draft", weatherStopDays: 1, photoIds: [] });
+    // Client report 24 Dec 2026 P2-16: the photos are offered, none is ticked; an internal report is never listed.
+    expect((await list()).body.items[0].candidatePhotoIds).toEqual([String(photo._id)]);
+    expect((await patch(draft._id, { photoIds: [String(photo._id)] })).status).toBe(200);
     expect(draft.globalPercent).toBeGreaterThan(0);
     expect(draft.sections).toEqual([{ workItemId: W.section, label: "1 ÉTANCHÉITÉ", percent: draft.sections[0].percent }]);
-    expect(draft.extraWorks).toEqual([expect.objectContaining({ title: "Relevé supplémentaire", status: "reported" })]);
+    expect(draft.extraWorks).toEqual([]);
     expect(draft.forecast.plannedEnd).toBe(addDays(today, 10));
     // Generating again returns the open draft.
     const again = await generate();

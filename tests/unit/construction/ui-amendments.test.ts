@@ -54,7 +54,7 @@ describe("linesFromView", () => {
       "fr"
     );
     expect(lines.map(({ key, action, workItemId, description, quantityText, priceText, vatText }) => ({ key, action, workItemId, description, quantityText, priceText, vatText }))).toEqual([
-      { key: "l1", action: "add", workItemId: "", description: "Drain", quantityText: "12,5", priceText: "100,5", vatText: "17" },
+      { key: "l1", action: "add", workItemId: "", description: "Drain", quantityText: "12,5", priceText: "100,50", vatText: "17" },
       { key: "l2", action: "remove", workItemId: WI, description: "", quantityText: "2,5", priceText: "", vatText: "" },
       { key: "l3", action: "add", workItemId: "", description: "No money (technician view)", quantityText: "1", priceText: "", vatText: "" },
     ]);

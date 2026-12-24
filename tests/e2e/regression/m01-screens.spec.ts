@@ -70,7 +70,7 @@ test.describe("M01 key screens (accountant portal, Alpha)", () => {
     // Seeded invoices are dated November 2026; the period filter defaults to the current month.
     await page.getByRole("combobox").filter({ hasText: "Month" }).first().click();
     await page.getByRole("option", { name: "Year" }).click();
-    await page.getByRole("spinbutton").first().fill("2026");
+    await page.getByLabel(/^Year/i).first().fill("2026");
     await expect(page.getByText(/(INV|FAC)-2026-00[1-3]/).filter({ visible: true }).first()).toBeVisible();
     await expectOnlyOwnCompany(page);
     if (isMobileProject(testInfo.project.name)) await expectNoHorizontalScroll(page);

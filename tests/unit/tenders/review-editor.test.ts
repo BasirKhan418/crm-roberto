@@ -73,7 +73,7 @@ describe("payload", () => {
   it("missing quantities and counters ignore hidden rows", () => {
     const rows = [row("s", { kind: "section", quantity: null }), row("a", { quantity: null, issues: ["qty_unparsed"] }), row("b", { quantity: 0 }), row("c"), row("h", { quantity: null, hidden: true })];
     expect(missingQuantityRowIds(rows)).toEqual(["a", "b"]);
-    expect(editorCounts(rows)).toEqual({ items: 3, sections: 1, issues: 1, hidden: 1 });
+    expect(editorCounts(rows)).toEqual({ items: 3, sections: 1, issues: 1, hidden: 1, deleted: 0 });
   });
 
   it("v3 I24: checked rows no longer count as to check; v3 I15: totals and automatic numbers", () => {

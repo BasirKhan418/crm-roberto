@@ -36,6 +36,8 @@ const projectSchema = z.object({
     number: z.string(),
     name: z.string(),
     amendmentsExclTax: z.number(),
+    // « Livré, facture à recevoir » (client report 24 Dec 2026 P2-26).
+    deliveredNotInvoiced: z.number(),
     range: z.object({}).passthrough(),
     byUser: z.array(z.object({ userId: z.string(), userName: z.string().nullable(), hours: z.number(), hoursWithoutRate: z.number(), labourCost: z.number() }).strict()),
   }).strict(),

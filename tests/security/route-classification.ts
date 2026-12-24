@@ -520,6 +520,8 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/public/asset/[...key]": "public",
   // Client spec 21 Dec 2026 §1.3 (G3): shared send window — history, pre-fill, per-recipient "opened" image.
   "/api/document-sends": "company",
+  // Client report 24 Dec 2026 P1-04: the exact copy of a file sent.
+  "/api/document-sends/[id]/attachments/[index]": "company",
   "/api/send/prefill": "company",
   "/api/public/mail-open/[token]": "public-token",
   "/api/public/amendment/[token]": "public-token",

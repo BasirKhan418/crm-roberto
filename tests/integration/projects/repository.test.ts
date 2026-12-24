@@ -236,7 +236,7 @@ describe("routes", () => {
     expect(JSON.stringify(summary)).not.toMatch(/amountExclTax|ExclTax|totals/);
     session.user = A.admin;
     const asAdmin = await (await listRoute(request("/api/projects"))).json();
-    expect(asAdmin.items[0].budget).toEqual({ amountExclTax: 5000, hours: 20, estimatedCostExclTax: null });
+    expect(asAdmin.items[0].budget).toEqual({ amountExclTax: 5000, hours: 20, estimatedCostExclTax: null, initialExclTax: 5000, amendmentsExclTax: 0, contractExclTax: 5000 });
   });
 
   it("POST creates with 201, notifies new team members (not the actor), ignores status/number/companyId", async () => {

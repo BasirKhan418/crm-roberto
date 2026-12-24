@@ -6,14 +6,12 @@
  *   always a local in-memory replica set) for the two states no API can reach without waiting days: a validity in the
  *   past, and the "expired" status the daily expiry pass sets. Only records the calling spec created are touched.
  */
-import { readFileSync } from "fs";
-import path from "path";
-
 import { expect, type APIRequestContext } from "@playwright/test";
 import mongoose from "mongoose";
 import { z } from "zod";
 
 import { alpha, as, send } from "../helpers";
+import { withTestDb } from "../test-db";
 import { amendmentTokenFor, uniqueEmail } from "./b34-fixtures";
 
 const iso = z.string().datetime();
@@ -83,25 +81,6 @@ export async function sentAmendment(request: APIRequestContext, projectId: strin
   expect(sent.status(), await sent.text()).toBe(200);
   const item = amendmentOne.parse(await sent.json()).item;
   return { id: created._id, number: item.number!, token: await amendmentTokenFor(request, recipient), recipient };
-}
-
-function testMongoUri(): string {
-  const env = readFileSync(path.join(process.cwd(), ".env.test.local"), "utf8");
-  const raw = env.match(/^MONGO_URI=(.*)$/m)?.[1] ?? "";
-  const uri = raw.startsWith('"') ? (JSON.parse(raw) as string) : raw;
-  // Never anything but the local in-memory test database.
-  expect(uri).toMatch(/^mongodb:\/\/(127\.0\.0\.1|localhost)[:/]/);
-  return uri;
-}
-
-/** Runs `fn` against the test server's database (a short-lived connection, closed afterwards). */
-export async function withTestDb<T>(fn: (db: mongoose.Connection) => Promise<T>): Promise<T> {
-  const connection = await mongoose.createConnection(testMongoUri()).asPromise();
-  try {
-    return await fn(connection);
-  } finally {
-    await connection.close();
-  }
 }
 
 /** Sets fields of ONE record this spec created (asserts exactly one document of Alpha matched). */

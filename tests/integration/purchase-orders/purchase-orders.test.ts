@@ -92,7 +92,7 @@ async function materialWithRequirement(requiredQty: number, extra: { supplier?: 
 
 async function draftFor(lines: Array<Record<string, unknown>>, extra: Record<string, unknown> = {}, user: SessionUser = W.manager): Promise<Order> {
   as(user);
-  const created = await call(createRoute, "/api/purchase-orders", "POST", { supplierId: W.supplierA, projectId: W.projectA, lines, ...extra });
+  const created = await call(createRoute, "/api/purchase-orders", "POST", { supplierId: W.supplierA, projectId: W.projectA, deliveryTarget: "depot", lines, ...extra });
   expect(created.status, JSON.stringify(created.body)).toBe(201);
   return created.body.item;
 }

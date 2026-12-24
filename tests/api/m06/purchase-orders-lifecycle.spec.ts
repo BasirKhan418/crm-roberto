@@ -100,7 +100,7 @@ async function notificationsOf(request: APIRequestContext, role: "manager" | "ad
 }
 
 async function approvedOrder(request: APIRequestContext, quantity: number, requirement: string): Promise<Order> {
-  const created = await send(request, "POST", "/api/purchase-orders", manager(), { supplierId: alpha.suppliers[0], projectId, lines: [{ materialId, quantity, requirementId: requirement }] });
+  const created = await send(request, "POST", "/api/purchase-orders", manager(), { supplierId: alpha.suppliers[0], projectId, deliveryTarget: "depot", lines: [{ materialId, quantity, requirementId: requirement }] });
   expect(created.status(), await created.text()).toBe(201);
   const id = single.parse(await created.json()).item._id;
   await expectStatus(await send(request, "POST", `/api/purchase-orders/${id}/submit`, manager()), 200);
@@ -156,7 +156,7 @@ test("from-shortages: one draft for the material's supplier with the shortage; a
 test("detail / PATCH / list; 400 field paths; 404 unknown, malformed and Beta ids; money only with the cost right", async ({ request }) => {
   const detail = await send(request, "GET", `/api/purchase-orders/${order._id}`, admin());
   expect(single.parse(await detail.json()).item).toEqual(order);
-  const patched = await send(request, "PATCH", `/api/purchase-orders/${order._id}`, manager(), { expectedDeliveryDate: "2031-05-20", notes: "Livraison chantier", status: "approved", totalExclTax: 1 });
+  const patched = await send(request, "PATCH", `/api/purchase-orders/${order._id}`, manager(), { deliveryTarget: "depot", expectedDeliveryDate: "2031-05-20", notes: "Livraison chantier", status: "approved", totalExclTax: 1 });
   await expectStatus(patched, 200);
   order = single.parse(await patched.json()).item;
   expect(order).toMatchObject({ status: "draft", expectedDeliveryDate: "2031-05-20", notes: "Livraison chantier", totalExclTax: 41.5 });

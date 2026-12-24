@@ -21,7 +21,11 @@ import {
 describe("legacy lines (no kind)", () => {
   it.each(legacy.quotes.map((quote) => [quote.name, quote] as const))("%s: identical lines and totals to the frozen fixture", (_name, quote) => {
     const lines = quote.lineItems as QuoteLineComputationInput[];
-    expect(lines.map((line) => computeQuoteLine(line))).toEqual(quote.computedLines);
+    const computed = lines.map((line) => computeQuoteLine(line));
+    const amounts = (rows: ReadonlyArray<object>) => rows.map((row) => ({ ...row, discountPercentage: undefined }));
+    expect(amounts(computed)).toEqual(amounts(quote.computedLines));
+    // Client report 24 Dec 2026 P1-01: the typed percentage is kept (12,5 %) instead of one derived from the rounded price.
+    computed.forEach((line, index) => expect(line.discountPercentage).toBeCloseTo(quote.computedLines[index].discountPercentage, 2));
     // Client report 17 Dec 2026 B3/B4: the totals gained the overall-discount fields; at 0 % the frozen ones are
     // unchanged and the new ones are neutral.
     const totals = computeQuoteTotals(lines);

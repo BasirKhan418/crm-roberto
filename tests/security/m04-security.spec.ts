@@ -20,6 +20,7 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 
 import { alpha, as, beta, expectStatus, expectValidationError, send, UNKNOWN_ID } from "../api/helpers";
 import { removeOwnProject } from "../api/m07/m07-cleanup";
+import { removeOwnQuote } from "../api/m07/m07-cleanup";
 
 const CSV = (marker: string) => `N°;Désignation;Unité;Quantité\n1;TERRASSEMENTS;;\n1.1;Décapage;m²;12,5\n1.2;Remblai;m3;4\n${marker}\n`;
 const MB30 = 30 * 1024 * 1024;
@@ -185,7 +186,7 @@ test.describe("mass assignment", () => {
       expect(quote.quoteNumber).not.toBe("HACK-0001");
       expect(quote.lineItems.map((line: { name: string }) => line.name)).toEqual(["TERRASSEMENTS", "Décapage", "Remblai", expect.any(String)]);
     } finally {
-      if (quoteId) await expectStatus(await send(request, "DELETE", `/api/quotes/${quoteId}`, as(alpha)), 200);
+      if (quoteId) await removeOwnQuote(request, quoteId);
     }
   });
 
@@ -242,7 +243,7 @@ test.describe("mass assignment", () => {
     } finally {
       // A planned project is cancelled before it is deleted (client report 17 Dec 2026).
       await removeOwnProject(request, projectId);
-      await expectStatus(await send(request, "DELETE", `/api/quotes/${quoteId}`, as(alpha)), 200);
+      await removeOwnQuote(request, quoteId);
     }
   });
 });

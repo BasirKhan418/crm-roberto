@@ -18,6 +18,7 @@ import { devices, type APIRequestContext, type Page } from "@playwright/test";
 import { TEST_BASE_URL } from "../../setup/test-env";
 import { authFile, expect, expectNoHorizontalScroll, expectToast, isMobileProject, readOutbox, seedIds, test, watchPageErrors } from "../fixtures";
 import { allKeys, alphaApi, Cleanup, createDraftProject, createMaterial, itemOf, removeDraftProject, removeMaterials, settlePurchaseOrders } from "./helpers";
+import { fillGoodsReceipt, openGoodsReceipt } from "./goods-receipt";
 
 const alpha = seedIds().companies.alpha;
 const SUPERVISOR = alpha.users.standard_user!;
@@ -177,31 +178,29 @@ test.describe("materials → purchase order → delivery → consumption (deskto
 
       // 7. Partial delivery: 3 m of cable.
       const cableIndex = draft.lines.findIndex((line) => line.materialId === cable.id);
-      await page.getByTestId("po-receive-open").click();
-      const receive = page.getByTestId("po-receive-dialog");
-      await receive.getByTestId(`po-receive-qty-${cableIndex}`).fill("3");
-      await receive.getByTestId("po-receive-review").click();
-      await expect(receive.getByTestId("po-receive-summary")).toContainText("3 m");
-      await receive.getByTestId("po-receive-confirm").click();
-      await expectToast(page, `Delivery recorded on ${number}.`);
+      const receive = await openGoodsReceipt(page);
+      await fillGoodsReceipt(receive, Object.fromEntries(draft.lines.map((line, index) => [line._id, index === cableIndex ? "3" : "0"])));
+      await receive.getByTestId("goods-receipt-submit").click();
+      await expectToast(page, `Delivery of ${number} recorded.`);
       await expect(receive).toBeHidden();
       await expect(page.getByTestId("po-status")).toHaveAttribute("data-status", "partially_received");
-      await expect(page.getByTestId("po-receipts").locator('[data-testid^="po-receipt-"]')).toHaveCount(1);
+      await expect(page.getByTestId("po-receipts").locator('li[data-testid^="po-receipt-"]')).toHaveCount(1);
+      // Delivered on the site itself: the depot keeps its 4 m reserved (client report 24 Dec 2026 P1-09).
       const afterPartial = await requirementsOf(manager, projectId);
-      expect(afterPartial.find((row) => row._id === cableReq._id)).toMatchObject({ orderedQty: 6, receivedQty: 3, reservedQty: 7, status: "partially_received" });
+      expect(afterPartial.find((row) => row._id === cableReq._id)).toMatchObject({ orderedQty: 6, receivedQty: 3, reservedQty: 4, status: "partially_received" });
       expect(afterPartial.find((row) => row._id === boardReq._id)).toMatchObject({ orderedQty: 3, receivedQty: 0, status: "ordered" });
 
-      // 8. The rest ("Receive everything") → received; both requirements are covered thanks to the delivery.
-      await page.getByTestId("po-receive-open").click();
-      await receive.getByTestId("po-receive-all").click();
-      await expect(receive.getByTestId(`po-receive-qty-${cableIndex}`)).toHaveValue("3");
-      await receive.getByTestId("po-receive-review").click();
-      await receive.getByTestId("po-receive-confirm").click();
-      await expectToast(page, `Delivery recorded on ${number}.`);
+      // 8. The rest (proposed by default) → received; both requirements are covered thanks to the delivery.
+      const rest = await openGoodsReceipt(page);
+      await expect(rest.getByTestId(`goods-receipt-qty-${draft.lines[cableIndex]._id}`)).toHaveValue("3");
+      await fillGoodsReceipt(rest);
+      await rest.getByTestId("goods-receipt-submit").click();
+      await expectToast(page, `Delivery of ${number} recorded.`);
+      await expect(rest).toBeHidden();
       await expect(page.getByTestId("po-status")).toHaveAttribute("data-status", "received");
       await page.reload();
       await expect(page.getByTestId("po-status")).toHaveAttribute("data-status", "received");
-      await expect(page.getByTestId("po-receipts").locator('[data-testid^="po-receipt-"]')).toHaveCount(2);
+      await expect(page.getByTestId("po-receipts").locator('li[data-testid^="po-receipt-"]')).toHaveCount(2);
       await page.getByTestId("po-project-link").click();
       await expect(page).toHaveURL(new RegExp(`/projects/${projectId}\\?tab=materials`));
       await expect(page.getByTestId(`req-status-${cableReq._id}`)).toHaveAttribute("data-status", "available");
@@ -243,7 +242,7 @@ test.describe("materials → purchase order → delivery → consumption (deskto
       await expect(consume).toBeHidden();
       await phone.reload();
       const card = phone.getByTestId(`req-row-${cableReq._id}`);
-      await expect(card).toContainText("Used 2.5");
+      await expect(card).toContainText("Taken or used 2.5");
       await expect(phone.getByTestId(`req-status-${cableReq._id}`)).toHaveAttribute("data-status", "available");
       await expectNoHorizontalScroll(phone);
       phoneErrors.assertClean();
@@ -251,7 +250,7 @@ test.describe("materials → purchase order → delivery → consumption (deskto
       try {
         const seen = await technicianApi.get(`/api/projects/${projectId}/material-requirements?limit=100`);
         const payload = (await seen.json()) as { items: Requirement[] };
-        expect(payload.items.find((row) => row._id === cableReq._id)).toMatchObject({ consumedQty: 2.5, reservedQty: 7.5, status: "available" });
+        expect(payload.items.find((row) => row._id === cableReq._id)).toMatchObject({ consumedQty: 2.5, reservedQty: 4, status: "available" });
         const keys = allKeys(payload);
         expect(MONEY_KEYS.filter((key) => keys.has(key)), "no money keys for the technician").toEqual([]);
       } finally {
@@ -302,10 +301,10 @@ test.describe("technician consumes on the phone", () => {
       await consume.getByTestId("req-action-submit").click();
       await expectToast(page, `Use of ${name} recorded.`);
       await expect(consume).toBeHidden();
-      await expect(page.getByTestId(`req-row-${requirement._id}`)).toContainText("Used 2.5");
+      await expect(page.getByTestId(`req-row-${requirement._id}`)).toContainText("Taken or used 2.5");
 
       await page.reload();
-      await expect(page.getByTestId(`req-row-${requirement._id}`)).toContainText("Used 2.5");
+      await expect(page.getByTestId(`req-row-${requirement._id}`)).toContainText("Taken or used 2.5");
       await expect(page.getByTestId(`req-row-${requirement._id}`)).toContainText("Reserved 2.5");
       await expect(page.getByTestId(`req-status-${requirement._id}`)).toHaveAttribute("data-status", "reserved");
       await expectNoHorizontalScroll(page);

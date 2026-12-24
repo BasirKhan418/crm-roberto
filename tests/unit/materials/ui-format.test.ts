@@ -104,13 +104,14 @@ describe("remainingLineQty / isLowStock", () => {
 describe("requirementProgress", () => {
   const base = { requiredQty: 20, reservedQty: 0, orderedQty: 0, receivedQty: 0, consumedQty: 0, shortage: 20 };
 
-  it("lists the five chips in order", () => {
+  it("lists the chips in order, « sur le chantier » included", () => {
     const { chips } = requirementProgress({ ...base, reservedQty: 5, orderedQty: 10, receivedQty: 2, consumedQty: 1 });
     expect(chips).toEqual([
       { key: "requiredQty", value: 20 },
       { key: "reservedQty", value: 5 },
       { key: "orderedQty", value: 10 },
       { key: "receivedQty", value: 2 },
+      { key: "onSiteQty", value: 0 },
       { key: "consumedQty", value: 1 },
     ]);
   });

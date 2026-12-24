@@ -154,6 +154,7 @@ describe("golden dataset (M08 §5), period 2026, asOf 2026-12-15T12:00Z", () => 
       paymentsReceivedTTC: cents(3000),
       paymentsReceivedToDateTTC: cents(3000),
       outstandingTTC: cents(2031),
+      closedOutstandingTTC: 0,
       completedNotInvoicedHT: cents(1200),
       remainingToInvoiceOnContractHT: cents(16700),
       marginIndicator: cents(5500), // no cost recorded on the golden projects
@@ -305,7 +306,8 @@ describe("tenant isolation", () => {
     const data = await dashboard(other.companyId);
     expect(data.projects.items.map((row) => row.projectId)).toEqual([String(other.projectId)]);
     expect(data.kpis.money).toMatchObject({ contractualHT: cents(7000), completedHT: cents(2100), invoicedHT: cents(1000), paymentsReceivedTTC: cents(1170), outstandingTTC: 0 });
-    expect(data.kpis.team).toEqual({ assignedEmployees: 1, absentToday: 0, available: 1 });
+    // The team of the project page: the person in charge and the planned worker (24 Dec 2026 P2-19).
+    expect(data.kpis.team).toEqual({ assignedEmployees: 2, absentToday: 0, available: 2 });
     expect(JSON.stringify(data)).not.toContain("Copropriété");
   });
 
@@ -326,11 +328,12 @@ describe("tenant isolation", () => {
 });
 
 describe("query budget and indexes", () => {
-  it("a constant number of queries (≤ 14 with money, ≤ 9 without; + 3 progress parts from 20 projects, M08-D22), whatever the number of projects", async () => {
+  it("a constant number of queries (≤ 16 with money, ≤ 9 without; + 3 progress parts from 20 projects, M08-D22), whatever the number of projects", async () => {
     const withMoney = await countQueries(() => dashboard(G.company.id));
     const withoutMoney = await countQueries(() => dashboard(G.company.id, {}, { includeFinancials: false }));
+    // Client report 24 Dec 2026 P1-10: +2 fixed queries (site orders and their invoices, for the cost of the materials).
     // Client report B6: +1 fixed query (closed chantiers whose invoices are still owed count in the money KPIs).
-    expect(withMoney.count, withMoney.calls.join("\n")).toBe(14);
+    expect(withMoney.count, withMoney.calls.join("\n")).toBe(16);
     expect(withoutMoney.count, withoutMoney.calls.join("\n")).toBe(9);
     expect(withoutMoney.calls.some((call) => /invoices|payments|timeentries/.test(call))).toBe(false);
 
@@ -345,9 +348,9 @@ describe("query budget and indexes", () => {
     }
     const many = await countQueries(() => dashboard(G.company.id));
     // M08-D22: from 20 projects on, the progress aggregate runs as PROGRESS_CHUNKS parallel parts: a fixed +3, still
-    // independent of the project count (≤ 16 with money; the 52-project check below proves it stays constant).
+    // independent of the project count (≤ 19 with money; the 52-project check below proves it stays constant).
     expect(many.count, many.calls.join("\n")).toBe(withMoney.count + PROGRESS_CHUNKS - 1);
-    expect(many.count).toBeLessThanOrEqual(17);
+    expect(many.count).toBeLessThanOrEqual(19);
     expect(many.result.projects.pagination.total).toBe(27);
     // The 25 on-hold projects add 25 × 10.00 € contract, 25 × 10.00 € completed and 25 × 5.00 € invoiced.
     expect(many.result.kpis.money).toMatchObject({ contractualHT: cents(21000 + 500), completedHT: cents(5500 + 250), invoicedHT: cents(4300 + 125) });

@@ -129,7 +129,9 @@ test.describe("manager planning journey (desktop)", () => {
       const refused = await manager.post("/api/planning/bookings", { data: { projectId, userIds: [EMPLOYEE.id], startDate: wednesday, endDate: wednesday } });
       expect(refused.status()).toBe(409);
       expect(((await refused.json()) as { conflicts: Array<{ resourceId: string }> }).conflicts.map((row) => row.resourceId)).toContain(EMPLOYEE.id);
+      // Client report 24 Dec 2026 P1-11: a filled window asks before it is dropped.
       await page.keyboard.press("Escape");
+      await page.getByRole("alertdialog").getByRole("button", { name: "Leave without saving" }).click();
       await expect(dialog).toBeHidden();
 
       // 7. An absence of the employee on that Wednesday (recorded by the manager, pending) is approved in the UI.

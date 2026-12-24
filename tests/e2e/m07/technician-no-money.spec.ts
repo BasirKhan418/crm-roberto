@@ -76,7 +76,7 @@ test.describe("M07 technician: no money on the Progress tab", () => {
       // A started report asks before closing; nothing typed is lost silently.
       await panel.locator("#amendment-report-line-0-description").fill("a");
       await page.keyboard.press("Escape");
-      await page.getByTestId("abandon-form-dialog").getByTestId("abandon-yes").click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Leave without saving" }).click();
       await expect(panel).toBeHidden();
 
       // Persisted, and the payload carries no money.

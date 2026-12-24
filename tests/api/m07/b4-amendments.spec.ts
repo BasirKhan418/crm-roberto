@@ -85,6 +85,7 @@ const publicSchema = z
       })
       .strict(),
     pdfUrl: z.string().nullable(),
+    photoUrls: z.array(z.string()),
   })
   .strict();
 const MONEY_KEYS = ["unitPriceExclTax", "vatRate", "totalExclTax", "vatAmount", "totalInclTax", "totals", "contractTotalsBefore", "contractTotalsAfter"];

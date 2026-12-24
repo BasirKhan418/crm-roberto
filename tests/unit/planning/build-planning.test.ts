@@ -122,8 +122,8 @@ describe("projectProgress", () => {
     expect(projectProgress({ projectId: "p", count: 4, percentSum: 150, amount: 0, weightedAmount: 0 }, true)).toBe(37.5);
   });
 
-  it("rounds to one decimal and clamps to 0–100", () => {
-    expect(projectProgress({ projectId: "p", count: 3, percentSum: 100, amount: 0, weightedAmount: 0 }, false)).toBe(33.3);
+  it("rounds to two decimals (like the progress tab) and clamps to 0–100", () => {
+    expect(projectProgress({ projectId: "p", count: 3, percentSum: 100, amount: 0, weightedAmount: 0 }, false)).toBe(33.33);
     expect(projectProgress({ projectId: "p", count: 1, percentSum: 140, amount: 0, weightedAmount: 0 }, false)).toBe(100);
   });
 });

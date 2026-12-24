@@ -82,3 +82,12 @@ wrapped condition, the signature block under the table columns.
 Expected values are exported as `COMPLEX_EXPECTED` (tests/integration/tenders/complex-tender.test.ts and the
 regression tests client-report-2026-12-17-tender / client-report-2026-12-18-tender). Totals: 229 004,08 € before
 discount, 6 870,12 € discount, 222 133,96 € excl. VAT, 37 762,77 € VAT, 259 896,73 € incl. VAT, options 25 495,36 €.
+
+## bordereau-client-chapitre-8.pdf (client counter-test of 24 Dec 2026)
+
+Our own copy of the layout described by the client (P1-02 / P1-03); the client's real file was not available. Built by
+`build-bordereau-client.ts` (`buildClientBordereau(options)`): 4 pages (printed 29 to 32), one chapter, 7 positions
+whose unit and quantity sit at the end of the text, « *** Suivi pos. 8.2 *** » after a page break, unaccented
+« A REPORTER » / « REPORT », « P.u.e.t.l. », « Marque et produit proposé ». Variants: column headers, dots glued to the
+quantity, price in words after the quantity, another chapter number. With the test prices 45 / 62 / 48 / 38,50 / 14 /
+32 / 28,50: carry-overs 5 400,00 / 8 352,00 / 12 052,00 and total 13 477,00 €.

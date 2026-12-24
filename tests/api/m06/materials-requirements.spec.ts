@@ -68,7 +68,8 @@ const actionSchema = (withMoney: boolean) =>
     })
     .strict();
 const riskFlags = z.array(z.enum(["overdue", "short_delivery", "needed_before_expected"]));
-const overviewItem = requirementSchema.extend({ available: z.number(), riskFlags });
+// Client report 24 Dec 2026 P1-09: what is on the site now.
+const overviewItem = requirementSchema.extend({ available: z.number(), riskFlags, onSiteQty: z.number().optional() });
 const totalsSchema = z.object({ requiredExclTax: z.number(), reservedExclTax: z.number(), shortageExclTax: z.number(), consumedExclTax: z.number() }).strict();
 const overviewWithMoney = z.object({ success: z.literal(true), item: z.object({ projectId: z.string(), items: z.array(overviewItem), totals: totalsSchema }).strict() }).strict();
 const overviewWithoutMoney = z.object({ success: z.literal(true), item: z.object({ projectId: z.string(), items: z.array(overviewItem) }).strict() }).strict();

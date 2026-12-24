@@ -12,6 +12,7 @@ import type { Page } from "@playwright/test";
 
 import { authFile, expect, seedIds, test } from "../e2e/fixtures";
 import { A11Y_VIEWPORTS, expectNoSeriousViolations, tabUntilFocused } from "../e2e/m05/axe";
+import { openGoodsReceipt } from "../e2e/m06/goods-receipt";
 
 const alpha = seedIds().companies.alpha;
 const CEMENT = alpha.materials.cement;
@@ -95,19 +96,17 @@ const MANAGER_SCENARIOS: Scenario[] = [
     name: "/purchase-orders/[id] receive dialog",
     open: async (page) => {
       await openOrder(page, PO.sent, "sent");
-      await page.getByTestId("po-receive-open").click();
-      await expect(page.getByTestId("po-receive-dialog").getByTestId("po-receive-qty-0")).toBeVisible();
+      await openGoodsReceipt(page);
     },
   },
   {
-    name: "/purchase-orders/[id] receive confirmation",
+    name: "/purchase-orders/[id] receive dialog with errors",
     open: async (page) => {
       await openOrder(page, PO.sent, "sent");
-      await page.getByTestId("po-receive-open").click();
-      const dialog = page.getByTestId("po-receive-dialog");
-      await dialog.getByTestId("po-receive-qty-0").fill("1");
-      await dialog.getByTestId("po-receive-review").click();
-      await expect(dialog.getByTestId("po-receive-summary")).toBeVisible();
+      const dialog = await openGoodsReceipt(page);
+      // Saved too early: every missing part says so.
+      await dialog.getByTestId("goods-receipt-submit").click();
+      await expect(dialog.getByTestId("goods-receipt-error-photo")).toBeVisible();
     },
   },
 ];
@@ -170,12 +169,12 @@ test.describe("M06 materials & purchase orders keyboard", () => {
 
   test("Receive dialog: Escape closes it and the focus returns to Receive; nothing is recorded", async ({ page }) => {
     await openOrder(page, PO.sent, "sent");
-    const opener = page.getByTestId("po-receive-open");
+    const opener = page.getByTestId("po-goods-receipt-open");
     await opener.focus();
     await page.keyboard.press("Enter");
-    const dialog = page.getByTestId("po-receive-dialog");
-    await expect(dialog.getByTestId("po-receive-qty-0")).toBeVisible();
-    expect(await tabUntilFocused(page, "po-receive-review"), "Tab reaches the review button").toBe(true);
+    const dialog = page.getByTestId("goods-receipt-dialog");
+    await expect(dialog.getByTestId("goods-receipt-submit")).toBeVisible();
+    expect(await tabUntilFocused(page, "goods-receipt-submit"), "Tab reaches the save button").toBe(true);
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(opener).toBeFocused();

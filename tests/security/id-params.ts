@@ -25,6 +25,8 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/custom-fields/[id]/archive": { id: (c) => c.customFields.siteCode },
   "/api/custom-fields/[id]/restore": { id: (c) => c.customFields.siteCode },
   "/api/document-categories/[id]": { id: (c) => c.m07.documentCategory },
+  // No send is seeded: any id of another company answers 404.
+  "/api/document-sends/[id]/attachments/[index]": { id: (c) => c.documents.sitePlan, index: () => "0" },
   "/api/documents/[id]": { id: (c) => c.documents.sitePlan },
   "/api/documents/[id]/versions": { id: (c) => c.documents.sitePlan },
   "/api/documents/[id]/versions/[versionId]/download": { id: (c) => c.documents.sitePlan, versionId: (c) => c.documents.sitePlanV1 },

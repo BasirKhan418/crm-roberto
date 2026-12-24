@@ -9,6 +9,9 @@ import { randomUUID } from "crypto";
 
 import { devices, expect, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page, type PlaywrightWorkerArgs } from "@playwright/test";
 
+import mongoose from "mongoose";
+
+import { withTestDb } from "../../api/test-db";
 import { extractPdfText } from "../../setup/pdf-text";
 import { TEST_BASE_URL } from "../../setup/test-env";
 import { authFile, readOutbox, watchPageErrors, type CrmRole } from "../fixtures";
@@ -59,8 +62,9 @@ export async function createJourneyProject(api: APIRequestContext, label: string
   expect(wi1, "WI-1 created from the quote").toBeTruthy();
   // The quote is deleted once the project exists (nothing of the project reads it back): its DEV-<this year> number
   // would otherwise push the seeded quotes off page 1 of the quote lists (number desc) that the regression specs read.
-  const removed = await api.delete(`/api/quotes/${quoteId}`);
-  expect(removed.status(), await removed.text()).toBe(200);
+  // Client report 24 Dec 2026 P2-08: such a quote is locked; the spec's own one leaves the test database directly.
+  expect((await api.delete(`/api/quotes/${quoteId}`)).status()).toBe(409);
+  await withTestDb((db) => db.collection("quotes").deleteOne({ _id: new mongoose.Types.ObjectId(quoteId) }));
   return { projectId, quoteId, wi1: wi1!._id, clientId };
 }
 

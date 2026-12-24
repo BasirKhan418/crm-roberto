@@ -68,7 +68,7 @@ const draftSchema = z
         advanceSettings: z.object({ mode: z.enum(["percent", "fixed"]), value: z.number(), baseContractTotal: money }).strict().nullable(),
         workBilled: money,
         warnings: z.array(z.object({ code: z.string(), workItemId: z.string(), previousQuantity: z.number(), cumulativeQuantity: z.number() }).strict()),
-        after: z.object({ C0: money, A: money, CT: money, I: money, R: money }).strict(),
+        after: z.object({ C0: money, A: money, CT: money, I: money, R: money, WB: money }).strict(),
         recoveryMode: z.enum(["prorata", "final"]),
         // Test report C6: withheld on progress / final invoices when the schedule carries a percentage.
         retention: z.object({ percent: z.number(), amount: money, netToPay: money }).strict().nullable(),
