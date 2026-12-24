@@ -3,6 +3,7 @@
 import useSWR, { useSWRConfig } from 'swr';
 
 import { buildKey, type QueryValue } from '@/hooks/business-query';
+import type { OverOrder } from '@/lib/materials/over-order';
 import { fetchJson, type ApiError } from '@/hooks/useCustomFields';
 import type { Pagination } from '@/hooks/useMaterials';
 import type { PurchaseOrderRiskFlag, PurchaseOrderStatus } from '@/lib/materials/constants';
@@ -60,6 +61,7 @@ export type PurchaseOrderItem = {
   /** Client spec 21 Dec 2026 §5.4: « Livrer à » the depot or the site (+ the site lead printed on the order). */
   deliveryTarget?: 'depot' | 'project' | null;
   deliveryContact?: { name: string | null; phone: string | null } | null;
+  overOrders?: OverOrder[];
   priceRequestId?: string | null;
   notes: string | null;
   requestedBy: Person;

@@ -14,7 +14,7 @@ import { businessToday } from "@/lib/calendar/view";
 import type { PurchaseOrderRiskFlag, PurchaseOrderStatus } from "@/lib/materials/constants";
 import { roundedCentsExpression, roundMoney, roundQty } from "@/lib/money";
 
-export type RequirementAmounts = { requiredQty: number; reservedQty: number; orderedQty: number; receivedQty: number; consumedQty: number };
+export type RequirementAmounts = { requiredQty: number; reservedQty: number; orderedQty: number; receivedQty: number; consumedQty: number; /** Delivered on site and still there. */ siteQty?: number };
 
 /** Still expected from suppliers (never negative, over-deliveries included). */
 export function pendingDelivery(requirement: Pick<RequirementAmounts, "orderedQty" | "receivedQty">): number {
@@ -22,7 +22,7 @@ export function pendingDelivery(requirement: Pick<RequirementAmounts, "orderedQt
 }
 
 export function requirementShortage(requirement: RequirementAmounts): number {
-  return Math.max(0, roundQty(requirement.requiredQty - requirement.reservedQty - requirement.consumedQty - pendingDelivery(requirement)));
+  return Math.max(0, roundQty(requirement.requiredQty - requirement.reservedQty - requirement.consumedQty - (requirement.siteQty ?? 0) - pendingDelivery(requirement)));
 }
 
 /** Money of one line: roundMoney once per line (00-GROUND-RULES §6). */

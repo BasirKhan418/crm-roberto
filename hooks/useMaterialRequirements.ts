@@ -51,5 +51,6 @@ export function useMaterialRequirements(projectId: string | null, enabled = true
 export function useRefreshMaterialRequirements(projectId: string) {
   const { mutate } = useSWRConfig();
   return () =>
-    mutate((key) => typeof key === 'string' && (key === materialsOverviewKey(projectId) || key.startsWith('/api/materials') || key.startsWith('/api/purchase-orders')));
+    // The three blocks of the tab, the stock, the orders and the costs of the project show the same quantities.
+    mutate((key) => typeof key === 'string' && (key === materialsOverviewKey(projectId) || key === `/api/projects/${projectId}/material-check` || key === `/api/projects/${projectId}/loading-slips` || key.startsWith(`/api/projects/${projectId}/profitability`) || key.startsWith('/api/materials') || key.startsWith('/api/purchase-orders')));
 }

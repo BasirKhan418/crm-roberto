@@ -20,6 +20,11 @@ const StockMovementSchema = new mongoose.Schema(
     purchaseOrderId: { type: ObjectId, ref: "PurchaseOrder", default: null },
     purchaseOrderLineId: { type: ObjectId, default: null },
     unitCostExclTax: { type: Number, default: null },
+    /**
+     * Client report 24 Dec 2026 P1-09: returns only: the goods came from the depot, or were delivered on site by a supplier
+     * (null on older returns = the depot). site_receipt / site_consumption never touch the stock of the depot.
+     */
+    origin: { type: String, enum: ["depot", "site", null], default: null },
     note: { type: String, default: null, maxlength: STOCK_MOVEMENT_NOTE_MAX },
     performedBy: { type: ObjectId, ref: "User", required: true },
     occurredAt: { type: Date, default: () => new Date() },

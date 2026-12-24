@@ -3,6 +3,7 @@
  * the English way ("12,5" and "12.5"), quantity formatting, requirement progress and stock badges.
  * Quantities carry at most 3 decimals (roundQty), money at most 2 (euros).
  */
+import { unitText } from "@/lib/units/display";
 import { pluralUnit } from "@/lib/materials/packs";
 import { roundQty } from "@/lib/money";
 import { parseDecimalInput } from "@/lib/tenders/review-editor";
@@ -46,6 +47,19 @@ export function toDecimalText(value: number | null | undefined, locale: UiLocale
   return locale === "fr" ? text.replace(".", ",") : text;
 }
 
+/** A price in a field: always two decimals, « 18,50 » (client report 24 Dec 2026 P3-07). */
+export function toPriceText(value: number | null | undefined, locale: UiLocale): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "";
+  const text = value.toFixed(2);
+  return locale === "fr" ? text.replace(".", ",") : text;
+}
+
+/** What was typed in a price field, once it is left: « 8.9 » → « 8,90 ». Anything that is not a price is left as typed. */
+export function normalizedPriceText(text: string, locale: UiLocale): string {
+  const compact = text.replace(/[\s\u00a0\u202f]/g, "").replace(",", ".");
+  return /^\d+(\.\d{0,2})?$/.test(compact) ? toPriceText(Number(compact), locale) : text;
+}
+
 /** "1 234,5" / "1,234.5": at most 3 decimals, no trailing zeros. */
 export function formatQuantity(locale: UiLocale, value: number | null | undefined): string {
   const number = typeof value === "number" && Number.isFinite(value) ? value : 0;
@@ -58,7 +72,7 @@ export function formatQuantity(locale: UiLocale, value: number | null | undefine
  */
 export function displayUnit(unit: string | null | undefined): string {
   if (typeof unit !== "string" || looksLikeQuantity(unit)) return "";
-  return unit.trim();
+  return unitText(unit);
 }
 
 /** "12,5 m²": quantity and unit. */
@@ -78,10 +92,10 @@ export function isLowStock(material: { available: number; reorderLevel: number }
   return material.reorderLevel > 0 && material.available < material.reorderLevel;
 }
 
-export const REQUIREMENT_PROGRESS_KEYS = ["requiredQty", "reservedQty", "orderedQty", "receivedQty", "consumedQty"] as const;
+export const REQUIREMENT_PROGRESS_KEYS = ["requiredQty", "reservedQty", "orderedQty", "receivedQty", "onSiteQty", "consumedQty"] as const;
 export type RequirementProgressKey = (typeof REQUIREMENT_PROGRESS_KEYS)[number];
 
-export type RequirementQuantities = Record<RequirementProgressKey, number> & { shortage: number };
+export type RequirementQuantities = Record<Exclude<RequirementProgressKey, "onSiteQty">, number> & { /** Client report 24 Dec 2026 P1-09: on the site now (missing = 0). */ onSiteQty?: number; shortage: number };
 
 /**
  * The five progress chips of a requirement, in order, and how much of the requirement is covered
@@ -89,7 +103,8 @@ export type RequirementQuantities = Record<RequirementProgressKey, number> & { s
  */
 export function requirementProgress(requirement: RequirementQuantities): { chips: Array<{ key: RequirementProgressKey; value: number }>; coveredPercent: number } {
   const chips = REQUIREMENT_PROGRESS_KEYS.map((key) => ({ key, value: requirement[key] ?? 0 }));
-  const covered = Math.min(requirement.requiredQty, roundQty((requirement.reservedQty ?? 0) + (requirement.consumedQty ?? 0)));
+  // Covered: reserved, taken from the depot, or already delivered on the site.
+  const covered = Math.min(requirement.requiredQty, roundQty(Math.max((requirement.reservedQty ?? 0) + (requirement.consumedQty ?? 0), (requirement.reservedQty ?? 0) + (requirement.receivedQty ?? 0))));
   const coveredPercent = requirement.requiredQty > 0 ? Math.floor((covered / requirement.requiredQty) * 100) : 0;
   return { chips, coveredPercent: Math.max(0, Math.min(100, coveredPercent)) };
 }

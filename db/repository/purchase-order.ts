@@ -37,12 +37,17 @@ import type { CompanyFeatureFlags } from "@/lib/company-features";
 import { sendDocumentToRecipients } from "@/lib/email";
 import { markDocumentSend, prepareDocumentSend } from "@/db/repository/document-send";
 import { companyBlock } from "@/lib/pdf/company-block";
+import { overOrdersOf } from "@/db/repository/over-order";
+import type { OverOrder } from "@/lib/materials/over-order";
 import { purchasingEmail } from "@/lib/purchasing/email-templates";
 import { checkRecipients } from "@/lib/send/recipients";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
 import type { MaterialRequirementStatus, PurchaseOrderRiskFlag, PurchaseOrderStatus } from "@/lib/materials/constants";
 import { ledgerFailure, type HttpFailure } from "@/lib/materials/http";
 import { buildPurchaseOrderPdfKey } from "@/lib/materials/keys";
+import { quantitiesByRequirement } from "@/db/repository/material-requirement";
+import { deliversToSite, projectMaterialFlows } from "@/db/repository/project-material-flow";
+import { usesVehiclesCompany } from "@/lib/industry/company-industry";
 import { requirementShortage } from "@/lib/materials/overview";
 import { nextPurchaseOrderStatus, type PurchaseOrderAction, type TransitionFailure } from "@/lib/materials/po-state";
 import { computeLineTotals, computeOrderTotals, isFullyReceived, remainingOnLine } from "@/lib/materials/po-totals";
@@ -192,6 +197,8 @@ export type PurchaseOrderView = {
   /** Client spec 21 Dec 2026 §5.4 « Livrer à ». */
   deliveryTarget: "depot" | "project" | null;
   deliveryContact: { name: string | null; phone: string | null } | null;
+  /** One order only (not the list): materials ordered far above the need of the site. */
+  overOrders?: OverOrder[];
   priceRequestId: string | null;
   notes: string | null;
   requestedBy: Person;
@@ -321,8 +328,15 @@ async function serializeOrders(companyId: ObjectIdT, scope: TenantScope | null, 
   });
 }
 
+/** An order received or cancelled needs no advice any more. */
+const WARNED_STATUSES: ReadonlySet<string> = new Set(["draft", "pending_approval", "approved", "sent"]);
+
 export async function serializeOrder(companyId: IdLike, scope: TenantScope | null, row: PurchaseOrderRow): Promise<PurchaseOrderView> {
-  return (await serializeOrders(oid(companyId), scope, [row]))[0];
+  const [view] = await serializeOrders(oid(companyId), scope, [row]);
+  if (!WARNED_STATUSES.has(row.status)) return view;
+  // Client report 24 Dec 2026 P2-24: far more ordered than the site needs (a warning on the order, never a refusal).
+  const overOrders = await overOrdersOf({ companyId: oid(companyId), projectId: row.projectId, lines: row.lines, counted: row.status === "approved" || row.status === "sent" });
+  return overOrders.length ? { ...view, overOrders } : view;
 }
 
 export async function listPurchaseOrders(params: { companyId: IdLike; scope: TenantScope; actor: PurchaseOrderActor; query: PurchaseOrderListQuery }): Promise<{ items: PurchaseOrderView[]; pagination: PaginationMeta }> {
@@ -358,6 +372,15 @@ async function buildLines(companyId: ObjectIdT, projectId: ObjectIdT | null, inp
     ? await MaterialRequirement.find({ _id: { $in: requirementIds }, companyId, deletedAt: null, status: { $ne: "cancelled" } }).select("_id materialId projectId").lean<Array<{ _id: ObjectIdT; materialId: ObjectIdT; projectId: ObjectIdT }>>()
     : [];
   const requirementMap = new Map(requirements.map((row) => [String(row._id), row]));
+  // Client report 24 Dec 2026 P1-09: a line of the project's order serves the need of that material, also when nobody
+  // chose it (the one with the most missing): « Matériaux » then counts what was ordered and delivered.
+  const needs = projectId
+    ? await MaterialRequirement.find({ companyId, projectId, materialId: { $in: materialIds }, deletedAt: null, status: { $ne: "cancelled" } }).sort({ createdAt: 1, _id: 1 }).lean<RequirementRow[]>()
+    : [];
+  const needOf = (materialId: ObjectIdT): ObjectIdT | null => {
+    const own = needs.filter((row) => String(row.materialId) === String(materialId));
+    return own.sort((a, b) => requirementShortage(b) - requirementShortage(a))[0]?._id ?? null;
+  };
   const lines: Array<Omit<LineRow, "_id"> & { _id: ObjectIdT }> = [];
   for (const [index, line] of input.entries()) {
     const material = materialMap.get(line.materialId.toLowerCase());
@@ -372,7 +395,7 @@ async function buildLines(companyId: ObjectIdT, projectId: ObjectIdT | null, inp
     lines.push({
       _id: existing[index]?._id ?? new mongoose.Types.ObjectId(),
       materialId: material._id,
-      requirementId: line.requirementId ? oid(line.requirementId) : null,
+      requirementId: line.requirementId ? oid(line.requirementId) : needOf(material._id),
       description: line.description ?? material.name,
       unit: line.unit ?? material.unit,
       receivedQty: 0,
@@ -547,7 +570,8 @@ export async function createPurchaseOrder(params: { companyId: IdLike; scope: Te
   const built = await buildLines(companyId, project?._id ?? null, input.lines);
   if (!built.ok) return built.failure;
   // §5.4 « Livrer à »: a site needs its project; without a choice, a project's order goes to its site, else the depot.
-  const target = input.deliveryTarget ?? (project ? "project" : "depot");
+  // Garage: the parts of a repair order go through the workshop's stock.
+  const target = project && (await usesVehiclesCompany(companyId)) ? "depot" : (input.deliveryTarget ?? (project ? "project" : "depot"));
   if (target === "project" && !project) return fail(400, "purchaseOrders.validation.deliverySiteRequired", "projectId");
   const delivery = await resolveDelivery({ companyId, scope: params.scope, actorId: params.actor.userId, target, project });
   const created = await insertOrder({
@@ -599,8 +623,10 @@ export async function updatePurchaseOrder(params: { companyId: IdLike; scope: Te
     if (!built.ok) return built.failure;
     lines = built.lines;
   } else if (String(projectId ?? "") !== String(existing.projectId ?? "") && existing.lines.some((line) => line.requirementId)) {
-    // Requirements belong to the old project: the lines must be sent again.
-    return fail(400, "purchaseOrders.invalidReference", "lines");
+    // Requirements belong to the old project: the lines are linked again to those of the new one.
+    const built = await buildLines(companyId, projectId, existing.lines.map((line) => ({ materialId: String(line.materialId), quantity: line.quantity, unitPriceExclTax: line.unitPriceExclTax, vatRate: line.vatRate, description: line.description, unit: line.unit }) as PurchaseOrderLineInput), existing.lines);
+    if (!built.ok) return built.failure;
+    lines = built.lines;
   }
   const set: Record<string, unknown> = { updatedBy: oid(params.actor.userId), projectId };
   if (input.supplierId) set.supplierId = oid(input.supplierId);
@@ -694,7 +720,9 @@ export async function createFromShortages(params: {
     const missing = params.input.requirementIds.findIndex((id) => !found.has(id.toLowerCase()));
     if (missing >= 0) return fail(400, "purchaseOrders.invalidReference", `requirementIds.${missing}`);
   }
-  const short = requirements.map((row) => ({ row, shortage: requirementShortage(row) })).filter((entry) => entry.shortage > 0);
+  // Client report 24 Dec 2026 P1-09: the same missing quantity as « Matériaux », so nothing is ordered twice.
+  const shown = quantitiesByRequirement(requirements, await projectMaterialFlows({ companyId, projectId: params.projectId }));
+  const short = requirements.map((row) => ({ row, shortage: shown.get(String(row._id))?.shortage ?? requirementShortage(row) })).filter((entry) => entry.shortage > 0);
   if (short.length === 0) return fail(409, "purchaseOrders.nothingToOrder");
   const materials = await Material.find({ _id: { $in: [...new Set(short.map((entry) => String(entry.row.materialId)))].map((id) => oid(id)) }, companyId })
     .select("_id name unit purchasePriceExclTax vatRate defaultSupplierId packaging wastagePercent")
@@ -886,10 +914,16 @@ export async function sendPurchaseOrderToSupplier(params: {
   if (!checked.ok) return fail(400, checked.messageKey, checked.field);
   const recipients = [checked.value.to, ...checked.value.cc];
 
+  // Client report 24 Dec 2026 P3-24: the phone of the person in charge may have been filled in after the order was made.
+  if (existing.deliveryTarget === "project" && existing.projectId && !existing.deliveryContact?.phone) {
+    const { deliveryContact } = await resolveDelivery({ companyId, scope: params.scope, actorId: params.actor.userId, target: "project", project: { _id: existing.projectId } });
+    if (deliveryContact) existing.deliveryContact = deliveryContact;
+  }
+
   const claimedAt = new Date();
   const claim = await PurchaseOrder.findOneAndUpdate(
     { _id: existing._id, companyId, deletedAt: null, status: existing.status, updatedAt: existing.updatedAt },
-    { $set: { status: "sent", sentAt: claimedAt, sentTo: recipients, updatedBy: oid(params.actor.userId) } },
+    { $set: { status: "sent", sentAt: claimedAt, sentTo: recipients, updatedBy: oid(params.actor.userId), deliveryContact: existing.deliveryContact ?? null } },
     { returnDocument: "after" }
   ).lean<PurchaseOrderRow | null>();
   if (!claim) return fail(409, existing.status === "sent" ? "purchaseOrders.alreadySent" : "purchaseOrders.invalidTransition");
@@ -1091,6 +1125,7 @@ export async function recordReceipt(params: {
     if (over && !(input.allowOverDelivery && params.actor.canManage)) return fail(400, "purchaseOrders.overDelivery", `lines.${index}.quantity`);
   }
   const autoReserve = await autoReserveEnabled(companyId);
+  const toSite = deliversToSite(existing);
   const recorded: RecordedMovement[] = [];
 
   let outcome: { row: PurchaseOrderRow; becameAvailable: Array<{ requirementId: ObjectIdT; materialId: ObjectIdT }> } | null;
@@ -1116,7 +1151,8 @@ export async function recordReceipt(params: {
           projectId: current.projectId ?? null,
           purchaseOrderId: current._id,
           purchaseOrderLineId: line._id,
-          type: "receipt",
+          // Client report 24 Dec 2026 P1-09: the place of delivery chooses the stock that grows.
+          type: toSite ? "site_receipt" : "receipt",
           quantity: entry.quantity,
           unitCostExclTax: line.unitPriceExclTax ?? null,
           note: input.note ?? null,
@@ -1129,7 +1165,7 @@ export async function recordReceipt(params: {
           touched.set(String(requirement._id), { requirementId: requirement._id, materialId: line.materialId });
           const after = receipt.requirement as RequirementRow;
           const quantity = Math.min(entry.quantity, remainingNeed(after), roundQty(receipt.stock.onHand - receipt.stock.reserved));
-          if (autoReserve && quantity > 0) {
+          if (autoReserve && !toSite && quantity > 0) {
             recorded.push(
               await recordMovementInSession(session, {
                 companyId,

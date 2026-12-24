@@ -7,8 +7,10 @@ import { ArrowLeftIcon, CheckIcon, ExternalLinkIcon, FileUpIcon, Loader2Icon, Pe
 import { toast } from 'sonner';
 import { mutate as globalMutate } from 'swr';
 
+import { unitText } from '@/lib/units/display';
 import { MoneyOrHidden } from '@/components/business/MoneyOrHidden';
 import { useLocale } from '@/components/providers/locale-provider';
+import { OrderWarnings } from '@/components/purchasing/OrderWarnings';
 import { SendHistoryPanel, sendHistoryKey } from '@/components/send/SendHistoryPanel';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -22,7 +24,7 @@ import { apiFieldErrors, apiMessageText, sendBusinessRequest, sendFormRequest } 
 import { usePriceRequest, useRefreshPriceRequests, type OfferProposal, type PriceRequestItem, type PriceRequestSupplier } from '@/hooks/usePriceRequests';
 import { formatDay } from '@/lib/business-center/format';
 import { translate, type TranslationLocale } from '@/lib/i18n/messages';
-import { formatQuantityWithUnit, toDecimalText } from '@/lib/materials/ui-format';
+import { formatQuantityWithUnit, toPriceText, normalizedPriceText } from '@/lib/materials/ui-format';
 import { parseDecimalInput } from '@/lib/tenders/review-editor';
 import { cn } from '@/lib/utils';
 
@@ -34,8 +36,8 @@ function draftFrom(request: PriceRequestItem, supplier: PriceRequestSupplier, lo
   const prices = proposal?.unitPrices ?? supplier.offer?.unitPrices ?? [];
   const total = proposal ? proposal.totalExclTax : (supplier.offer?.totalExclTax ?? null);
   return {
-    unitPrices: request.items.map((_, index) => (typeof prices[index] === 'number' ? toDecimalText(prices[index] as number, locale) : '')),
-    total: typeof total === 'number' ? toDecimalText(total, locale) : '',
+    unitPrices: request.items.map((_, index) => (typeof prices[index] === 'number' ? toPriceText(prices[index] as number, locale) : '')),
+    total: typeof total === 'number' ? toPriceText(total, locale) : '',
     deliveryDate: (proposal ? proposal.deliveryDate : supplier.offer?.deliveryDate) ?? '',
     validUntil: (proposal ? proposal.validUntil : supplier.offer?.validUntil) ?? '',
     note: supplier.offer?.note ?? '',
@@ -121,6 +123,7 @@ function OfferForm({ request, supplier, initial, proposal, onCancel, onSaved }: 
             placeholder={t('unitPricePlaceholder')}
             value={draft.unitPrices[index] ?? ''}
             onChange={(event) => setDraft((current) => ({ ...current, unitPrices: current.unitPrices.map((value, other) => (other === index ? event.target.value : value)) }))}
+            onBlur={(event) => setDraft((current) => ({ ...current, unitPrices: current.unitPrices.map((value, other) => (other === index ? normalizedPriceText(event.target.value, locale === 'fr' ? 'fr' : 'en') : value)) }))}
             aria-invalid={Boolean(errors[`price-${index}`])}
             data-testid={`offer-price-${supplier.supplierId}-${index}`}
           />
@@ -136,9 +139,10 @@ function OfferForm({ request, supplier, initial, proposal, onCancel, onSaved }: 
             className="h-9"
             inputMode="decimal"
             autoComplete="off"
-            placeholder={computed !== null ? toDecimalText(Math.round(computed * 100) / 100, locale === 'fr' ? 'fr' : 'en') : ''}
+            placeholder={computed !== null ? toPriceText(Math.round(computed * 100) / 100, locale === 'fr' ? 'fr' : 'en') : ''}
             value={draft.total}
             onChange={(event) => setDraft((current) => ({ ...current, total: event.target.value }))}
+            onBlur={(event) => setDraft((current) => ({ ...current, total: normalizedPriceText(event.target.value, locale === 'fr' ? 'fr' : 'en') }))}
             aria-invalid={Boolean(errors.total)}
             data-testid={`offer-total-${supplier.supplierId}`}
           />
@@ -190,6 +194,7 @@ function SupplierCard({
   onChanged,
   onAccept,
   onDecline,
+  onDeclineEmail,
 }: {
   locale: TranslationLocale;
   request: PriceRequestItem;
@@ -200,6 +205,7 @@ function SupplierCard({
   onChanged: (item: PriceRequestItem) => void;
   onAccept: () => void;
   onDecline: () => void;
+  onDeclineEmail: () => void;
 }) {
   const lang = locale === 'fr' ? 'fr' : 'en';
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `purchasing.requests.${key}`, vars);
@@ -306,7 +312,7 @@ function SupplierCard({
                       <span className="tabular-nums whitespace-nowrap">
                         {typeof supplier.offer?.unitPrices?.[index] === 'number' ? (
                           <>
-                            <MoneyOrHidden euros={supplier.offer.unitPrices[index] as number} /> / {item.unit || translate(locale, 'purchasing.requests.unitShort')}
+                            <MoneyOrHidden euros={supplier.offer.unitPrices[index] as number} /> / {unitText(item.unit) || translate(locale, 'purchasing.requests.unitShort')}
                           </>
                         ) : (
                           t('notQuoted')
@@ -324,8 +330,22 @@ function SupplierCard({
           {supplier.offer.note ? <p className="col-span-2 text-xs whitespace-pre-line">{supplier.offer.note}</p> : null}
         </dl>
       ) : (
-        <p className="text-sm text-muted-foreground">{t('waiting')}</p>
+        <p className="text-sm text-muted-foreground">{t(supplier.status === 'sent' && request.status === 'sent' ? 'waiting' : 'noOfferReceived')}</p>
       )}
+
+      {/* Client report 24 Dec 2026 P2-27: a refused card says whether the supplier was told. */}
+      {supplier.status === 'declined' ? (
+        <div className="space-y-2 text-xs" data-testid={`offer-decline-state-${supplier.supplierId}`}>
+          <p className={supplier.declineEmailSentAt ? 'text-muted-foreground' : 'text-amber-800 dark:text-amber-200'}>
+            {supplier.declineEmailSentAt ? t('declineEmailSent', { date: formatDay(locale, supplier.declineEmailSentAt) }) : t('declineEmailNotSent')}
+          </p>
+          {!supplier.declineEmailSentAt && canEdit && supplier.email ? (
+            <Button type="button" variant="outline" size="sm" onClick={onDeclineEmail} data-testid={`offer-decline-email-send-${supplier.supplierId}`}>
+              {t('sendDeclineNow')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
 
       {supplier.offerFile ? (
         <a href={supplier.offerFile.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium underline underline-offset-2" data-testid={`offer-file-${supplier.supplierId}`}>
@@ -410,7 +430,7 @@ function SupplierCard({
 export function PriceRequestDetail({ id, canEdit, canAccept }: { id: string; canEdit: boolean; canAccept: boolean }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `purchasing.requests.${key}`, vars);
-  const { request, withPrices, isLoading, error, mutate } = usePriceRequest(id);
+  const { request, withPrices, delivery, isLoading, error, mutate } = usePriceRequest(id);
   const refreshAll = useRefreshPriceRequests();
   const [accepting, setAccepting] = useState<PriceRequestSupplier | null>(null);
   const [declining, setDeclining] = useState<PriceRequestSupplier | null>(null);
@@ -420,7 +440,7 @@ export function PriceRequestDetail({ id, canEdit, canAccept }: { id: string; can
   const [busy, setBusy] = useState(false);
 
   const apply = (item: PriceRequestItem) => {
-    void mutate({ item, withPrices }, { revalidate: false });
+    void mutate({ item, withPrices, delivery }, { revalidate: item.status === 'sent' });
     void refreshAll();
     // The refusal e-mails just sent belong in « Envois ».
     void globalMutate(sendHistoryKey('price_request', item._id));
@@ -448,7 +468,7 @@ export function PriceRequestDetail({ id, canEdit, canAccept }: { id: string; can
   async function accept() {
     if (!accepting || !request) return;
     setBusy(true);
-    const result = await sendBusinessRequest<{ item: PriceRequestItem; purchaseOrderId: string; declined: number }>(`/api/price-requests/${request._id}/suppliers/${accepting.supplierId}/accept`, 'POST', {
+    const result = await sendBusinessRequest<{ item: PriceRequestItem; purchaseOrderId: string; declined: number; orderEmailFailed: boolean; declineEmailsFailed: string[] }>(`/api/price-requests/${request._id}/suppliers/${accepting.supplierId}/accept`, 'POST', {
       declineOthers,
       deliveryTarget: request.project ? target : 'depot',
     });
@@ -458,26 +478,42 @@ export function PriceRequestDetail({ id, canEdit, canAccept }: { id: string; can
       void mutate();
       return;
     }
-    toast.success(t('accepted', { name: accepting.name, declined: result.data.declined }));
+    const { declined, orderEmailFailed, declineEmailsFailed } = result.data;
+    if (orderEmailFailed) toast.warning(t('acceptedNotSent', { name: accepting.name }));
+    else toast.success(t('accepted', { name: accepting.name, declined }));
+    if (declineEmailsFailed.length) toast.warning(t('declineEmailsFailed', { names: declineEmailsFailed.join(', ') }));
     setAccepting(null);
     apply(result.data.item);
+  }
+
+  async function postDecline(supplier: PriceRequestSupplier, sendEmail: boolean): Promise<boolean> {
+    if (!request) return false;
+    const result = await sendBusinessRequest<{ item: PriceRequestItem; emailFailed: boolean }>(`/api/price-requests/${request._id}/suppliers/${supplier.supplierId}/decline`, 'POST', { sendEmail });
+    setBusy(false);
+    if (!result.ok) {
+      toast.error(apiMessageText(locale, result.message));
+      void mutate();
+      return false;
+    }
+    if (result.data.emailFailed) toast.warning(t('declineEmailsFailed', { names: supplier.name }));
+    else toast.success(t(supplier.status === 'declined' ? 'declineEmailDone' : 'declined', { name: supplier.name }));
+    apply(result.data.item);
+    return true;
   }
 
   async function decline() {
     if (!declining || !request) return;
     setBusy(true);
-    const result = await sendBusinessRequest<{ item: PriceRequestItem }>(`/api/price-requests/${request._id}/suppliers/${declining.supplierId}/decline`, 'POST', { sendEmail: sendDeclineEmail });
-    setBusy(false);
-    if (!result.ok) {
-      toast.error(apiMessageText(locale, result.message));
-      void mutate();
-      return;
-    }
-    toast.success(t('declined', { name: declining.name }));
+    if (!(await postDecline(declining, sendDeclineEmail))) return;
     setDeclining(null);
-    apply(result.data.item);
   }
 
+  // P2-22: everything the order will carry, before it leaves.
+  const place = delivery ? (request.project && target === 'project' ? delivery.project : delivery.depot) : null;
+  const offered = accepting?.offer?.unitPrices;
+  const orderedItems = request.items.filter((_, index) => typeof offered?.[index] === 'number');
+  const orderTotal = offered ? Math.round(request.items.reduce((sum, item, index) => sum + (typeof offered[index] === 'number' ? (offered[index] as number) * item.quantity : 0), 0) * 100) / 100 : null;
+  const orderDate = accepting?.offer?.deliveryDate ?? request.neededBy;
   const others = accepting ? request.suppliers.filter((entry) => entry.supplierId !== accepting.supplierId && (entry.status === 'sent' || entry.status === 'answered')) : [];
 
   return (
@@ -543,6 +579,7 @@ export function PriceRequestDetail({ id, canEdit, canAccept }: { id: string; can
               setSendDeclineEmail(true);
               setDeclining(supplier);
             }}
+            onDeclineEmail={() => void postDecline(supplier, true)}
           />
         ))}
       </div>
@@ -550,7 +587,7 @@ export function PriceRequestDetail({ id, canEdit, canAccept }: { id: string; can
       <SendHistoryPanel docType="price_request" docId={request._id} />
 
       <Dialog open={Boolean(accepting)} onOpenChange={(open) => (open ? null : setAccepting(null))}>
-        <DialogContent className="sm:max-w-lg" data-testid="offer-accept-dialog">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg" data-testid="offer-accept-dialog">
           <DialogHeader>
             <DialogTitle>{t('acceptTitle', { name: accepting?.name ?? '' })}</DialogTitle>
             <DialogDescription>{t('acceptDescription')}</DialogDescription>
@@ -569,12 +606,56 @@ export function PriceRequestDetail({ id, canEdit, canAccept }: { id: string; can
                 </div>
               </fieldset>
             ) : null}
+            {accepting ? (
+              <dl className="space-y-2 rounded-lg border bg-muted/30 p-3 text-sm" data-testid="offer-accept-recap">
+                <div>
+                  <dt className="text-xs text-muted-foreground">{t('items')}</dt>
+                  <dd>
+                    <ul className="space-y-0.5">
+                      {orderedItems.map((item) => (
+                        <li key={item._id} className="flex justify-between gap-3">
+                          <span className="min-w-0 break-words">{item.description}</span>
+                          <span className="font-medium whitespace-nowrap">{formatQuantityWithUnit(locale, item.quantity, item.unit)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    {orderedItems.length < request.items.length ? <p className="mt-1 text-xs text-amber-800 dark:text-amber-200">{t('recapNotQuoted', { count: request.items.length - orderedItems.length })}</p> : null}
+                  </dd>
+                </div>
+                {withPrices ? (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted-foreground">{t('recapTotal')}</dt>
+                    <dd className="font-semibold" data-testid="offer-accept-total">
+                      <MoneyOrHidden euros={orderTotal} fallback="–" />
+                    </dd>
+                  </div>
+                ) : null}
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted-foreground">{t('deliveryDate')}</dt>
+                  <dd className="font-medium">{orderDate ? formatDay(locale, orderDate) : t('notSet')}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">{t('recapAddress')}</dt>
+                  <dd className="whitespace-pre-line" data-testid="offer-accept-address">
+                    {place?.address || t('notSet')}
+                    {place?.contact ? <span className="block text-xs text-muted-foreground">{[place.contact.name, place.contact.phone].filter(Boolean).join(' · ')}</span> : null}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">{t('recapRecipient')}</dt>
+                  <dd className="break-all" data-testid="offer-accept-recipient">
+                    {accepting.email || t('notSet')}
+                  </dd>
+                </div>
+              </dl>
+            ) : null}
+            {accepting && place ? <OrderWarnings address={place.address} contact={place.contact} toSite={Boolean(request.project) && target === 'project'} overOrders={target === 'project' ? (delivery?.overOrders ?? []) : []} /> : null}
             {others.length > 0 ? (
               <div className="flex items-start gap-2">
                 <Checkbox id="offer-decline-others" checked={declineOthers} onCheckedChange={(value) => setDeclineOthers(value === true)} data-testid="offer-decline-others" />
                 <Label htmlFor="offer-decline-others" className="font-normal">
                   {t('declineOthers')}
-                  <span className="block text-xs text-muted-foreground">{others.map((entry) => entry.name).join(', ')}</span>
+                  <span className="block text-xs text-muted-foreground">{others.map((entry) => (entry.email ? `${entry.name} (${entry.email})` : entry.name)).join(', ')}</span>
                 </Label>
               </div>
             ) : null}

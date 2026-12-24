@@ -4,6 +4,7 @@
  * (roundMoney per line). A remote logo that fails to load is dropped and the render retried once (quote PDF pattern).
  */
 import type { DocumentProps } from "@react-pdf/renderer";
+import { unitText } from "@/lib/units/display";
 import { finalizeCompanyPdf } from "@/db/repository/trial-documents";
 import { renderPdfToBuffer } from "@/lib/pdf/pdfkit-sync-deflate";
 import React from "react";
@@ -115,7 +116,7 @@ export async function renderPurchaseOrderPdf(params: {
     lines: order.lines.map((line, index) => ({
       description: line.description || labels.none,
       quantity: formatQuantity(line.quantity, locale),
-      unit: line.unit || "",
+      unit: unitText(line.unit),
       unitPrice: formatEuros(line.unitPriceExclTax),
       vat: `${String(line.vatRate).replace(".", locale === "fr" ? "," : ".")} %`,
       total: formatEuros(lineTotals[index].totalExclTax),

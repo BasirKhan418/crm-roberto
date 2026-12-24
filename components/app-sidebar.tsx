@@ -74,6 +74,7 @@ const ICONS: Record<NavEntryKey, React.ReactNode> = {
   invoices: <FileTextIcon />,
   creditNotes: <FileMinusIcon />,
   materials: <BoxesIcon />,
+  priceRequests: <ScaleIcon />,
   purchaseOrders: <ClipboardListIcon />,
   expenses: <WalletCardsIcon />,
   documents: <FilesIcon />,
@@ -118,6 +119,8 @@ const PATH_ENTRIES: ReadonlyArray<{ key: NavEntryKey; url: string }> = [
   // Client report 16 Dec 2026: every credit note in one place.
   { key: "creditNotes", url: "/invoices/credit-notes" },
   { key: "materials", url: "/materials" },
+  // Client report 24 Dec 2026 P3-20: the price requests to suppliers have their own entry.
+  { key: "priceRequests", url: "/purchase-orders/price-requests" },
   { key: "purchaseOrders", url: "/purchase-orders" },
   { key: "tickets", url: "/tickets" },
   { key: "expenses", url: "/expenses" },
@@ -154,6 +157,7 @@ const MODULE_LABELS: Partial<Record<NavEntryKey, string>> = {
   calendar: "calendar.title",
   documents: "documents.entityNamePlural",
   materials: "materials.entityNamePlural",
+  priceRequests: "purchasing.requests.listTitle",
   purchaseOrders: "purchaseOrders.entityNamePlural",
 }
 

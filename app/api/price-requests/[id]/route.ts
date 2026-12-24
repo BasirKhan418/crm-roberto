@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { getPriceRequest } from "@/db/repository/price-request";
+import { getPriceRequest, priceRequestDelivery } from "@/db/repository/price-request";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { costVisible } from "@/lib/materials/api";
@@ -17,7 +17,9 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     const withPrices = await costVisible(auth);
     const item = await getPriceRequest({ companyId: auth.companyObjectId, id, withPrices });
     if (!item) return NextResponse.json({ success: false, message: createI18nKey("purchasing.request.notFound") }, { status: 404 });
-    return NextResponse.json({ success: true, item, withPrices });
+    // Client report 24 Dec 2026 P2-22: an offer can still be accepted → where its order would be delivered.
+    const delivery = item.status === "sent" ? await priceRequestDelivery({ companyId: auth.companyObjectId, scope: auth.tenant, actorId: auth.user.id, request: item }) : null;
+    return NextResponse.json({ success: true, item, withPrices, delivery });
   } catch (error) {
     return internalError("GET /api/price-requests/[id]", error);
   }

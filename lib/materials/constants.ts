@@ -2,7 +2,7 @@
  * M06 §4.1: materials, stock ledger, requirements and purchase orders. Enum values are append-only (00-GROUND-RULES §12).
  * Kept free of mongoose so client components can import them.
  */
-export const STOCK_MOVEMENT_TYPES = ["receipt", "reservation", "release", "consumption", "adjustment", "return"] as const;
+export const STOCK_MOVEMENT_TYPES = ["receipt", "reservation", "release", "consumption", "adjustment", "return", "site_receipt", "site_consumption"] as const;
 export type StockMovementType = (typeof STOCK_MOVEMENT_TYPES)[number];
 
 export const MATERIAL_REQUIREMENT_STATUSES = [

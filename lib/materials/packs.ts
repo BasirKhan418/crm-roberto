@@ -9,6 +9,8 @@
  *    (suggestedRefill).
  */
 
+import { unitText } from "@/lib/units/display";
+
 export type Packaging = { label: string; contentQty: number } | null | undefined;
 
 const EPSILON = 1e-9;
@@ -59,7 +61,7 @@ export function suggestedRefill(material: { available: number; reorderLevel: num
 
 /** « tube » → « tubes » from 2 in French (from 0 in English); symbols and abbreviations (m², ml, kg, ft) never change. */
 export function pluralUnit(word: string, count: number, locale: "en" | "fr"): string {
-  const trimmed = word.trim();
+  const trimmed = unitText(word);
   // French: 0 and 1 stay singular; English: only 1. Symbols and abbreviations (m², ml, kg, u., ft) never change.
   const many = locale === "fr" ? Math.abs(count) >= 2 : Math.abs(count) !== 1;
   if (!many || !/^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'-]*[A-Za-zÀ-ÿ]$/.test(trimmed) || trimmed.length < 3) return trimmed;

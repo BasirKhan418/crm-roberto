@@ -38,6 +38,8 @@ import type {
 import { listAuditLogsForEntity, recordAuditLog, recordEntityFieldDiff } from "@/db/repository/audit";
 import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { createI18nKey } from "@/lib/i18n/messages";
+import { materialExpenseCategoryId } from "@/db/repository/expenseCategory";
+import { usesVehiclesCompany } from "@/lib/industry/company-industry";
 import { projectWriteFailure } from "@/lib/projects/write-guard";
 
 type ExpenseListResult = {
@@ -611,13 +613,21 @@ export async function createDraftFromAttachment(params: {
   }
 
   // Garage sector, phase 5 (§19): from a purchase order, the supplier and the project come from the order.
-  let purchaseOrder: { _id: mongoose.Types.ObjectId; number: string; supplierId: mongoose.Types.ObjectId; projectId?: mongoose.Types.ObjectId | null } | null = null;
+  let purchaseOrder: { _id: mongoose.Types.ObjectId; number: string; supplierId: mongoose.Types.ObjectId; projectId?: mongoose.Types.ObjectId | null; deliveryTarget?: string | null } | null = null;
   if (params.payload.purchaseOrderId) {
     purchaseOrder = await PurchaseOrder.findOne({ _id: params.payload.purchaseOrderId, companyId: params.companyId, deletedAt: null })
-      .select("number supplierId projectId")
-      .lean<{ _id: mongoose.Types.ObjectId; number: string; supplierId: mongoose.Types.ObjectId; projectId?: mongoose.Types.ObjectId | null } | null>();
+      .select("number supplierId projectId deliveryTarget")
+      .lean<{ _id: mongoose.Types.ObjectId; number: string; supplierId: mongoose.Types.ObjectId; projectId?: mongoose.Types.ObjectId | null; deliveryTarget?: string | null } | null>();
     if (!purchaseOrder) return { success: false as const, message: createI18nKey("serverMessages.notFound") };
-    params = { ...params, payload: { ...params.payload, supplierId: params.payload.supplierId ?? String(purchaseOrder.supplierId) } };
+    params = {
+      ...params,
+      payload: {
+        ...params.payload,
+        supplierId: params.payload.supplierId ?? String(purchaseOrder.supplierId),
+        // Client report 24 Dec 2026 P3-27: what is bought with an order is material (the user can change it).
+        categoryId: params.payload.categoryId ?? (await materialExpenseCategoryId(params.companyId)) ?? undefined,
+      },
+    };
   }
 
   const draftReferenceError = await validateExpenseReferences(params.companyId, {
@@ -662,7 +672,9 @@ export async function createDraftFromAttachment(params: {
     categoryId: params.payload.categoryId || null,
     supplierRef: params.payload.supplierRef ?? null,
     notes: params.payload.notes ?? (purchaseOrder ? purchaseOrder.number : null),
-    ...(purchaseOrder ? { purchaseOrderId: purchaseOrder._id, projectId: purchaseOrder.projectId ? String(purchaseOrder.projectId) : null } : {}),
+    // Client report 24 Dec 2026 P1-09: goods delivered to the depot cost the project when they are loaded for it, so
+    // their invoice is not charged to it a second time. A garage keeps the link to its repair order.
+    ...(purchaseOrder ? { purchaseOrderId: purchaseOrder._id, projectId: purchaseOrder.projectId && (purchaseOrder.deliveryTarget !== "depot" || (await usesVehiclesCompany(params.companyId))) ? String(purchaseOrder.projectId) : null } : {}),
     createdBy: params.createdBy,
     updatedBy: params.createdBy,
     ocrStatus: "pending",

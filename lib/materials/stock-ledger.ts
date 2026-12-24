@@ -39,6 +39,8 @@ export type RecordMovementInput = {
   requirementId?: IdLike | null;
   purchaseOrderId?: IdLike | null;
   purchaseOrderLineId?: IdLike | null;
+  /** Returns only: where the goods came from (P1-10: at the price the project paid). */
+  origin?: "depot" | "site" | null;
   /** Receipts / returns only. A consumption always stores the material's purchase price of that moment (M06-D11). */
   unitCostExclTax?: number | null;
   note?: string | null;
@@ -60,6 +62,7 @@ export type StockMovementRow = {
   purchaseOrderId: ObjectIdT | null;
   purchaseOrderLineId: ObjectIdT | null;
   unitCostExclTax: number | null;
+  origin?: "depot" | "site" | null;
   note: string | null;
   mediaId?: ObjectIdT | null;
   performedBy: ObjectIdT;
@@ -142,7 +145,7 @@ export async function recordMovementInSession(session: ClientSession, input: Rec
   const nextRequirement = requirement ? applyRequirementMovement(requirement, { type: input.type, quantity: input.quantity, fromReserved: applied.fromReserved }) : null;
 
   const unitCostExclTax =
-    input.type === "consumption" ? (typeof material.purchasePriceExclTax === "number" ? material.purchasePriceExclTax : 0) : input.type === "receipt" || input.type === "return" ? input.unitCostExclTax ?? null : null;
+    input.type === "consumption" ? (typeof material.purchasePriceExclTax === "number" ? material.purchasePriceExclTax : 0) : input.type === "receipt" || input.type === "return" || input.type === "site_receipt" ? input.unitCostExclTax ?? null : null;
   const [created] = await StockMovement.create(
     [
       {
@@ -156,6 +159,7 @@ export async function recordMovementInSession(session: ClientSession, input: Rec
         purchaseOrderId: input.purchaseOrderId ? oid(input.purchaseOrderId) : null,
         purchaseOrderLineId: input.purchaseOrderLineId ? oid(input.purchaseOrderLineId) : null,
         unitCostExclTax,
+        origin: input.type === "return" ? (input.origin ?? null) : null,
         note: input.note ?? null,
         performedBy: oid(input.userId),
         // Taken after the snapshot read: movements of one material are ordered like their commits.
@@ -184,6 +188,7 @@ export async function recordMovementInSession(session: ClientSession, input: Rec
           reservedQty: nextRequirement.reservedQty,
           receivedQty: nextRequirement.receivedQty,
           consumedQty: nextRequirement.consumedQty,
+          siteQty: nextRequirement.siteQty ?? 0,
           status: nextRequirement.status,
           updatedBy: oid(input.userId),
         },

@@ -145,6 +145,7 @@ export default function AddSupplierModal({ onClose, onSuccess }: AddSupplierModa
       title={t.title}
       description={t.description}
       onClose={requestClose}
+      guard={false}
     >
       <div className="space-y-3">
         <div className="space-y-1.5">

@@ -2453,6 +2453,7 @@ export default function ExpensesPage() {
                       <Label htmlFor="expenses-project-filter">{t.projectLabel}</Label>
                       <ProjectSelect
                         id="expenses-project-filter"
+                        includeClosed
                         className="bg-transparent"
                         value={projectFilter}
                         onChange={setProjectFilter}

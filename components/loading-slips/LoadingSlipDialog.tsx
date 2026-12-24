@@ -6,6 +6,7 @@ import useSWR from 'swr';
 import { Loader2Icon, MinusIcon, PackageMinusIcon, PackagePlusIcon, PlusIcon, SearchIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { unitText } from '@/lib/units/display';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -181,7 +182,7 @@ export function LoadingSlipDialog({
                       <option value="pack">{t('packOf', { label: line.packLabel || t('pack'), content: qtyText(line.packContent, locale), unit: line.unit })}</option>
                     </select>
                   ) : (
-                    <span className="text-sm text-muted-foreground">{line.unit}</span>
+                    <span className="text-sm text-muted-foreground">{unitText(line.unit)}</span>
                   )}
                   {line.max !== null ? <span className="text-xs text-muted-foreground">{t(direction === 'out' ? 'availableAtDepot' : 'onSite', { quantity: qtyText(line.max, locale), unit: line.unit })}</span> : null}
                 </div>

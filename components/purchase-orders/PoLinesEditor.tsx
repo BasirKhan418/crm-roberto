@@ -16,7 +16,7 @@ import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/bus
 import type { PurchaseOrderItem } from '@/hooks/usePurchaseOrders';
 import { translate } from '@/lib/i18n/messages';
 import { PURCHASE_ORDER_NOTES_MAX } from '@/lib/materials/constants';
-import { toDecimalText } from '@/lib/materials/ui-format';
+import { toDecimalText, toPriceText, normalizedPriceText } from '@/lib/materials/ui-format';
 import { buildPoLinesBody, type PoLineDraft } from '@/lib/materials/ui-po';
 import { PURCHASE_ORDER_ADDRESS_MAX, PURCHASE_ORDER_LINES_MAX, updatePurchaseOrderSchema } from '@/validators/purchase-order.schema';
 
@@ -31,7 +31,7 @@ function draftsOf(order: PurchaseOrderItem, locale: 'en' | 'fr'): PoLineDraft[] 
     unit: line.unit,
     requirementId: line.requirementId,
     quantityText: toDecimalText(line.quantity, locale),
-    unitPriceText: typeof line.unitPriceExclTax === 'number' ? toDecimalText(line.unitPriceExclTax, locale) : '',
+    unitPriceText: typeof line.unitPriceExclTax === 'number' ? toPriceText(line.unitPriceExclTax, locale) : '',
     vatRateText: toDecimalText(line.vatRate, locale),
   }));
 }
@@ -163,6 +163,7 @@ export function PoLinesEditor({
                     autoComplete="off"
                     value={row.unitPriceText}
                     onChange={(event) => setRow(row.key, { unitPriceText: event.target.value })}
+                    onBlur={(event) => setRow(row.key, { unitPriceText: normalizedPriceText(event.target.value, locale) })}
                     aria-invalid={Boolean(errors[`lines.${index}.unitPriceExclTax`])}
                     aria-describedby={describedBy(`lines.${index}.unitPriceExclTax`)}
                     data-testid={`po-line-price-${index}`}

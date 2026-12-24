@@ -11,9 +11,9 @@ import Material from "@/db/models/Material";
 import MaterialRequirement from "@/db/models/MaterialRequirement";
 import ProjectMedia from "@/db/models/ProjectMedia";
 import PurchaseOrder from "@/db/models/PurchaseOrder";
-import StockMovement from "@/db/models/StockMovement";
 import WorkItem from "@/db/models/WorkItem";
 import { recordAuditLog } from "@/db/repository/audit";
+import { projectMaterialCosts, projectMaterialFlows } from "@/db/repository/project-material-flow";
 import { findMaterial, isValidId, serializeMovement, userNames, type MovementView } from "@/db/repository/material";
 import { emitActivityChanged } from "@/lib/activity-events";
 import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
@@ -21,7 +21,7 @@ import { createI18nKey } from "@/lib/i18n/messages";
 import type { MaterialRequirementStatus, PurchaseOrderRiskFlag, PurchaseOrderStatus } from "@/lib/materials/constants";
 import { ledgerFailure, type HttpFailure } from "@/lib/materials/http";
 import { getInventoryProvider } from "@/lib/materials/inventory-provider";
-import { computePurchaseOrderRiskFlags, materialCostCentsExpression, overviewTotals, requirementShortage, type OverviewTotals } from "@/lib/materials/overview";
+import { computePurchaseOrderRiskFlags, overviewTotals, requirementShortage, type OverviewTotals } from "@/lib/materials/overview";
 import {
   auditMovement,
   deriveRequirementStatus,
@@ -33,6 +33,7 @@ import {
   type RecordedMovement,
   type RequirementRow,
 } from "@/lib/materials/stock-ledger";
+import { spreadOverRequirements, type MaterialFlow } from "@/lib/materials/project-flow";
 import { roundQty } from "@/lib/money";
 import { dateToDay, dayToDate } from "@/lib/planning/constants";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
@@ -58,6 +59,7 @@ export type RequirementView = {
   requiredQty: number;
   reservedQty: number;
   orderedQty: number;
+  siteQty?: number;
   receivedQty: number;
   consumedQty: number;
   shortage: number;
@@ -99,7 +101,7 @@ function serialize(row: RequirementDoc, maps: Awaited<ReturnType<typeof labels>>
     orderedQty: row.orderedQty ?? 0,
     receivedQty: row.receivedQty ?? 0,
     consumedQty: row.consumedQty ?? 0,
-    shortage: requirementShortage({ requiredQty: row.requiredQty, reservedQty: row.reservedQty ?? 0, orderedQty: row.orderedQty ?? 0, receivedQty: row.receivedQty ?? 0, consumedQty: row.consumedQty ?? 0 }),
+    shortage: requirementShortage({ requiredQty: row.requiredQty, reservedQty: row.reservedQty ?? 0, orderedQty: row.orderedQty ?? 0, receivedQty: row.receivedQty ?? 0, consumedQty: row.consumedQty ?? 0, siteQty: row.siteQty ?? 0 }),
     status: row.status,
     neededBy: row.neededBy ? dateToDay(row.neededBy) : null,
     notes: row.notes ?? null,
@@ -363,19 +365,20 @@ export async function consumeRequirement(params: { companyId: IdLike; projectId:
     return fail(400, "materials.invalidReference", "mediaId");
   }
   return runStockAction(companyId, params.actorId, async () => {
-    const recorded = await inTransaction((session) =>
-      recordMovementInSession(session, {
-        companyId,
-        materialId: requirement.materialId,
-        requirementId: requirement._id,
-        type: "consumption",
-        quantity: params.input.quantity,
-        note: params.input.note ?? null,
-        mediaId: params.input.mediaId ?? null,
-        userId: params.actorId,
-      })
-    );
-    await auditMovement(recorded, { companyId, userId: params.actorId, ipAddress: params.ipAddress });
+    // Client report 24 Dec 2026 P1-09: what is used comes first from what is already on site (delivered there, or loaded
+    // before: its cost is counted once), then from the depot.
+    const moves = await inTransaction(async (session) => {
+      const flow = (await projectMaterialFlows({ companyId, projectId, materialIds: [requirement.materialId], session })).get(String(requirement.materialId));
+      const fromSite = roundQty(Math.min(params.input.quantity, flow?.onSite ?? 0));
+      const fromDepot = roundQty(params.input.quantity - fromSite);
+      const base = { companyId, materialId: requirement.materialId, requirementId: requirement._id, note: params.input.note ?? null, mediaId: params.input.mediaId ?? null, userId: params.actorId };
+      const out: RecordedMovement[] = [];
+      if (fromSite > 0) out.push(await recordMovementInSession(session, { ...base, type: "site_consumption", quantity: fromSite }));
+      if (fromDepot > 0 || out.length === 0) out.push(await recordMovementInSession(session, { ...base, type: "consumption", quantity: fromDepot > 0 ? fromDepot : params.input.quantity }));
+      return out;
+    });
+    const recorded = moves[moves.length - 1];
+    for (const move of moves) await auditMovement(move, { companyId, userId: params.actorId, ipAddress: params.ipAddress });
     await invalidateConstructionDashboard(companyId); // M08/B3: dashboard version bump (never throws).
     emitActivityChanged({ userId: params.actorId, type: "updated" });
     return recorded;
@@ -389,6 +392,35 @@ export type MaterialsOverview = { projectId: string; items: OverviewItem[]; tota
 
 type OverviewOrder = { _id: ObjectIdT; status: PurchaseOrderStatus; expectedDeliveryDate?: Date | null; riskFlags?: PurchaseOrderRiskFlag[]; lines: Array<{ requirementId?: ObjectIdT | null }> };
 
+/**
+ * Client report 24 Dec 2026 P1-09: « commandé », « livré » and « manque » of the needs of a project from its real orders,
+ * deliveries and loads (projectMaterialFlows), so « Matériaux » says the same as the two other blocks — also for an
+ * order that was not made from the need. Several needs of one material share its quantities in order.
+ */
+export function quantitiesByRequirement(
+  rows: ReadonlyArray<Pick<RequirementDoc, "_id" | "materialId" | "requiredQty" | "reservedQty" | "orderedQty" | "receivedQty" | "consumedQty" | "siteQty" | "status">>,
+  flows: ReadonlyMap<string, MaterialFlow>
+): Map<string, { orderedQty: number; receivedQty: number; onSiteQty: number; shortage: number }> {
+  const result = new Map<string, { orderedQty: number; receivedQty: number; onSiteQty: number; shortage: number }>();
+  const groups = new Map<string, typeof rows[number][]>();
+  for (const row of rows) if (row.status !== "cancelled") groups.set(String(row.materialId), [...(groups.get(String(row.materialId)) ?? []), row]);
+  for (const [materialId, group] of groups) {
+    const flow = flows.get(materialId);
+    if (!flow) continue;
+    const needs = group.map((row) => row.requiredQty);
+    const ordered = spreadOverRequirements(flow.ordered, needs);
+    const delivered = spreadOverRequirements(flow.delivered, needs);
+    const onSite = spreadOverRequirements(flow.onSite, needs);
+    const covered = spreadOverRequirements(roundQty(flow.delivered + flow.pending), needs);
+    group.forEach((row, index) => {
+      const counted = requirementShortage({ requiredQty: row.requiredQty, reservedQty: row.reservedQty ?? 0, orderedQty: row.orderedQty ?? 0, receivedQty: row.receivedQty ?? 0, consumedQty: row.consumedQty ?? 0, siteQty: row.siteQty ?? 0 });
+      const real = Math.max(0, roundQty(row.requiredQty - (row.reservedQty ?? 0) - covered[index]));
+      result.set(String(row._id), { orderedQty: ordered[index], receivedQty: delivered[index], onSiteQty: onSite[index], shortage: Math.min(counted, real) });
+    });
+  }
+  return result;
+}
+
 /** Per requirement: quantities, shortage, status, neededBy, the material's free stock and the risk flags of the open POs serving it. */
 export async function getMaterialsOverview(params: { companyId: IdLike; projectId: IdLike; now?: Date }): Promise<MaterialsOverview> {
   await ConnectDb();
@@ -397,17 +429,15 @@ export async function getMaterialsOverview(params: { companyId: IdLike; projectI
   const now = params.now ?? new Date();
   const rows = await MaterialRequirement.find({ companyId, projectId, deletedAt: null }).sort({ createdAt: 1, _id: 1 }).limit(1000).lean<RequirementDoc[]>();
   const ids = rows.map((row) => row._id);
-  const [maps, orders, consumed] = await Promise.all([
+  const [maps, orders, costs, flows] = await Promise.all([
     labels(companyId, rows),
     ids.length
       ? PurchaseOrder.find({ companyId, deletedAt: null, status: { $ne: "cancelled" }, "lines.requirementId": { $in: ids } })
           .select("_id status expectedDeliveryDate riskFlags lines.requirementId")
           .lean<OverviewOrder[]>()
       : Promise.resolve([] as OverviewOrder[]),
-    StockMovement.aggregate<{ _id: null; cents: number }>([
-      { $match: { companyId, projectId, type: "consumption" } },
-      { $group: { _id: null, cents: { $sum: materialCostCentsExpression } } },
-    ]),
+    projectMaterialCosts({ companyId, projectIds: [projectId] }),
+    projectMaterialFlows({ companyId, projectId }),
   ]);
   const neededBy = new Map(rows.map((row) => [String(row._id), row.neededBy ?? null]));
   const flagsByRequirement = new Map<string, Set<PurchaseOrderRiskFlag>>();
@@ -420,8 +450,9 @@ export async function getMaterialsOverview(params: { companyId: IdLike; projectI
       flagsByRequirement.set(id, set);
     }
   }
+  const shown = quantitiesByRequirement(rows, flows);
   const items: OverviewItem[] = rows.map((row) => {
-    const view = serialize(row, maps);
+    const view = { ...serialize(row, maps), ...shown.get(String(row._id)) };
     const material = maps.materials.get(String(row.materialId));
     return {
       ...view,
@@ -431,7 +462,7 @@ export async function getMaterialsOverview(params: { companyId: IdLike; projectI
   });
   const totals = overviewTotals(
     items.map((item) => ({ ...item, unitPrice: maps.materials.get(item.materialId)?.purchasePriceExclTax ?? 0 })),
-    (consumed[0]?.cents ?? 0) / 100
+    costs.costs.reduce((sum, entry) => sum + entry.amount, 0)
   );
   return { projectId: String(projectId), items, totals };
 }

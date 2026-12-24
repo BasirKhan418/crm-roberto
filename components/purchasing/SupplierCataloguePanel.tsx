@@ -6,6 +6,7 @@ import { FileSpreadsheetIcon, Loader2Icon, PencilIcon, PlusIcon, SearchIcon, Tra
 import { toast } from 'sonner';
 import useSWR from 'swr';
 
+import { unitText } from '@/lib/units/display';
 import { MoneyOrHidden } from '@/components/business/MoneyOrHidden';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
@@ -19,7 +20,7 @@ import { fetchJson } from '@/hooks/useCustomFields';
 import type { Pagination } from '@/hooks/useMaterials';
 import { ClientImportFileError, parseClientImportFile, type ClientImportTable } from '@/lib/clients/import';
 import { translate, type TranslationLocale } from '@/lib/i18n/messages';
-import { toDecimalText } from '@/lib/materials/ui-format';
+import { toDecimalText, toPriceText } from '@/lib/materials/ui-format';
 import {
   guessSupplierCatalogueMapping,
   isSupplierCatalogueHeader,
@@ -63,8 +64,8 @@ function ItemDialog({ supplierId, item, withPrices, onOpenChange, onSaved }: { s
     unit: item?.unit ?? '',
     packLabel: item?.packaging?.label ?? '',
     packContent: item?.packaging?.contentQty ? toDecimalText(item.packaging.contentQty, lang) : '',
-    listPrice: typeof item?.listPriceExclTax === 'number' ? toDecimalText(item.listPriceExclTax, lang) : '',
-    negotiatedPrice: typeof item?.negotiatedPriceExclTax === 'number' ? toDecimalText(item.negotiatedPriceExclTax, lang) : '',
+    listPrice: typeof item?.listPriceExclTax === 'number' ? toPriceText(item.listPriceExclTax, lang) : '',
+    negotiatedPrice: typeof item?.negotiatedPriceExclTax === 'number' ? toPriceText(item.negotiatedPriceExclTax, lang) : '',
     category: item?.category ?? '',
   }));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -397,7 +398,7 @@ export function SupplierCataloguePanel({ supplierId, canEdit }: { supplierId: st
                   <TableCell className="max-w-72 font-medium">
                     <span className="block truncate">{item.name}</span>
                   </TableCell>
-                  <TableCell className="text-xs">{item.unit ?? '–'}</TableCell>
+                  <TableCell className="text-xs">{unitText(item.unit) || '–'}</TableCell>
                   <TableCell className="text-xs whitespace-nowrap">{packText(locale, item.packaging, item.unit)}</TableCell>
                   {withPrices ? (
                     <TableCell className="text-right whitespace-nowrap">

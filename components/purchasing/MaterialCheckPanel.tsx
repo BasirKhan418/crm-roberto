@@ -17,9 +17,11 @@ type CheckRow = {
   unit: string;
   packaging: { label: string; contentQty: number } | null;
   planned: number;
+  plannedByHand: number;
   ordered: number;
   delivered: number;
   fromDepot: number;
+  onSite: number;
   installed: number | null;
   gaps: { toOrder: number; notDelivered: number; installedOverDelivered: number };
 };
@@ -64,6 +66,7 @@ export function MaterialCheckPanel({ projectId }: { projectId: string }) {
                 <TableHead className="text-right">{t('colPlanned')}</TableHead>
                 <TableHead className="text-right">{t('colOrdered')}</TableHead>
                 <TableHead className="text-right">{t('colDelivered')}</TableHead>
+                <TableHead className="text-right">{t('colOnSite')}</TableHead>
                 <TableHead className="text-right">{t('colInstalled')}</TableHead>
                 <TableHead>{t('colGaps')}</TableHead>
               </TableRow>
@@ -81,12 +84,16 @@ export function MaterialCheckPanel({ projectId }: { projectId: string }) {
                     <TableCell className="max-w-56 font-medium">
                       <span className="block truncate">{row.name}</span>
                     </TableCell>
-                    <TableCell className="text-right text-sm whitespace-nowrap tabular-nums">{qty(row, row.planned)}</TableCell>
+                    <TableCell className="text-right text-sm whitespace-nowrap tabular-nums">
+                      {qty(row, row.planned)}
+                      {row.plannedByHand > 0 ? <span className="block text-[11px] font-normal text-foreground/80">{t('plannedByHand', { quantity: quantityWithUnit(row.plannedByHand, row.unit, lang) })}</span> : null}
+                    </TableCell>
                     <TableCell className={cn('text-right text-sm whitespace-nowrap tabular-nums', row.gaps.toOrder > 0 && red)}>{qty(row, row.ordered)}</TableCell>
                     <TableCell className={cn('text-right text-sm whitespace-nowrap tabular-nums', (row.gaps.notDelivered > 0 || row.gaps.installedOverDelivered > 0) && red)}>
                       {qty(row, row.delivered)}
-                      {row.fromDepot > 0 ? <span className="block text-[11px] font-normal text-muted-foreground">{t('fromDepot', { quantity: quantityWithUnit(row.fromDepot, row.unit, lang) })}</span> : null}
+                      {row.fromDepot > 0 ? <span className="block text-[11px] font-normal text-foreground/80">{t('fromDepot', { quantity: quantityWithUnit(row.fromDepot, row.unit, lang) })}</span> : null}
                     </TableCell>
+                    <TableCell className="text-right text-sm whitespace-nowrap tabular-nums" data-testid={`material-check-on-site-${row.materialId}`}>{qty(row, row.onSite)}</TableCell>
                     <TableCell className={cn('text-right text-sm whitespace-nowrap tabular-nums', row.gaps.installedOverDelivered > 0 && red)}>{row.installed === null ? '–' : qty(row, row.installed)}</TableCell>
                     <TableCell className="text-xs">
                       {gaps.length === 0 ? (

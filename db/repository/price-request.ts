@@ -29,13 +29,17 @@ import { userNames } from "@/db/repository/material";
 import {
   companyLocale,
   createPurchaseOrder,
+  resolveDelivery,
   sendPurchaseOrderToSupplier,
   type PurchaseOrderActor,
 } from "@/db/repository/purchase-order";
+import { overOrdersOf } from "@/db/repository/over-order";
 import { rememberSupplierOffer } from "@/db/repository/supplier-catalogue";
 import { emitActivityChanged } from "@/lib/activity-events";
 import { businessToday } from "@/lib/calendar/view";
 import { substituteTemplate } from "@/lib/company-settings/templates";
+import { formatQuantity } from "@/lib/materials/ui-format";
+import type { OverOrder } from "@/lib/materials/over-order";
 import { sendDocumentToRecipients } from "@/lib/email";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
 import type { HttpFailure } from "@/lib/materials/http";
@@ -57,7 +61,9 @@ import {
 } from "@/lib/purchasing/offers";
 import { getStorageDriver } from "@/lib/storage/driver";
 import { companyStoragePrefix } from "@/lib/storage/keys";
+import { projectReadOnlyFailure, projectWriteFailure } from "@/lib/projects/write-guard";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
+import { unitText } from "@/lib/units/display";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
 import type {
   AcceptOfferInput,
@@ -187,6 +193,8 @@ export type PriceRequestView = {
     offer: PriceRequestOfferView | null;
     offerFile: { name: string; url: string; size: number } | null;
     decidedAt: string | null;
+    /** When the refusal e-mail left (null = none was sent). */
+    declineEmailSentAt: string | null;
     purchaseOrder: { _id: string; number: string } | null;
     badges: Omit<OfferBadges, "total"> & { total?: number | null };
   }>;
@@ -298,6 +306,9 @@ async function serialize(
         decidedAt: entry.decidedAt
           ? new Date(entry.decidedAt).toISOString()
           : null,
+        declineEmailSentAt: entry.declineEmailSentAt
+          ? new Date(entry.declineEmailSentAt).toISOString()
+          : null,
         purchaseOrder:
           entry.purchaseOrderId &&
           orderNumbers.has(String(entry.purchaseOrderId))
@@ -362,9 +373,26 @@ function itemsDetail(
   }>,
 ): Array<{ label: string; value: string }> {
   return items.map((item, index) => ({
-    label: `${index + 1}.`,
-    value: `${item.description} — ${String(item.quantity).replace(".", locale === "fr" ? "," : ".")}${item.unit ? ` ${item.unit}` : ""}`,
+    label: `${locale === "fr" ? "Article" : "Item"} ${index + 1}`,
+    value: `${item.description} — ${formatQuantity(locale, item.quantity)}${item.unit ? ` ${unitText(item.unit)}` : ""}`,
   }));
+}
+
+export type DeliveryPreview = { address: string | null; contact: { name: string | null; phone: string | null } | null };
+
+/** P2-22: where the order of an accepted offer would go, shown before the decision. */
+export async function priceRequestDelivery(params: { companyId: IdLike; scope: TenantScope; actorId: string; request: PriceRequestView }): Promise<{ depot: DeliveryPreview; project: DeliveryPreview | null; overOrders: OverOrder[] }> {
+  const companyId = oid(params.companyId);
+  const projectId = params.request.project ? oid(params.request.project._id) : null;
+  const preview = async (target: "depot" | "project") => {
+    const delivery = await resolveDelivery({ companyId, scope: params.scope, actorId: params.actorId, target, project: projectId ? { _id: projectId } : null });
+    return { address: delivery.deliveryAddress, contact: delivery.deliveryContact };
+  };
+  return {
+    depot: await preview("depot"),
+    project: projectId ? await preview("project") : null,
+    overOrders: await overOrdersOf({ companyId, projectId, lines: params.request.items.map((item) => ({ materialId: item.materialId ? oid(item.materialId) : null, quantity: item.quantity })), counted: false }),
+  };
 }
 
 // ── create + send ───────────────────────────────────────────────────────────
@@ -388,11 +416,14 @@ export async function createPriceRequest(params: {
         companyId,
         deletedAt: null,
       })
-        .select("_id number name")
-        .lean<{ _id: ObjectIdT; number?: string; name?: string } | null>()
+        .select("_id number name status")
+        .lean<{ _id: ObjectIdT; number?: string; name?: string; status?: string | null } | null>()
     : null;
   if (input.projectId && !project)
     return fail(400, "purchasing.validation.invalidId", "projectId");
+  // Client report 24 Dec 2026 I4: a cancelled or closed project is read-only, price requests and offers included.
+  const readOnly = projectReadOnlyFailure(project, "write", "projectId");
+  if (readOnly) return readOnly;
   for (const [index, item] of input.items.entries()) {
     if (
       item.materialId &&
@@ -776,6 +807,8 @@ export async function saveOffer(params: {
     entry.status === "declined"
   )
     return fail(409, "purchasing.request.decided");
+  const readOnly = await projectWriteFailure(row.companyId, row.projectId);
+  if (readOnly) return readOnly;
   if (params.input.unitPrices.length > row.items.length)
     return fail(400, "purchasing.validation.invalidRow", "unitPrices");
   const offer: OfferRow = {
@@ -856,6 +889,8 @@ export async function readOfferFile(params: {
     entry.status === "declined"
   )
     return fail(409, "purchasing.request.decided");
+  const readOnly = await projectWriteFailure(row.companyId, row.projectId);
+  if (readOnly) return readOnly;
   if (!OFFER_FILE_TYPES.has(params.file.type))
     return fail(400, "purchasing.offer.fileType", "file");
   if (params.file.size > OFFER_FILE_MAX_BYTES)
@@ -976,7 +1011,7 @@ async function sendDecline(
         .select("number name")
         .lean<{ number?: string; name?: string } | null>()
     : null;
-  const email = await purchasingEmail(row.companyId, "offerDeclined", locale, {
+  const values = {
     supplierName: entry.name ?? "",
     documentNumber: row.number,
     dueDate: formatDayFor(locale, day(row.neededBy)),
@@ -984,7 +1019,14 @@ async function sendDecline(
       ? [project.number, project.name].filter(Boolean).join(" · ")
       : "",
     companyName: company.name,
-  });
+  };
+  // P2-27: a supplier who sent no offer is not thanked for one.
+  const email = entry.offer || entry.offerFile
+    ? await purchasingEmail(row.companyId, "offerDeclined", locale, values)
+    : {
+        subject: substituteTemplate(translate(locale, "purchasing.emails.requestClosed.subject"), values).trim(),
+        body: substituteTemplate(translate(locale, "purchasing.emails.requestClosed.body").replace(/\\n/g, "\n"), values).trim(),
+      };
   const prepared = await prepareDocumentSend({
     companyId: row.companyId,
     docType: "price_request",
@@ -1022,12 +1064,31 @@ async function sendDecline(
   }
 }
 
+/** Sends the refusal and remembers that it left; false when it could not be sent. */
+async function sendDeclineOnce(
+  row: PriceRequestRow,
+  entry: SupplierEntryRow,
+  actorId: string,
+): Promise<boolean> {
+  if (!(await sendDecline(row, entry, actorId))) return false;
+  await PriceRequest.updateOne(
+    {
+      _id: row._id,
+      companyId: row.companyId,
+      "suppliers.supplierId": entry.supplierId,
+    },
+    { $set: { "suppliers.$.declineEmailSentAt": new Date() } },
+  );
+  return true;
+}
+
+/** null = already decided by someone else; else whether the refusal e-mail asked for has left. */
 async function markDeclined(
   row: PriceRequestRow,
   entry: SupplierEntryRow,
   actorId: string,
   sendEmail: boolean,
-): Promise<boolean> {
+): Promise<{ emailFailed: boolean } | null> {
   const claimed = await PriceRequest.updateOne(
     {
       _id: row._id,
@@ -1047,18 +1108,8 @@ async function markDeclined(
       },
     },
   );
-  if (claimed.modifiedCount !== 1) return false;
-  if (sendEmail && (await sendDecline(row, entry, actorId))) {
-    await PriceRequest.updateOne(
-      {
-        _id: row._id,
-        companyId: row.companyId,
-        "suppliers.supplierId": entry.supplierId,
-      },
-      { $set: { "suppliers.$.declineEmailSentAt": new Date() } },
-    );
-  }
-  return true;
+  if (claimed.modifiedCount !== 1) return null;
+  return { emailFailed: sendEmail && !(await sendDeclineOnce(row, entry, actorId)) };
 }
 
 export async function declineOffer(params: {
@@ -1069,22 +1120,27 @@ export async function declineOffer(params: {
   input: DeclineOfferInput;
   withPrices: boolean;
   ipAddress?: string | null;
-}): Promise<PriceRequestResult<PriceRequestView>> {
+}): Promise<PriceRequestResult<{ request: PriceRequestView; emailFailed: boolean }>> {
   const row = await findPriceRequest(params.companyId, params.id);
   if (!row) return fail(404, "purchasing.request.notFound");
   const entry = supplierEntry(row, params.supplierId);
   if (!entry) return fail(404, "purchasing.request.supplierNotFound");
-  if (entry.status === "accepted" || entry.status === "declined")
+  // P2-27: declined without its e-mail (not asked for, or the sending failed): the e-mail can still be sent, once.
+  const emailOnly =
+    entry.status === "declined" &&
+    !entry.declineEmailSentAt &&
+    params.input.sendEmail !== false;
+  if (!emailOnly && (entry.status === "accepted" || entry.status === "declined"))
     return fail(409, "purchasing.request.decided");
-  if (
-    !(await markDeclined(
-      row,
-      entry,
-      params.actorId,
-      params.input.sendEmail !== false,
-    ))
-  )
-    return fail(409, "purchasing.request.decided");
+  const outcome = emailOnly
+    ? { emailFailed: !(await sendDeclineOnce(row, entry, params.actorId)) }
+    : await markDeclined(
+        row,
+        entry,
+        params.actorId,
+        params.input.sendEmail !== false,
+      );
+  if (!outcome) return fail(409, "purchasing.request.decided");
   // Every card decided without an acceptance: the request is closed.
   const after = (await findPriceRequest(
     row.companyId,
@@ -1112,13 +1168,16 @@ export async function declineOffer(params: {
   emitActivityChanged({ userId: params.actorId, type: "updated" });
   return {
     success: true,
-    data: await serialize(
-      (await findPriceRequest(
-        row.companyId,
-        String(row._id),
-      )) as PriceRequestRow,
-      params.withPrices,
-    ),
+    data: {
+      request: await serialize(
+        (await findPriceRequest(
+          row.companyId,
+          String(row._id),
+        )) as PriceRequestRow,
+        params.withPrices,
+      ),
+      emailFailed: outcome.emailFailed,
+    },
   };
 }
 
@@ -1141,6 +1200,10 @@ export async function acceptOffer(params: {
     request: PriceRequestView;
     purchaseOrderId: string;
     declined: number;
+    /** The order is approved, but its e-mail did not leave (to send again from the order). */
+    orderEmailFailed: boolean;
+    /** Suppliers declined whose refusal e-mail did not leave. */
+    declineEmailsFailed: string[];
   }>
 > {
   const row = await findPriceRequest(params.companyId, params.id);
@@ -1153,6 +1216,8 @@ export async function acceptOffer(params: {
     entry.status === "declined"
   )
     return fail(409, "purchasing.request.decided");
+  const readOnly = await projectWriteFailure(row.companyId, row.projectId);
+  if (readOnly) return readOnly;
   const offer = entry.offer;
   if (!offer) return fail(409, "purchasing.request.noOffer");
   const priced = row.items
@@ -1328,6 +1393,8 @@ export async function acceptOffer(params: {
         },
       },
     );
+    // The order exists from here on: an e-mail that cannot leave is told to the user, it never undoes the decision
+    // (a second click would make a second order).
     const sent = await sendPurchaseOrderToSupplier({
       companyId: row.companyId,
       scope: params.scope,
@@ -1336,8 +1403,11 @@ export async function acceptOffer(params: {
       input: { to: entry.email ?? undefined },
       emailKind: "offerAccepted",
       ipAddress: params.ipAddress,
+    }).catch((error: unknown) => {
+      console.error("[price-request] order e-mail failed", error);
+      return { success: false as const };
     });
-    if (!sent.success)
+    if (!sent.success && "message" in sent)
       console.error("[price-request] order e-mail refused", sent.message);
     await PriceRequest.updateOne(
       {
@@ -1350,6 +1420,7 @@ export async function acceptOffer(params: {
     await rememberOnMaterials(row, entry, offer, true, params.actor.userId);
 
     let declined = 0;
+    const declineEmailsFailed: string[] = [];
     if (params.input.declineOthers !== false) {
       const fresh = (await findPriceRequest(
         row.companyId,
@@ -1361,8 +1432,10 @@ export async function acceptOffer(params: {
           (other.status !== "sent" && other.status !== "answered")
         )
           continue;
-        if (await markDeclined(fresh, other, params.actor.userId, true))
-          declined += 1;
+        const outcome = await markDeclined(fresh, other, params.actor.userId, true);
+        if (!outcome) continue;
+        declined += 1;
+        if (outcome.emailFailed) declineEmailsFailed.push(other.name ?? "");
       }
     }
     await recordAuditLog({
@@ -1392,6 +1465,8 @@ export async function acceptOffer(params: {
         ),
         purchaseOrderId: order.data._id,
         declined,
+        orderEmailFailed: !sent.success,
+        declineEmailsFailed,
       },
     };
   } catch (error) {

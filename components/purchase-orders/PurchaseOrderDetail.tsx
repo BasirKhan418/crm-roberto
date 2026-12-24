@@ -17,6 +17,7 @@ import { PoSupplierInvoices } from '@/components/purchase-orders/PoSupplierInvoi
 import { PoSendDialog } from '@/components/purchase-orders/PoSendDialog';
 import { GoodsReceiptDialog } from '@/components/purchasing/GoodsReceiptDialog';
 import { useLocale } from '@/components/providers/locale-provider';
+import { OrderWarnings } from '@/components/purchasing/OrderWarnings';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
 import ErrorMessage from '@/components/ui/ErrorMessage';
@@ -189,6 +190,8 @@ function ReceiptsTimeline({ locale, order, canViewMedia }: { locale: Translation
   );
 }
 
+const ORDER_NOT_LEFT: ReadonlySet<string> = new Set(['draft', 'pending_approval', 'approved']);
+
 const BAR_ICONS: Partial<Record<PoBarAction, typeof CheckIcon>> = {
   submit: SendIcon,
   approve: CheckIcon,
@@ -319,6 +322,8 @@ export function PurchaseOrderDetail({ id, access, userId, role, canViewMedia }: 
         </Link>
       </Button>
 
+      {ORDER_NOT_LEFT.has(order.status) ? <OrderWarnings address={order.deliveryAddress} contact={order.deliveryContact ?? null} toSite={order.deliveryTarget === 'project'} overOrders={order.overOrders ?? []} /> : null}
+
       <header className="space-y-3 rounded-2xl border bg-card p-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
@@ -417,7 +422,8 @@ export function PurchaseOrderDetail({ id, access, userId, role, canViewMedia }: 
                 {translate(locale, 'purchasing.goodsReceipt.open')}
               </Button>
             ) : null}
-            {actions.map(({ action, disabledReason }) => {
+            {/* Client report 24 Dec 2026 P3-25: one button for a delivery. */}
+            {actions.filter(({ action }) => !(canGoodsReceipt && action === 'receive')).map(({ action, disabledReason }) => {
               const Icon = BAR_ICONS[action];
               const primary = action === 'submit' || action === 'approve' || action === 'send' || action === 'receive';
               const blockedByDraft = dirty && (action === 'submit' || action === 'delete');

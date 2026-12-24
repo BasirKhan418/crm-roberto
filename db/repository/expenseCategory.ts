@@ -11,6 +11,7 @@ import {
 } from "@/lib/expenses/category-i18n";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { usesVehiclesCompany } from "@/lib/industry/company-industry";
+import { isMaterialExpenseCategory } from "@/lib/profitability/expense-bucket";
 
 type CreateExpenseCategoryInput = {
   name?: string;
@@ -150,6 +151,31 @@ export async function ensureDefaultExpenseCategories(companyId: string) {
     .lean();
 
   return { success: true as const, categories };
+}
+
+/**
+ * Client report 24 Dec 2026 P3-27: the category proposed for the invoice of a purchase order — the company's own
+ * « Matériaux » category (a garage: its parts), created the first time when the company has none. A company that
+ * switched it off gets no proposal.
+ */
+export async function materialExpenseCategoryId(companyId: string): Promise<string | null> {
+  await ConnectDb();
+  if (!isValidObjectId(companyId)) return null;
+  const all = await ExpenseCategory.find({ companyId })
+    .sort({ sortOrder: 1, name: 1 })
+    .select("_id canonicalKey slug name nameEn nameFr isEnabled")
+    .lean<Array<{ _id: unknown; canonicalKey?: string; slug?: string; name?: string; nameEn?: string; nameFr?: string; isEnabled?: boolean }>>();
+  const material = all.filter((category) => isMaterialExpenseCategory(category));
+  if (material.length > 0) {
+    const enabled = material.find((category) => category.isEnabled !== false);
+    return enabled ? String(enabled._id) : null;
+  }
+  const created = await ExpenseCategory.findOneAndUpdate(
+    { companyId, slug: "materials" },
+    { $setOnInsert: { companyId, slug: "materials", canonicalKey: "materials", name: "Materials", nameEn: "Materials", nameFr: "Matériaux", isDefault: false, isEnabled: true, sortOrder: all.length } },
+    { upsert: true, returnDocument: "after" },
+  ).lean<{ _id: unknown } | null>();
+  return created ? String(created._id) : null;
 }
 
 export async function listExpenseCategories(companyId: string, includeDisabled = true) {

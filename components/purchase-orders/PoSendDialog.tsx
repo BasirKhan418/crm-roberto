@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 
 import { StateDialog } from '@/components/materials/StateDialog';
 import { useLocale } from '@/components/providers/locale-provider';
+import { OrderWarnings } from '@/components/purchasing/OrderWarnings';
 import { RecipientsField } from '@/components/send/RecipientsField';
 import { SendHistoryPanel, useSendPrefill } from '@/components/send/SendHistoryPanel';
 import { Button } from '@/components/ui/button';
@@ -75,6 +76,7 @@ export function PoSendDialog({ order, onOpenChange, onDone }: { order: PurchaseO
   return (
     <StateDialog open onOpenChange={onOpenChange} title={resend ? t('resendTitle', { number: order.number }) : t('sendTitle', { number: order.number })} description={t('sendDescription')} testId="po-send-dialog" className="sm:max-w-xl">
       <form className="space-y-3" onSubmit={submit} noValidate>
+        <OrderWarnings address={order.deliveryAddress} contact={order.deliveryContact ?? null} toSite={order.deliveryTarget === 'project'} overOrders={order.overOrders ?? []} />
         <RecipientsField
           value={recipients}
           onChange={(next) => {

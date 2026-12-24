@@ -296,7 +296,7 @@ export function ProjectMaterialsTab({ projectId, locked = false, projectLabel }:
       {/* Client spec 21 Dec 2026 §5.6: planned / ordered / delivered / installed per article. */}
       <MaterialCheckPanel projectId={projectId} />
       {/* Client spec 21 Dec 2026 §3.5: loading slips (depot → site, returns). */}
-      <LoadingSlipsPanel projectId={projectId} projectLabel={projectLabel ?? ''} canRecord={access.canConsume} />
+      <LoadingSlipsPanel projectId={projectId} projectLabel={projectLabel ?? ''} canRecord={access.canConsume} onChanged={() => void refresh()} />
     </section>
   );
 }

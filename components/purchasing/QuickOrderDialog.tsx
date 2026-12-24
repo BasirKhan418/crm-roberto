@@ -6,6 +6,7 @@ import { useState, type FormEvent } from 'react';
 import { Loader2Icon, ShoppingCartIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { SupplierCombobox } from '@/components/materials/pickers';
 import { StateDialog } from '@/components/materials/StateDialog';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
@@ -37,19 +38,25 @@ export function QuickOrderDialog({ material, onOpenChange }: { material: Materia
   const [expected, setExpected] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  // Client report 24 Dec 2026 P3-21: an article without a usual supplier is ordered from the supplier chosen here.
+  const [picked, setPicked] = useState<{ id: string; label: string } | null>(null);
+  const supplierId = material.supplier?._id ?? picked?.id ?? null;
   const parsed = parseQuantityText(quantityText);
   const base = typeof parsed === 'number' ? (unitInput === 'pack' && packaging ? packsToBase(parsed, packaging) : parsed) : null;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!material.supplier) return;
+    if (!supplierId) {
+      setErrors({ supplier: t('supplierRequired') });
+      return;
+    }
     if (!base || base <= 0) {
       setErrors({ quantity: translate(locale, 'materials.validation.invalidQuantity') });
       return;
     }
     setSaving(true);
     const result = await sendBusinessRequest<{ item: PurchaseOrderItem }>('/api/purchase-orders', 'POST', {
-      supplierId: material.supplier._id,
+      supplierId,
       lines: [{ materialId: material._id, quantity: base }],
       deliveryTarget: 'depot',
       ...(expected ? { expectedDeliveryDate: expected } : {}),
@@ -66,8 +73,15 @@ export function QuickOrderDialog({ material, onOpenChange }: { material: Materia
   }
 
   return (
-    <StateDialog open onOpenChange={onOpenChange} title={t('orderTitle', { name: material.name })} description={t('orderDescription', { supplier: material.supplier?.name ?? '–' })} testId="materials-order-dialog">
+    <StateDialog open onOpenChange={onOpenChange} title={t('orderTitle', { name: material.name })} description={material.supplier ? t('orderDescription', { supplier: material.supplier.name }) : t('orderPickSupplier')} testId="materials-order-dialog">
       <form className="space-y-3" onSubmit={submit} noValidate>
+        {material.supplier ? null : (
+          <div className="space-y-1.5">
+            <Label htmlFor="materials-order-supplier">{translate(locale, 'purchaseOrders.ui.supplier')}</Label>
+            <SupplierCombobox inputId="materials-order-supplier" selected={picked} onSelect={setPicked} testId="materials-order-supplier" />
+            {errors.supplier ? <p className="text-xs text-red-700 dark:text-red-300">{errors.supplier}</p> : null}
+          </div>
+        )}
         <div className="space-y-1.5">
           <Label htmlFor="materials-order-quantity">{packaging ? t('quantityInPacks', { pack: packaging.label }) : t('quantityIn', { unit: material.unit })}</Label>
           <Input id="materials-order-quantity" inputMode="decimal" autoComplete="off" value={quantityText} onChange={(event) => setQuantityText(event.target.value)} aria-invalid={Boolean(errors.quantity)} data-testid="materials-order-quantity" />

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, useRef } from 'react';
 
 import { CameraIcon, CheckCircle2Icon, Loader2Icon, PackageCheckIcon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -9,6 +9,9 @@ import useSWR from 'swr';
 import { useLocale } from '@/components/providers/locale-provider';
 import SignatureCanvas from '@/components/sign/SignatureCanvas';
 import { Button } from '@/components/ui/button';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { hasModuleActionAccess } from '@/lib/route-access';
+import { unitText } from '@/lib/units/display';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -66,13 +69,24 @@ export function GoodsReceiptDialog({
   const orders = data?.items ?? [];
   const [pickedId, setPickedId] = useState<string | null>(orderId ?? null);
   const order = orders.find((entry) => entry._id === (pickedId ?? (orders.length === 1 ? orders[0]._id : null))) ?? null;
+  const openerRef = useRef<HTMLElement | null>(null);
   const [photo, setPhoto] = useState<File | null>(null);
   const [condition, setCondition] = useState<Condition | null>(null);
   const [remark, setRemark] = useState('');
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [signature, setSignature] = useState<string | null>(null);
-  const [signedByName, setSignedByName] = useState('');
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  // Client report 24 Dec 2026 P2-25: the person who receives is proposed; they can type another name.
+  const { user } = useAuthMe();
+  const [typedSigner, setSignedByName] = useState<string | null>(null);
+  const signedByName = typedSigner ?? user?.name ?? '';
+  const formRef = useRef<HTMLFormElement>(null);
+  // One window for every delivery (P3-25): a manager may also record more than what was ordered.
+  const canManage = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'purchaseOrders', action: 'manage' });
+  const [allowOver, setAllowOver] = useState(false);
+  const [found, setErrors] = useState<Record<string, string>>({});
+  // A message goes away as soon as what it asks for is there, without saving again.
+  const settled: Record<string, boolean> = { photo: Boolean(photo), condition: Boolean(condition), signature: Boolean(signature), remark: condition === 'complete' || Boolean(remark.trim()) };
+  const errors = Object.fromEntries(Object.entries(found).filter(([key]) => !settled[key]));
   const [saving, setSaving] = useState(false);
   const [receiptId] = useState(() => {
     const bytes = new Uint8Array(12);
@@ -97,7 +111,7 @@ export function GoodsReceiptDialog({
         next[`line-${line._id}`] = t('invalidQuantity');
         continue;
       }
-      if (typeof value === 'number' && value > line.remaining + 1e-9) {
+      if (typeof value === 'number' && value > line.remaining + 1e-9 && !(canManage && allowOver)) {
         next[`line-${line._id}`] = t('moreThanRemaining', { remaining: formatQuantityWithUnit(locale, line.remaining, line.unit) });
         continue;
       }
@@ -105,7 +119,11 @@ export function GoodsReceiptDialog({
     }
     if (!next.condition && lines.length === 0 && Object.keys(next).every((key) => !key.startsWith('line-'))) next.lines = translate(locale, 'purchasing.receipt.nothingReceived');
     setErrors(next);
-    if (Object.keys(next).length > 0) return;
+    if (Object.keys(next).length > 0) {
+      // P3-25: the first missing thing comes into view with its message.
+      window.requestAnimationFrame(() => formRef.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+      return;
+    }
     const form = new FormData();
     form.set('photo', photo as File);
     form.set('signature', signature as string);
@@ -113,6 +131,7 @@ export function GoodsReceiptDialog({
     form.set('remark', remark.trim());
     form.set('lines', JSON.stringify(lines));
     form.set('receiptId', receiptId);
+    if (canManage && allowOver) form.set('allowOverDelivery', 'true');
     if (signedByName.trim()) form.set('signedByName', signedByName.trim());
     setSaving(true);
     const result = await sendFormRequest(`/api/purchase-orders/${order._id}/goods-receipt`, form);
@@ -137,7 +156,18 @@ export function GoodsReceiptDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto sm:max-w-xl" data-testid="goods-receipt-dialog">
+      <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto sm:max-w-xl"
+        data-testid="goods-receipt-dialog"
+        // Opened from state, without a trigger: the button that opened it gets the focus back (as StateDialog does).
+        onOpenAutoFocus={() => {
+          openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!openerRef.current?.isConnected) return;
+          event.preventDefault();
+          openerRef.current.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <PackageCheckIcon className="size-5" aria-hidden />
@@ -157,7 +187,7 @@ export function GoodsReceiptDialog({
             {t('noOpenOrder')}
           </p>
         ) : (
-          <form className="space-y-4" onSubmit={submit} noValidate>
+          <form ref={formRef} className="space-y-4" onSubmit={submit} noValidate>
             <section className="space-y-2">
               <h3 className="text-sm font-semibold">{t('step1')}</h3>
               <ul className="space-y-2" data-testid="goods-receipt-orders">
@@ -177,9 +207,9 @@ export function GoodsReceiptDialog({
                       >
                         <span className="flex items-center justify-between gap-2">
                           <span className="font-semibold">{entry.number}</span>
-                          <span className="text-xs text-muted-foreground">{translate(locale, `purchaseOrders.ui.statusLabel.${entry.status}`)}</span>
+                          <span className="text-xs text-foreground/80">{translate(locale, `purchaseOrders.ui.statusLabel.${entry.status}`)}</span>
                         </span>
-                        <span className="block truncate text-xs text-muted-foreground">
+                        <span className="block truncate text-xs text-foreground/80">
                           {[entry.supplierName, entry.deliveryTarget === 'depot' ? translate(locale, 'purchasing.delivery.depot') : entry.projectLabel, entry.expectedDeliveryDate ? t('expected', { date: formatDay(locale, entry.expectedDeliveryDate) }) : null]
                             .filter(Boolean)
                             .join(' · ')}
@@ -196,10 +226,11 @@ export function GoodsReceiptDialog({
                   <h3 className="text-sm font-semibold">{t('step2')}</h3>
                   <label
                     htmlFor="goods-receipt-photo"
-                    className={cn('flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed px-3 text-sm font-medium', photo ? 'border-emerald-600 text-emerald-800 dark:text-emerald-200' : '')}
+                    className={cn('flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed px-3 text-sm font-medium', photo ? 'border-emerald-600 text-emerald-800 dark:text-emerald-200' : '', errors.photo && 'border-red-600')}
                   >
                     {photo ? <CheckCircle2Icon className="size-5" aria-hidden /> : <CameraIcon className="size-5" aria-hidden />}
                     <span className="truncate">{photo ? photo.name : t('takePhoto')}</span>
+                    {photo ? null : <span className="text-xs font-normal text-muted-foreground">({t('required')})</span>}
                   </label>
                   <input
                     id="goods-receipt-photo"
@@ -246,8 +277,8 @@ export function GoodsReceiptDialog({
                       .filter((line) => line.remaining > 0)
                       .map((line) => (
                         <div key={line._id} className="flex items-center gap-2">
-                          <Label htmlFor={`goods-receipt-qty-${line._id}`} className="min-w-0 flex-1 text-sm font-normal">
-                            <span className="block truncate">{line.description}</span>
+                          <Label htmlFor={`goods-receipt-qty-${line._id}`} className="block min-w-0 flex-1 text-sm font-normal">
+                            <span className="block break-words">{line.description}</span>
                             <span className="block text-xs text-muted-foreground">{t('remaining', { quantity: formatQuantityWithUnit(locale, line.remaining, line.unit) })}</span>
                           </Label>
                           <Input
@@ -256,15 +287,24 @@ export function GoodsReceiptDialog({
                             inputMode="decimal"
                             autoComplete="off"
                             value={quantityText(line)}
-                            onChange={(event) => setQuantities((current) => ({ ...current, [line._id]: event.target.value }))}
+                            onChange={(event) => {
+                              setErrors(Object.fromEntries(Object.entries(found).filter(([key]) => key !== `line-${line._id}` && key !== 'lines')));
+                              setQuantities((current) => ({ ...current, [line._id]: event.target.value }));
+                            }}
                             aria-invalid={Boolean(errors[`line-${line._id}`])}
                             data-testid={`goods-receipt-qty-${line._id}`}
                           />
-                          <span className="w-10 text-xs text-muted-foreground">{line.unit}</span>
+                          <span className="w-10 text-xs text-muted-foreground">{unitText(line.unit)}</span>
                         </div>
                       ))}
-                    {order.lines.map((line) => (errors[`line-${line._id}`] ? <p key={line._id} className="text-xs text-red-700 dark:text-red-300">{`${line.description} : ${errors[`line-${line._id}`]}`}</p> : null))}
+                    {order.lines.map((line) => (errors[`line-${line._id}`] ? <p key={line._id} role="alert" className="text-xs text-red-700 dark:text-red-300">{`${line.description} : ${errors[`line-${line._id}`]}`}</p> : null))}
                     {errorText('lines')}
+                    {canManage && order.lines.some((line) => (parseQuantityText(quantityText(line)) ?? 0) > line.remaining + 1e-9) ? (
+                      <label className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
+                        <input type="checkbox" className="mt-0.5 size-4" checked={allowOver} onChange={(event) => setAllowOver(event.target.checked)} data-testid="goods-receipt-allow-over" />
+                        {t('allowOver')}
+                      </label>
+                    ) : null}
                   </div>
                 </section>
                 <section className="space-y-2">

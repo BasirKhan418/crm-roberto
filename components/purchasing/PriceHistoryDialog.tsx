@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 
+import { unitText } from '@/lib/units/display';
 import { MoneyOrHidden } from '@/components/business/MoneyOrHidden';
 import { StateDialog } from '@/components/materials/StateDialog';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -33,7 +34,7 @@ export function PriceHistoryDialog({ material, onOpenChange }: { material: Mater
               <span className="flex items-center gap-2">
                 {typeof row.unitPriceExclTax === 'number' ? (
                   <span className="font-semibold tabular-nums">
-                    <MoneyOrHidden euros={row.unitPriceExclTax} /> / {material.unit}
+                    <MoneyOrHidden euros={row.unitPriceExclTax} /> / {unitText(material.unit)}
                   </span>
                 ) : null}
                 {row.accepted ? <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white">{t('historyAccepted')}</span> : null}

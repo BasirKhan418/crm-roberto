@@ -5,7 +5,7 @@
  * its text, so the schema reports the error on that field with its own i18n message.
  */
 import { parseDecimalInput } from "@/lib/tenders/review-editor";
-import { toDecimalText, type UiLocale } from "@/lib/materials/ui-format";
+import { toDecimalText, toPriceText, type UiLocale } from "@/lib/materials/ui-format";
 
 export type MaterialFormValues = {
   name: string;
@@ -50,7 +50,7 @@ export function materialFormDefaults(material: MaterialLike | null, locale: UiLo
     category: material?.category ?? "",
     description: material?.description ?? "",
     defaultSupplierId: material?.defaultSupplierId ?? "",
-    purchasePriceExclTax: material && typeof material.purchasePriceExclTax === "number" ? toDecimalText(material.purchasePriceExclTax, locale) : "",
+    purchasePriceExclTax: material && typeof material.purchasePriceExclTax === "number" ? toPriceText(material.purchasePriceExclTax, locale) : "",
     vatRate: material ? toDecimalText(material.vatRate, locale) : "",
     reorderLevel: material && material.reorderLevel > 0 ? toDecimalText(material.reorderLevel, locale) : "",
     reorderUnit: "base",

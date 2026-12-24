@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { CoinsIcon, HistoryIcon, PackagePlusIcon, PencilIcon, PlusIcon, ScaleIcon, SearchIcon, ShoppingCartIcon, SlidersHorizontalIcon } from 'lucide-react';
 
+import { unitText } from '@/lib/units/display';
 import { MoneyOrHidden } from '@/components/business/MoneyOrHidden';
 import { AdjustStockDialog } from '@/components/materials/AdjustStockDialog';
 import { LowStockBadge } from '@/components/materials/material-badges';
@@ -131,7 +132,7 @@ export function MaterialsWorkspace({ access, canPickSupplier, canOrder = false }
         </Button>
       ) : null}
       {/* Client spec 21 Dec 2026 §5.3: « Commander » (known supplier → order) and « Demander un prix » next to the stock. */}
-      {canOrder && material.supplier ? (
+      {canOrder && (material.supplier || canPickSupplier) ? (
         <Button
           type="button"
           variant={material.lowStock ? 'default' : 'outline'}
@@ -340,7 +341,7 @@ export function MaterialsWorkspace({ access, canPickSupplier, canOrder = false }
                       <div className="flex justify-between gap-2">
                         <dt className="text-muted-foreground">{t('purchasePrice')}</dt>
                         <dd>
-                          <MoneyOrHidden euros={material.purchasePriceExclTax} /> / {material.unit}
+                          <MoneyOrHidden euros={material.purchasePriceExclTax} /> / {unitText(material.unit)}
                         </dd>
                       </div>
                     ) : null}
@@ -383,7 +384,7 @@ export function MaterialsWorkspace({ access, canPickSupplier, canOrder = false }
                       </TableCell>
                       <TableCell className="text-xs">{material.sku ?? '–'}</TableCell>
                       <TableCell className="text-xs">
-                        {material.unit}
+                        {unitText(material.unit)}
                         {looksLikeQuantity(material.unit) ? (
                           <span className="mt-0.5 block text-[11px] font-medium text-amber-800 dark:text-amber-200" data-testid={`materials-unit-warning-${material._id}`}>
                             {t('unitIsQuantityWarning', { unit: material.unit })}

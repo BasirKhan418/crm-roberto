@@ -19,6 +19,8 @@ const MaterialRequirementSchema = new mongoose.Schema(
     orderedQty: { type: Number, default: 0, min: 0 },
     receivedQty: { type: Number, default: 0, min: 0 },
     consumedQty: { type: Number, default: 0, min: 0 },
+    // Client report 24 Dec 2026 P1-09: delivered on the site itself for this requirement and still there.
+    siteQty: { type: Number, default: 0, min: 0 },
     neededBy: { type: Date, default: null },
     status: { type: String, enum: MATERIAL_REQUIREMENT_STATUSES, default: "open" },
     notes: { type: String, default: null, maxlength: MATERIAL_REQUIREMENT_NOTES_MAX },

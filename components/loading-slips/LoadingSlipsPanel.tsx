@@ -76,7 +76,7 @@ export function LoadingSlipButtons({ projectId, projectLabel, disabled, onSaved,
 }
 
 /** Project › Matériaux: « Bons de chargement » — what is on site now and the slips (no prices). */
-export function LoadingSlipsPanel({ projectId, projectLabel, canRecord }: { projectId: string; projectLabel: string; canRecord: boolean }) {
+export function LoadingSlipsPanel({ projectId, projectLabel, canRecord, onChanged }: { projectId: string; projectLabel: string; canRecord: boolean; /** Other blocks of the page that show the same quantities. */ onChanged?: () => void }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `loadingSlips.ui.${key}`, vars);
   const { data, mutate } = useLoadingSlips(projectId);
@@ -88,7 +88,7 @@ export function LoadingSlipsPanel({ projectId, projectLabel, canRecord }: { proj
           <TruckIcon className="size-4 text-muted-foreground" aria-hidden />
           {t('panelTitle')}
         </h3>
-        {canRecord ? <LoadingSlipButtons projectId={projectId} projectLabel={projectLabel} compact onSaved={() => void mutate()} /> : null}
+        {canRecord ? <LoadingSlipButtons projectId={projectId} projectLabel={projectLabel} compact onSaved={() => { void mutate(); onChanged?.(); }} /> : null}
       </div>
       <div>
         <p className="text-sm font-medium">{t('onSiteTitle')}</p>

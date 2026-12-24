@@ -68,6 +68,10 @@ export function applyMovement(state: StockState, movement: LedgerMovement): Appl
     case "receipt":
     case "return":
       return { onHand: roundQty(onHand + quantity), reserved, fromReserved: 0 };
+    // Client report 24 Dec 2026 P1-09: goods delivered to, or used from, the site itself: the depot does not move.
+    case "site_receipt":
+    case "site_consumption":
+      return { onHand, reserved, fromReserved: 0 };
     case "reservation":
       if (quantity > available) throw new LedgerError("INSUFFICIENT_AVAILABLE");
       return { onHand, reserved: roundQty(reserved + quantity), fromReserved: 0 };
@@ -99,6 +103,8 @@ export type RequirementQuantities = {
   orderedQty: number;
   receivedQty: number;
   consumedQty: number;
+  /** Delivered on site for it and still there (missing = 0). */
+  siteQty?: number;
   status: MaterialRequirementStatus;
 };
 
@@ -110,7 +116,7 @@ export type RequirementQuantities = {
 export function deriveRequirementStatus(requirement: RequirementQuantities): MaterialRequirementStatus {
   if (requirement.status === "cancelled") return "cancelled";
   if (requirement.consumedQty >= requirement.requiredQty) return "consumed";
-  const covered = roundQty(requirement.reservedQty + requirement.consumedQty) >= requirement.requiredQty;
+  const covered = roundQty(requirement.reservedQty + requirement.consumedQty + (requirement.siteQty ?? 0)) >= requirement.requiredQty;
   if (covered && requirement.receivedQty > 0) return "available";
   if (covered) return "reserved";
   if (requirement.receivedQty > 0 && requirement.orderedQty > requirement.receivedQty) return "partially_received";
@@ -148,6 +154,14 @@ export function applyRequirementMovement(
     case "receipt":
       next.receivedQty = roundQty(requirement.receivedQty + quantity);
       break;
+    case "site_receipt":
+      next.receivedQty = roundQty(requirement.receivedQty + quantity);
+      next.siteQty = roundQty((requirement.siteQty ?? 0) + quantity);
+      break;
+    case "site_consumption":
+      next.consumedQty = roundQty(requirement.consumedQty + quantity);
+      next.siteQty = roundQty(Math.max(0, (requirement.siteQty ?? 0) - quantity));
+      break;
     case "return":
       if (quantity > requirement.consumedQty) throw new LedgerError("INVALID_QUANTITY");
       next.consumedQty = roundQty(requirement.consumedQty - quantity);
@@ -160,6 +174,6 @@ export function applyRequirementMovement(
 }
 
 /** What stock can still cover for a requirement: required − reserved − consumed (never below 0). */
-export function remainingNeed(requirement: Pick<RequirementQuantities, "requiredQty" | "reservedQty" | "consumedQty">): number {
-  return Math.max(0, roundQty(requirement.requiredQty - requirement.reservedQty - requirement.consumedQty));
+export function remainingNeed(requirement: Pick<RequirementQuantities, "requiredQty" | "reservedQty" | "consumedQty" | "siteQty">): number {
+  return Math.max(0, roundQty(requirement.requiredQty - requirement.reservedQty - requirement.consumedQty - (requirement.siteQty ?? 0)));
 }

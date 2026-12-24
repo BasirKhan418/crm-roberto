@@ -20,6 +20,7 @@ import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/bus
 import { fetchJson } from '@/hooks/useCustomFields';
 import type { PriceRequestItem } from '@/hooks/usePriceRequests';
 import { translate } from '@/lib/i18n/messages';
+import { readableEmailText, withEmailTokens } from '@/lib/purchasing/email-tokens';
 import { parseQuantityText, toDecimalText } from '@/lib/materials/ui-format';
 import { createPriceRequestSchema, PRICE_REQUEST_ITEMS_MAX, PRICE_REQUEST_SUPPLIERS_MAX } from '@/validators/price-request.schema';
 
@@ -67,10 +68,29 @@ export function NewPriceRequestDialog({ open, onOpenChange, prefill, projectId: 
   const [subject, setSubject] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   // The company's « Demande de prix » text, shown until the user edits it.
-  const subjectText = subject ?? template?.template?.subject ?? '';
-  const messageText = message ?? template?.template?.body ?? '';
+  // Client report 24 Dec 2026 P3-22: words in brackets instead of raw codes; they become the codes again when sent.
+  const subjectText = subject ?? readableEmailText(template?.template?.subject ?? '', lang);
+  const messageText = message ?? readableEmailText(template?.template?.body ?? '', lang);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+
+  // P2-21: the real address of each supplier is on screen before anything leaves (a supplier proposed by an article or a
+  // stock line comes without it).
+  const [lookedUp, setLookedUp] = useState<Record<string, true>>({});
+  const missing = suppliers.find((entry) => !entry.knownEmail && !entry.email && !lookedUp[entry.supplierId])?.supplierId ?? null;
+  useSWR<{ data: { supplier: { email?: string | null } } }>(open && missing ? `/api/suppliers/${missing}` : null, fetchJson, {
+    revalidateOnFocus: false,
+    shouldRetryOnError: false,
+    onSuccess: (response) => {
+      const email = response.data?.supplier?.email?.trim() ?? '';
+      if (!missing) return;
+      setLookedUp((current) => ({ ...current, [missing]: true }));
+      if (email) setSuppliers((current) => current.map((entry) => (entry.supplierId === missing && !entry.email ? { ...entry, email, knownEmail: true } : entry)));
+    },
+    onError: () => {
+      if (missing) setLookedUp((current) => ({ ...current, [missing]: true }));
+    },
+  });
 
   const updateItem = (key: string, patch: Partial<DraftItem>) => setItems((current) => current.map((item) => (item.key === key ? { ...item, ...patch } : item)));
   const addSupplier = (picked: { id: string; label: string; email: string | null } | null) => {
@@ -98,8 +118,8 @@ export function NewPriceRequestDialog({ open, onOpenChange, prefill, projectId: 
         };
       }),
       suppliers: suppliers.map((entry) => ({ supplierId: entry.supplierId, email: entry.email })),
-      subject: subjectText,
-      message: messageText,
+      subject: withEmailTokens(subjectText, lang),
+      message: withEmailTokens(messageText, lang),
     };
     const check = createPriceRequestSchema.safeParse(body);
     if (!check.success) {

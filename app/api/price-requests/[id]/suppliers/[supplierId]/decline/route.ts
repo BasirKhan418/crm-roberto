@@ -20,7 +20,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     const result = await declineOffer({ companyId: auth.companyObjectId, id, supplierId, actorId: auth.user.id, input: parsed.data, withPrices: await costVisible(auth), ipAddress: getClientIp(request) });
     if (!result.success) return failureResponse(result);
-    return NextResponse.json({ success: true, item: result.data });
+    return NextResponse.json({ success: true, item: result.data.request, emailFailed: result.data.emailFailed });
   } catch (error) {
     return internalError("POST /api/price-requests/[id]/suppliers/[supplierId]/decline", error);
   }

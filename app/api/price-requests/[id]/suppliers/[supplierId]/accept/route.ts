@@ -25,7 +25,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     const result = await acceptOffer({ companyId: auth.companyObjectId, scope: auth.tenant, actor: await purchaseOrderActor(auth), id, supplierId, input: parsed.data, withPrices: await costVisible(auth), ipAddress: getClientIp(request) });
     if (!result.success) return failureResponse(result);
-    return NextResponse.json({ success: true, item: result.data.request, purchaseOrderId: result.data.purchaseOrderId, declined: result.data.declined });
+    return NextResponse.json({ success: true, item: result.data.request, purchaseOrderId: result.data.purchaseOrderId, declined: result.data.declined, orderEmailFailed: result.data.orderEmailFailed, declineEmailsFailed: result.data.declineEmailsFailed });
   } catch (error) {
     return internalError("POST /api/price-requests/[id]/suppliers/[supplierId]/accept", error);
   }

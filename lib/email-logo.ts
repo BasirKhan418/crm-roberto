@@ -135,18 +135,35 @@ async function loadLogoBytes(logoUrl: string): Promise<Buffer | null> {
 }
 
 /**
+ * Client report 24 Dec 2026 P3-30: a logo file with wide empty margins left a white space at the top of the e-mails.
+ * The transparent or white margins are cut; a logo on a coloured background is left as it is.
+ */
+async function withoutBlankMargins(bytes: Buffer): Promise<Buffer> {
+  try {
+    const { default: sharp } = await import("sharp");
+    const png = await sharp(bytes, { density: 200 }).ensureAlpha().png().toBuffer();
+    const corner = await sharp(png).extract({ left: 0, top: 0, width: 1, height: 1 }).raw().toBuffer();
+    const blank = corner[3] < 8 || (corner[0] > 245 && corner[1] > 245 && corner[2] > 245);
+    return blank ? await sharp(png).trim({ threshold: 12 }).png().toBuffer() : bytes;
+  } catch {
+    return bytes; // nothing but margins, or an unreadable file: used as it is
+  }
+}
+
+/**
  * The logo read from storage (any format: SVG, WebP, HEIC…) as a PNG that fits in `box`, or null when there is none
  * or it cannot be read. Never throws. Used by e-mails and, client report 17 Dec 2026 (I16 follow-up), by every PDF:
  * neither depends on the bucket being publicly readable.
  */
-export async function loadLogoPng(logoUrl: string | null | undefined, box: { width: number; height: number }): Promise<Buffer | null> {
+export async function loadLogoPng(logoUrl: string | null | undefined, box: { width: number; height: number }, options: { trim?: boolean } = {}): Promise<Buffer | null> {
   const url = logoUrl?.trim();
   if (!url) return null;
   try {
     const bytes = await loadLogoBytes(url);
     if (!bytes) return null;
     const { default: sharp } = await import("sharp");
-    return await sharp(bytes, { density: 200 })
+    const source = options.trim ? await withoutBlankMargins(bytes) : bytes;
+    return await sharp(source, { density: 200 })
       .resize({ width: box.width, height: box.height, fit: "inside", withoutEnlargement: true })
       .png()
       .toBuffer();
@@ -162,7 +179,7 @@ export async function loadInlineLogo(logoUrl: string | null | undefined): Promis
 
 /** The inline logo with the pixel size of the PNG sent (twice the display box at most, for sharp screens). */
 export async function loadSizedInlineLogo(logoUrl: string | null | undefined): Promise<{ attachment: InlineAttachment; width: number; height: number } | null> {
-  const png = await loadLogoPng(logoUrl, { width: EMAIL_LOGO_MAX_WIDTH * 2, height: 160 });
+  const png = await loadLogoPng(logoUrl, { width: EMAIL_LOGO_MAX_WIDTH * 2, height: 160 }, { trim: true });
   if (!png) return null;
   try {
     const { default: sharp } = await import("sharp");

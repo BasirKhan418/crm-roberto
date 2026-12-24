@@ -40,6 +40,8 @@ export type GoodsReceiptForm = {
   signedByName: string;
   lines: string;
   receiptId: string;
+  /** Managers only: more than what is left to deliver. */
+  allowOverDelivery?: boolean;
 };
 
 export function readGoodsReceiptForm(form: FormData): GoodsReceiptForm {
@@ -56,6 +58,7 @@ export function readGoodsReceiptForm(form: FormData): GoodsReceiptForm {
     signedByName: text("signedByName").trim().slice(0, 200),
     lines: text("lines"),
     receiptId: text("receiptId"),
+    allowOverDelivery: text("allowOverDelivery") === "true",
   };
 }
 
@@ -130,7 +133,7 @@ export async function recordGoodsReceipt(params: {
     scope: params.scope,
     actor: params.actor,
     id: params.orderId,
-    input: { receiptId: String(receiptId), lines, note: form.remark || null },
+    input: { receiptId: String(receiptId), lines, note: form.remark || null, ...(form.allowOverDelivery && params.actor.canManage ? { allowOverDelivery: true } : {}) },
     extras: {
       condition: form.condition as ReceiptCondition,
       remark: form.remark || null,

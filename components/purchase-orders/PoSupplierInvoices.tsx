@@ -18,6 +18,8 @@ import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
 
 type SupplierInvoice = { _id: string; status: string; ocrStatus: string | null; supplierRef: string | null; amountInclVatCents: number; expenseDate: string | null; createdAt: string };
 
+const isReading = (item: SupplierInvoice) => ['pending', 'queued', 'processing'].includes(item.ocrStatus ?? '');
+
 /**
  * Garage sector, phase 5 (§19): supplier invoices of a purchase order. "Scan the supplier invoice" uploads the file
  * as an expense draft linked to the order (supplier and project from the order), read by the expense OCR; the user
@@ -27,16 +29,23 @@ export function PoSupplierInvoices({ orderId }: { orderId: string }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `garage.supplierInvoices.${key}`, vars);
   const key = `/api/purchase-orders/${orderId}/supplier-invoices`;
-  const { data, error, mutate } = useSWR<{ success: boolean; items: SupplierInvoice[] }>(key, fetchJson);
+  const { data, error, mutate } = useSWR<{ success: boolean; items: SupplierInvoice[] }>(key, fetchJson, {
+    // Client report 24 Dec 2026 P3-26: the line follows the reading by itself, without reloading the page.
+    refreshInterval: (latest) => (latest?.items.some((item) => isReading(item)) ? 5_000 : 0),
+  });
   const input = useRef<HTMLInputElement>(null);
+  // One file, one draft: a second change event of the file field while it is sent is ignored.
+  const sending = useRef(false);
   const [busy, setBusy] = useState(false);
 
   if (error || !data) return null;
 
   const upload = async (file: File) => {
+    if (sending.current) return;
     const mimeType = file.type === 'image/heif' ? 'image/heic' : file.type;
     if (!(EXPENSE_ALLOWED_MIME_TYPES as readonly string[]).includes(mimeType)) return void toast.error(t('unsupported'));
     if (file.size > EXPENSE_MAX_FILE_SIZE_BYTES) return void toast.error(t('tooLarge'));
+    sending.current = true;
     setBusy(true);
     try {
       const presign = await fetch('/api/expenses/upload-presign', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fileName: file.name, fileType: mimeType, fileSize: file.size }) });
@@ -54,6 +63,7 @@ export function PoSupplierInvoices({ orderId }: { orderId: string }) {
     } catch (failure) {
       toast.error(failure instanceof Error ? failure.message : t('failed'));
     } finally {
+      sending.current = false;
       setBusy(false);
       if (input.current) input.current.value = '';
     }
@@ -92,12 +102,13 @@ export function PoSupplierInvoices({ orderId }: { orderId: string }) {
           {data.items.map((item) => (
             <li key={item._id} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <Link href={`/expenses/${item._id}`} className="min-w-0 text-sm font-medium underline-offset-2 hover:underline">
-                {item.supplierRef || t(item.ocrStatus && ['pending', 'queued', 'processing'].includes(item.ocrStatus) ? 'untitled' : 'unnamed')}
+                {item.supplierRef || t(isReading(item) ? 'untitled' : 'unnamed')}
                 <span className="ml-2 text-xs font-normal text-muted-foreground">{new Date(item.expenseDate ?? item.createdAt).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: BUSINESS_TIME_ZONE })}</span>
               </Link>
               <div className="flex items-center gap-2">
                 {item.amountInclVatCents > 0 ? <span className="text-sm tabular-nums">{formatCents(locale === 'en' ? 'en' : 'fr', item.amountInclVatCents)}</span> : null}
-                {item.ocrStatus && item.ocrStatus !== 'completed' ? <Badge variant="outline">{t(`ocr.${item.ocrStatus}`)}</Badge> : null}
+                {/* The reading is said once: by the title while there is no reference yet, else by this badge. */}
+                {item.ocrStatus && item.ocrStatus !== 'completed' && !(isReading(item) && !item.supplierRef) ? <Badge variant="outline">{t(`ocr.${item.ocrStatus}`)}</Badge> : null}
                 <Badge variant={item.status === 'draft' ? 'secondary' : 'default'}>{t(item.status === 'draft' ? 'draft' : 'recorded')}</Badge>
               </div>
             </li>

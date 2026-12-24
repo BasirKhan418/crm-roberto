@@ -5,17 +5,21 @@
  * is unchanged). Quantities typed in packs (palettes, rolls…) are converted with the material's pack content.
  * Server-only.
  */
-import mongoose from "mongoose";
+import mongoose, { type ClientSession } from "mongoose";
 
 import LoadingSlip, { type LoadingSlipDirection } from "@/db/models/LoadingSlip";
 import Material from "@/db/models/Material";
+import MaterialRequirement from "@/db/models/MaterialRequirement";
 import StockMovement from "@/db/models/StockMovement";
 import User from "@/db/models/User";
 import { recordAuditLog } from "@/db/repository/audit";
+import { LOADING_SLIP_KEY, projectMaterialFlows, returnLayers } from "@/db/repository/project-material-flow";
 import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { ledgerFailure, type HttpFailure } from "@/lib/materials/http";
-import { inTransaction, isLedgerError, recordMovementInSession } from "@/lib/materials/stock-ledger";
+import type { MaterialRequirementStatus } from "@/lib/materials/constants";
+import { takeFromLayers } from "@/lib/materials/project-flow";
+import { deriveRequirementStatus, inTransaction, isLedgerError, recordMovementInSession, remainingNeed, type RecordMovementInput, type RequirementQuantities } from "@/lib/materials/stock-ledger";
 import { notifyThresholdCrossings, type StockCrossing } from "@/lib/materials/threshold-alert";
 import { roundQty } from "@/lib/money";
 import type { CreateLoadingSlipInput } from "@/validators/loading-slip.schema";
@@ -36,7 +40,7 @@ export type LoadingSlipView = {
   lines: Array<{ materialId: string; name: string; unit: string; quantity: number; unitInput: "base" | "pack"; packCount: number | null }>;
 };
 
-/** What is on the project now per material: everything loaded for it minus what came back (≥ 0). */
+/** What is on the project now per material: loaded or delivered there, minus what came back or was used. */
 export type OnSiteRow = { materialId: string; name: string; unit: string; quantity: number };
 
 type SlipRow = {
@@ -72,19 +76,96 @@ export async function listLoadingSlips(companyIdLike: IdLike, projectIdLike: IdL
   const projectId = oid(projectIdLike);
   const rows = await LoadingSlip.find({ companyId, projectId }).sort({ createdAt: -1, _id: -1 }).limit(100).lean<SlipRow[]>();
   const users = await namesOf([...new Set(rows.map((row) => String(row.createdBy)))].map(oid));
-  // On site = what the slips took out minus what they brought back (from all slips of the project, not only the 100 shown).
-  const net = await LoadingSlip.aggregate<{ _id: ObjectIdT; name: string; unit: string; quantity: number }>([
-    { $match: { companyId, projectId } },
-    { $unwind: "$lines" },
-    { $group: { _id: "$lines.materialId", name: { $last: "$lines.name" }, unit: { $last: "$lines.unit" }, quantity: { $sum: { $cond: [{ $eq: ["$direction", "out"] }, "$lines.quantity", { $multiply: ["$lines.quantity", -1] }] } } } },
-  ]);
+  // Client report 24 Dec 2026 P1-09: on site = loaded at the depot + delivered there by the suppliers − returned − used,
+  // the same figures as « Matériaux » and « Contrôle matériel ».
+  const flows = [...(await projectMaterialFlows({ companyId, projectId }))].filter(([, flow]) => flow.onSite > 0);
+  const materials = flows.length ? await Material.find({ _id: { $in: flows.map(([id]) => oid(id)) }, companyId }).select("name unit").lean<Array<{ _id: ObjectIdT; name: string; unit?: string }>>() : [];
+  const labels = new Map(materials.map((row) => [String(row._id), row]));
   return {
     items: rows.map((row) => view(row, users)),
-    onSite: net
-      .map((row) => ({ materialId: String(row._id), name: row.name, unit: row.unit ?? "", quantity: roundQty(Math.max(0, row.quantity)) }))
-      .filter((row) => row.quantity > 0)
+    onSite: flows
+      .map(([materialId, flow]) => ({ materialId, name: labels.get(materialId)?.name ?? "", unit: labels.get(materialId)?.unit ?? "", quantity: flow.onSite }))
       .sort((a, b) => a.name.localeCompare(b.name, "fr")),
   };
+}
+
+class ReturnTooMuch extends Error {
+  constructor(readonly index: number) {
+    super("return too much");
+  }
+}
+
+type Part = Pick<RecordMovementInput, "type" | "quantity" | "requirementId" | "unitCostExclTax" | "origin">;
+type NeedRow = { _id: ObjectIdT; requiredQty: number; reservedQty?: number; consumedQty?: number; siteQty?: number; status: MaterialRequirementStatus };
+type PartParams = { session: ClientSession; companyId: ObjectIdT; projectId: ObjectIdT; materialId: ObjectIdT; quantity: number };
+
+const needsOf = (params: PartParams) =>
+  MaterialRequirement.find({ companyId: params.companyId, projectId: params.projectId, materialId: params.materialId, deletedAt: null, status: { $ne: "cancelled" } })
+    .sort({ createdAt: 1, _id: 1 })
+    .session(params.session)
+    .lean<NeedRow[]>();
+
+/** What leaves the depot serves the needs of the project first (their reservation, then what they still miss). */
+async function loadParts(params: PartParams): Promise<Part[]> {
+  const parts: Part[] = [];
+  let left = params.quantity;
+  for (const need of await needsOf(params)) {
+    const wanted = roundQty((need.reservedQty ?? 0) + remainingNeed({ requiredQty: need.requiredQty, reservedQty: need.reservedQty ?? 0, consumedQty: need.consumedQty ?? 0, siteQty: need.siteQty ?? 0 }));
+    const quantity = roundQty(Math.min(left, wanted));
+    if (quantity <= 0) continue;
+    parts.push({ type: "consumption", quantity, requirementId: need._id });
+    left = roundQty(left - quantity);
+  }
+  if (left > 0) parts.push({ type: "consumption", quantity: left });
+  return parts;
+}
+
+/**
+ * What comes back: first what was loaded at the depot, then what the suppliers delivered on site, each at the price
+ * the project paid (P1-10). null when the site does not hold that much.
+ */
+async function returnParts(params: PartParams): Promise<Part[] | null> {
+  const flow = (await projectMaterialFlows({ companyId: params.companyId, projectId: params.projectId, materialIds: [params.materialId], session: params.session })).get(String(params.materialId));
+  if (!flow || params.quantity > flow.onSite) return null;
+  const layers = await returnLayers(params);
+  const fromDepot = roundQty(Math.min(params.quantity, flow.fromDepot));
+  const parts: Part[] = [];
+  // The needs served by the loads get their quantity back.
+  const served = await StockMovement.aggregate<{ _id: ObjectIdT; quantity: number }>([
+    { $match: { companyId: params.companyId, projectId: params.projectId, materialId: params.materialId, requirementId: { $ne: null }, idempotencyKey: LOADING_SLIP_KEY } },
+    { $group: { _id: "$requirementId", quantity: { $sum: { $cond: [{ $eq: ["$type", "return"] }, { $multiply: ["$quantity", -1] }, "$quantity"] } } } },
+  ]).session(params.session);
+  const needs = new Map((await needsOf(params)).map((need) => [String(need._id), need.consumedQty ?? 0]));
+  const open = served.map((row) => ({ id: row._id, left: roundQty(Math.min(row.quantity, needs.get(String(row._id)) ?? 0)) })).filter((row) => row.left > 0);
+  for (const layer of takeFromLayers(layers.depot, fromDepot)) {
+    let left = layer.quantity;
+    while (left > 0) {
+      const need = open.find((row) => row.left > 0);
+      const quantity = need ? roundQty(Math.min(left, need.left)) : left;
+      parts.push({ type: "return", quantity, unitCostExclTax: layer.unitCost, origin: "depot", ...(need ? { requirementId: need.id } : {}) });
+      if (need) need.left = roundQty(need.left - quantity);
+      left = roundQty(left - quantity);
+    }
+  }
+  const fromSite = roundQty(params.quantity - fromDepot);
+  if (fromSite > 0) for (const layer of takeFromLayers(layers.site, fromSite)) parts.push({ type: "return", quantity: layer.quantity, unitCostExclTax: layer.unitCost, origin: "site" });
+  return parts;
+}
+
+/** Goods delivered on site for a need and taken back to the depot no longer cover it. */
+async function giveBackSiteQuantity(session: ClientSession, params: { companyId: ObjectIdT; projectId: ObjectIdT; materialId: ObjectIdT; quantity: number }): Promise<void> {
+  let left = roundQty(params.quantity);
+  if (left <= 0) return;
+  const rows = await MaterialRequirement.find({ companyId: params.companyId, projectId: params.projectId, materialId: params.materialId, deletedAt: null, siteQty: { $gt: 0 } })
+    .session(session)
+    .lean<Array<RequirementQuantities & { _id: ObjectIdT }>>();
+  for (const row of rows) {
+    const part = roundQty(Math.min(left, row.siteQty ?? 0));
+    if (part <= 0) break;
+    const siteQty = roundQty((row.siteQty ?? 0) - part);
+    await MaterialRequirement.updateOne({ _id: row._id, companyId: params.companyId }, { $set: { siteQty, status: deriveRequirementStatus({ ...row, siteQty }) } }, { session });
+    left = roundQty(left - part);
+  }
 }
 
 export type CreateLoadingSlipResult = { success: true; item: LoadingSlipView } | HttpFailure;
@@ -108,19 +189,7 @@ export async function createLoadingSlip(params: { companyId: IdLike; projectId: 
       lines.push({ material, quantity: line.quantity, unitInput: "base", packCount: null });
     }
   }
-  // A return can only bring back what the slips took to this project.
-  if (params.input.direction === "return") {
-    const { onSite } = await listLoadingSlips(companyId, projectId);
-    const available = new Map(onSite.map((row) => [row.materialId, row.quantity]));
-    for (const [index, line] of lines.entries()) {
-      if (line.quantity > (available.get(String(line.material._id)) ?? 0)) {
-        return { success: false, status: 409, message: createI18nKey("loadingSlips.validation.returnTooMuch"), field: `lines.${index}.quantity` };
-      }
-    }
-  }
-
   const slipId = new mongoose.Types.ObjectId();
-  const type = params.input.direction === "out" ? "consumption" : "return";
   const note = params.input.note?.trim() || null;
   let slip: SlipRow;
   const crossings: StockCrossing[] = [];
@@ -129,19 +198,30 @@ export async function createLoadingSlip(params: { companyId: IdLike; projectId: 
       crossings.length = 0;
       const last = await LoadingSlip.findOne({ companyId }).sort({ number: -1 }).select("number").session(session).lean<{ number: number } | null>();
       const stored: Array<SlipRow["lines"][number] & { movementId: ObjectIdT }> = [];
+      const movementNote = note ? `BC ${(last?.number ?? 0) + 1} · ${note}`.slice(0, 500) : `BC ${(last?.number ?? 0) + 1}`;
       for (const [index, line] of lines.entries()) {
-        const recorded = await recordMovementInSession(session, {
-          companyId,
-          materialId: line.material._id,
-          type,
-          quantity: line.quantity,
-          projectId,
-          note: note ? `BC ${(last?.number ?? 0) + 1} · ${note}`.slice(0, 500) : `BC ${(last?.number ?? 0) + 1}`,
-          userId: params.actorId,
-          idempotencyKey: `loading-slip:${slipId}:${index}`,
-        });
-        crossings.push({ materialId: line.material._id, before: recorded.before, after: recorded.stock });
-        stored.push({ materialId: line.material._id, name: line.material.name, unit: line.material.unit, quantity: line.quantity, unitInput: line.unitInput, packCount: line.packCount, movementId: recorded.movement._id });
+        const parts =
+          params.input.direction === "out"
+            ? await loadParts({ session, companyId, projectId, materialId: line.material._id, quantity: line.quantity })
+            : await returnParts({ session, companyId, projectId, materialId: line.material._id, quantity: line.quantity });
+        if (!parts) throw new ReturnTooMuch(index);
+        let movementId: ObjectIdT | null = null;
+        for (const [position, part] of parts.entries()) {
+          const recorded = await recordMovementInSession(session, {
+            companyId,
+            materialId: line.material._id,
+            projectId,
+            ...part,
+            note: movementNote,
+            userId: params.actorId,
+            // The first movement of a line keeps the key slips always had.
+            idempotencyKey: `loading-slip:${slipId}:${index}${position > 0 ? `:${position}` : ""}`,
+          });
+          crossings.push({ materialId: line.material._id, before: recorded.before, after: recorded.stock });
+          movementId ??= recorded.movement._id;
+        }
+        if (params.input.direction === "return") await giveBackSiteQuantity(session, { companyId, projectId, materialId: line.material._id, quantity: parts.filter((part) => part.origin === "site").reduce((sum, part) => sum + part.quantity, 0) });
+        stored.push({ materialId: line.material._id, name: line.material.name, unit: line.material.unit, quantity: line.quantity, unitInput: line.unitInput, packCount: line.packCount, movementId: movementId as ObjectIdT });
       }
       const [created] = await LoadingSlip.create(
         [{ _id: slipId, companyId, projectId, number: (last?.number ?? 0) + 1, direction: params.input.direction, lines: stored, note, createdBy: oid(params.actorId) }],
@@ -150,6 +230,7 @@ export async function createLoadingSlip(params: { companyId: IdLike; projectId: 
       return created.toObject() as unknown as SlipRow;
     });
   } catch (error) {
+    if (error instanceof ReturnTooMuch) return { success: false, status: 409, message: createI18nKey("loadingSlips.validation.returnTooMuch"), field: `lines.${error.index}.quantity` };
     if (isLedgerError(error)) {
       const failure = ledgerFailure(error);
       // Name the line whose stock is short (the client reads which product is missing).
