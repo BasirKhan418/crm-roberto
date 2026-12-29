@@ -20,6 +20,8 @@ const AuditLogSchema = new mongoose.Schema(
         "dailyReport",
         // Universal Planning spec (18 Dec 2026): teams.
         "team",
+        // Human resources (29 Dec 2026): employee files and their records.
+        "employee",
         // Client spec 21 Dec 2026 §5.3: supplier price requests.
         "priceRequest"],
       required: true,

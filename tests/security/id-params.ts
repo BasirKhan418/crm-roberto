@@ -312,6 +312,21 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/fleet/[id]/documents/[documentId]": { id: (c) => c.isolation.fleetResource, documentId: (c) => c.isolation.fleetDocument },
   "/api/fleet/[id]/documents/[documentId]/download": { id: (c) => c.isolation.fleetResource, documentId: (c) => c.isolation.fleetDocument },
   "/api/fleet/[id]/documents/upload-url": { id: (c) => c.isolation.fleetResource },
+  // Human resources (client request 29 Dec 2026).
+  "/api/hr/employees/[id]": { id: (c) => c.isolation.employee },
+  "/api/hr/employees/[id]/absences": { id: (c) => c.isolation.employee },
+  "/api/hr/employees/[id]/absences/[absenceId]": { id: (c) => c.isolation.employee, absenceId: (c) => c.isolation.employeeAbsence },
+  "/api/hr/employees/[id]/accidents": { id: (c) => c.isolation.employee },
+  "/api/hr/employees/[id]/accidents/[accidentId]": { id: (c) => c.isolation.employee, accidentId: (c) => c.isolation.employeeAccident },
+  "/api/hr/employees/[id]/credentials": { id: (c) => c.isolation.employee },
+  "/api/hr/employees/[id]/credentials/[credentialId]": { id: (c) => c.isolation.employee, credentialId: (c) => c.isolation.employeeCredential },
+  "/api/hr/employees/[id]/documents": { id: (c) => c.isolation.employee },
+  "/api/hr/employees/[id]/documents/[documentId]": { id: (c) => c.isolation.employee, documentId: (c) => c.isolation.employeeDocument },
+  "/api/hr/employees/[id]/documents/[documentId]/download": { id: (c) => c.isolation.employee, documentId: (c) => c.isolation.employeeDocument },
+  "/api/hr/employees/[id]/documents/upload-url": { id: (c) => c.isolation.employee },
+  "/api/hr/employees/[id]/visits": { id: (c) => c.isolation.employee },
+  "/api/hr/employees/[id]/visits/[visitId]": { id: (c) => c.isolation.employee, visitId: (c) => c.isolation.employeeVisit },
+  "/api/hr/me/documents/[documentId]/download": { documentId: (c) => c.isolation.employeeDocument },
   // end Universal Planning
 };
 

@@ -62,6 +62,8 @@ export const UPLOAD_LIMITS: Record<StorageArea, UploadLimit> = {
   completion: { allowedContentTypes: ["application/pdf", "image/png"], maxBytes: 40 * 1024 * 1024 },
   // Garage sector: vehicle reception reports (PDF + customer signature), written by the server only (private).
   garage: { allowedContentTypes: ["application/pdf", "image/png"], maxBytes: 40 * 1024 * 1024 },
+  // Human resources (29 Dec 2026): employee files (private; downloads through /api/hr/… only, never the documents module).
+  hr: { allowedContentTypes: [...IMAGE_TYPES, "application/pdf", ...OFFICE_TYPES], maxBytes: DEFAULT_MAX_UPLOAD_BYTES },
   // Support requests: screenshots attached to the email sent to FEEDBACK_NOTIFY_EMAILS (private).
   feedback: { allowedContentTypes: ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"], maxBytes: 10 * 1024 * 1024 },
 };

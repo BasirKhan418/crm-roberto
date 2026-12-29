@@ -40,6 +40,8 @@ export type NavEntryKey =
   | 'tickets'
   | 'absences'
   | 'fleet'
+  | 'hr'
+  | 'myHr'
   | 'notes'
   | 'exports'
   | 'settings'
@@ -51,7 +53,7 @@ export const NAV_GROUPS = [
   { key: 'projects', entries: ['construction', 'vehicles', 'projects', 'tenders', 'tasks', 'planning'] },
   { key: 'sales', entries: ['catalogue', 'quotes', 'invoices', 'creditNotes'] },
   { key: 'purchasing', entries: ['materials', 'priceRequests', 'purchaseOrders', 'expenses'] },
-  { key: 'internal', entries: ['documents', 'tickets', 'absences', 'fleet', 'notes', 'exports'] },
+  { key: 'internal', entries: ['documents', 'tickets', 'hr', 'myHr', 'absences', 'fleet', 'notes', 'exports'] },
   { key: 'configuration', entries: ['settings', 'companyProfile'] },
 ] as const satisfies ReadonlyArray<{ key: string; entries: ReadonlyArray<NavEntryKey> }>;
 
@@ -69,7 +71,7 @@ export const GARAGE_NAV_GROUPS = [
   { key: 'sales', entries: ['catalogue', 'quotes', 'invoices', 'creditNotes'] },
   { key: 'purchasing', entries: ['materials', 'tyres', 'priceRequests', 'purchaseOrders', 'expenses'] },
   { key: 'maintenance', entries: ['maintenance', 'inspections', 'customerReminders'] },
-  { key: 'internal', entries: ['documents', 'tickets', 'absences', 'fleet', 'notes', 'exports'] },
+  { key: 'internal', entries: ['documents', 'tickets', 'hr', 'myHr', 'absences', 'fleet', 'notes', 'exports'] },
   { key: 'configuration', entries: ['settings', 'companyProfile'] },
 ] as const satisfies ReadonlyArray<{ key: string; entries: ReadonlyArray<NavEntryKey> }>;
 

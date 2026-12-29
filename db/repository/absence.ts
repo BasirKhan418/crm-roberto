@@ -471,7 +471,8 @@ export async function listAbsences(params: {
   await ConnectDb();
   const companyId = oid(params.companyId);
   const query = params.query;
-  const match: Record<string, unknown> = { companyId };
+  // Absences of employees without an account stay in their HR file.
+  const match: Record<string, unknown> = { companyId, userId: { $ne: null } };
   if (query.scope === "mine") match.userId = oid(params.actor.userId);
   else if (query.userId) match.userId = oid(query.userId);
   if (query.status) match.status = query.status;

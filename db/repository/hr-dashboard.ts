@@ -1,0 +1,80 @@
+/** Human resources (29 Dec 2026): the HR dashboard, computed when opened. Health and accidents only with hrConfidential:view. Server-only. */
+import mongoose from "mongoose";
+
+import ConnectDb from "@/db/connectDb";
+import Employee from "@/db/models/Employee";
+import EmployeeCredential from "@/db/models/EmployeeCredential";
+import EmployeeHealthVisit from "@/db/models/EmployeeHealthVisit";
+import WorkplaceAccident from "@/db/models/WorkplaceAccident";
+import { absentToday, dayOrNull, membersWithoutFile } from "@/db/repository/hr-employee";
+import { businessToday } from "@/lib/calendar/view";
+import { CONTRACT_TYPES, daysBetween, fullName, type AccidentStatus, type ContractType, type CredentialKind, type CredentialStatus, type VisitStatus } from "@/lib/hr/constants";
+import { collectHrDeadlines } from "@/lib/hr/deadlines";
+import type { HrDashboard } from "@/lib/hr/types";
+
+type ObjectIdT = mongoose.Types.ObjectId;
+const LIMIT = 5000;
+const BIRTHDAY_DAYS = 30;
+
+/** The next birthday on or after `today` (29 February is kept on 28 February in ordinary years). */
+export function nextBirthday(birthDate: string, today: string): string {
+  const inYear = (year: number) => {
+    const monthDay = birthDate.slice(5);
+    const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    return `${year}-${monthDay === "02-29" && !leap ? "02-28" : monthDay}`;
+  };
+  const year = Number(today.slice(0, 4));
+  return inYear(year) >= today ? inYear(year) : inYear(year + 1);
+}
+
+export async function getHrDashboard(params: { companyId: ObjectIdT; confidential: boolean; today?: string }): Promise<HrDashboard> {
+  await ConnectDb();
+  const { companyId, confidential } = params;
+  const today = params.today ?? businessToday();
+  type Row = { _id: ObjectIdT; userId?: ObjectIdT | null; firstName: string; lastName?: string; departmentKey?: string | null; contractType: ContractType; birthDate?: Date | null; trialEndDate?: Date | null; contractEndDate?: Date | null };
+  const [rows, credentials, visits, accidents, members] = await Promise.all([
+    Employee.find({ companyId, leftAt: null }).select("_id userId firstName lastName departmentKey contractType birthDate trialEndDate contractEndDate").limit(LIMIT).lean<Row[]>(),
+    EmployeeCredential.find({ companyId }).select("_id employeeId kind status title obtainedOn expiresOn leadDays").limit(LIMIT * 4).lean<Array<{ _id: ObjectIdT; employeeId: ObjectIdT; kind: CredentialKind; status: CredentialStatus; title: string; obtainedOn?: Date | null; expiresOn?: Date | null; leadDays: number }>>(),
+    confidential ? EmployeeHealthVisit.find({ companyId, status: { $in: ["planned", "done"] } }).select("_id employeeId status visitDate nextDueDate").limit(LIMIT * 4).lean<Array<{ _id: ObjectIdT; employeeId: ObjectIdT; status: VisitStatus; visitDate: Date; nextDueDate?: Date | null }>>() : [],
+    confidential ? WorkplaceAccident.find({ companyId, status: "reported" }).select("_id employeeId status occurredOn").limit(LIMIT).lean<Array<{ _id: ObjectIdT; employeeId: ObjectIdT; status: AccidentStatus; occurredOn: Date }>>() : [],
+    membersWithoutFile(companyId),
+  ]);
+  const away = await absentToday(companyId, rows, today);
+  const names = new Map(rows.map((row) => [String(row._id), fullName(row)]));
+
+  const deadlines = collectHrDeadlines({
+    today,
+    employees: rows.map((row) => ({ _id: String(row._id), trialEndDate: dayOrNull(row.trialEndDate), contractEndDate: dayOrNull(row.contractEndDate) })),
+    credentials: credentials.map((row) => ({ ...row, _id: String(row._id), employeeId: String(row.employeeId), obtainedOn: dayOrNull(row.obtainedOn), expiresOn: dayOrNull(row.expiresOn) })),
+    visits: visits.map((row) => ({ ...row, _id: String(row._id), employeeId: String(row.employeeId), visitDate: dayOrNull(row.visitDate) as string, nextDueDate: dayOrNull(row.nextDueDate) })),
+    accidents: accidents.map((row) => ({ ...row, _id: String(row._id), employeeId: String(row.employeeId), occurredOn: dayOrNull(row.occurredOn) as string })),
+  }).map((row) => ({ ...row, employeeName: names.get(row.employeeId) ?? "" }));
+
+  const isCredential = (kind: string) => kind === "qualification" || kind === "training" || kind === "driving_licence";
+  const count = (test: (row: (typeof deadlines)[number]) => boolean) => deadlines.filter(test).length;
+  const departments = new Map<string | null, number>();
+  for (const row of rows) departments.set(row.departmentKey ?? null, (departments.get(row.departmentKey ?? null) ?? 0) + 1);
+
+  return {
+    counts: {
+      active: rows.length,
+      onLeave: away.size,
+      toRenew: count((row) => isCredential(row.kind) && row.state === "due"),
+      expired: count((row) => isCredential(row.kind) && row.state === "overdue"),
+      withoutAccount: rows.filter((row) => !row.userId).length,
+      visits: confidential ? count((row) => row.kind === "visit" || row.kind === "next_visit") : null,
+      accidentsToDeclare: confidential ? count((row) => row.kind === "accident") : null,
+      membersWithoutFile: members.length,
+    },
+    deadlines: deadlines.slice(0, 200),
+    onLeave: [...away].map(([employeeId, absence]) => ({ employeeId, name: names.get(employeeId) ?? "", ...absence })).sort((a, b) => a.name.localeCompare(b.name)),
+    // Day and month only: the year of birth is not on the dashboard.
+    birthdays: rows
+      .filter((row) => row.birthDate)
+      .map((row) => ({ employeeId: String(row._id), name: fullName(row), day: nextBirthday(dayOrNull(row.birthDate) as string, today) }))
+      .filter((row) => daysBetween(today, row.day) <= BIRTHDAY_DAYS)
+      .sort((a, b) => a.day.localeCompare(b.day)),
+    departments: [...departments].map(([key, total]) => ({ key, count: total })).sort((a, b) => b.count - a.count),
+    contracts: CONTRACT_TYPES.map((type) => ({ type, count: rows.filter((row) => row.contractType === type).length })).filter((row) => row.count > 0),
+  };
+}

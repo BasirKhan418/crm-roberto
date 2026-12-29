@@ -49,6 +49,9 @@ export const PROTECTED_ROUTE_PREFIXES = [
   '/field',
   // Fleet & equipment (client request 18 Dec 2026).
   '/fleet',
+  // Human resources (29 Dec 2026): employee files and one's own file.
+  '/hr',
+  '/my-hr',
   // M06: materials catalogue and purchase orders.
   '/materials',
   '/purchase-orders',

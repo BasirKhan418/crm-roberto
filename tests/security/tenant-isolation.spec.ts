@@ -224,6 +224,18 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   // Fleet & equipment (spec 18 Dec 2026): valid bodies, so the answer comes from the resource lookup, not the validation.
   "POST /api/fleet/[id]/documents/upload-url": { fileName: "registration.pdf", mimeType: "application/pdf", size: 1024 },
   "POST /api/fleet/[id]/documents": { storageKey: `companies/${beta.id}/fleet/2026/12/00000000-0000-4000-8000-000000000000-registration.pdf`, fileName: "registration.pdf", mimeType: "application/pdf" },
+  // Human resources (29 Dec 2026): valid bodies, so the answer comes from the employee lookup, not the validation.
+  "PATCH /api/hr/employees/[id]": { jobTitle: "Cross-company edit" },
+  "POST /api/hr/employees/[id]/absences": { type: "holiday", startDate: "2027-03-01", endDate: "2027-03-02" },
+  "POST /api/hr/employees/[id]/credentials": { kind: "qualification", title: "Cross-company entry" },
+  "PUT /api/hr/employees/[id]/credentials/[credentialId]": { kind: "qualification", title: "Cross-company entry" },
+  "POST /api/hr/employees/[id]/visits": { kind: "periodic", visitDate: "2027-03-01" },
+  "PUT /api/hr/employees/[id]/visits/[visitId]": { kind: "periodic", visitDate: "2027-03-01" },
+  "POST /api/hr/employees/[id]/accidents": { occurredOn: "2026-12-01", description: "Cross-company entry" },
+  "PUT /api/hr/employees/[id]/accidents/[accidentId]": { occurredOn: "2026-12-01", description: "Cross-company entry" },
+  "POST /api/hr/employees/[id]/documents/upload-url": { fileName: "contract.pdf", mimeType: "application/pdf", size: 1024 },
+  "POST /api/hr/employees/[id]/documents": { storageKey: `companies/${beta.id}/hr/2026/12/00000000-0000-4000-8000-000000000000-contract.pdf`, fileName: "contract.pdf", mimeType: "application/pdf" },
+  "PATCH /api/hr/employees/[id]/documents/[documentId]": { name: "Cross-company rename" },
   "POST /api/expenses/[id]/attachments": {
     attachment: {
       originalName: "receipt.pdf",

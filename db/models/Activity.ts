@@ -115,13 +115,18 @@ const ActivityLogSchema = new mongoose.Schema(
         "bank_guarantee_expiry",
         "stock_below_threshold",
         "materials_arrived",
+        // Human resources (append only)
+        "hr_deadline",
+        "hr_profile_updated",
+        "hr_document_submitted",
+        "hr_accident_reported",
       ],
     },
 
     entityType: {
       type: String,
       // M03 appends project, task, calendar.
-      enum: ["client", "supplier", "note", "product", "quote", "invoice", "reminder", "recurrence", "ticket", "project", "task", "calendar", "assignment", "absence", "checklist", "material", "purchaseOrder", "media", "thread", "progress", "amendment", "invoiceSchedule", "completionReport", "subscription", "vehicle", "fleet", "tender", "document", "clientReport", "priceRequest"],
+      enum: ["client", "supplier", "note", "product", "quote", "invoice", "reminder", "recurrence", "ticket", "project", "task", "calendar", "assignment", "absence", "checklist", "material", "purchaseOrder", "media", "thread", "progress", "amendment", "invoiceSchedule", "completionReport", "subscription", "vehicle", "fleet", "tender", "document", "clientReport", "priceRequest", "employee"],
       required: true,
     },
 

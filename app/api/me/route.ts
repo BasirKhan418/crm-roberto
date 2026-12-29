@@ -18,6 +18,7 @@ import { moveToAnotherCompany } from "@/lib/session";
 import checkMe from "@/utils/middlewares/checkMe";
 import ConnectDbForTrial from "@/db/connectDb";
 import CompanyRegistration from "@/db/models/CompanyRegistration";
+import { hasLinkedEmployee } from "@/db/repository/hr-employee";
 import { loadCompanyTrial } from "@/db/repository/trial";
 import { trialDaysLeft, trialPhase } from "@/lib/trial/config";
 
@@ -194,6 +195,8 @@ export async function GET(request: NextRequest) {
             "planning",
             "absences",
             "checklists",
+            "hr",
+            "hrConfidential",
         ];
 
         const [modulePermissionEntries, terminology] = await Promise.all([
@@ -209,11 +212,13 @@ export async function GET(request: NextRequest) {
             ),
             terminologyFor(me.user.companyId),
         ]);
-        const [trial, dashboardWidgets, signupPrefill, industry] = await Promise.all([
+        const [trial, dashboardWidgets, signupPrefill, industry, hasEmployeeFile] = await Promise.all([
             trialFor(me.user.companyId),
             dashboardWidgetsFor(me.user.companyId),
             signupPrefillFor(me.user.companyId, (me.user as { isOnboardingComplete?: boolean }).isOnboardingComplete),
             industryFor(me.user.companyId),
+            // Human resources (29 Dec 2026): opens « My HR space » in the menu.
+            hasLinkedEmployee(me.user.companyId, String((me.user as { id?: string }).id ?? "")),
         ]);
         const modulePermissions = Object.fromEntries(modulePermissionEntries) as ModulePermissionsMap;
         // Client spec 21 Dec 2026 §3.4: « voir les prix » switched off for this user → no project money in the UI either.
@@ -235,6 +240,7 @@ export async function GET(request: NextRequest) {
                 dashboardWidgets,
                 industryKey: industry.industryKey,
                 industryModules: industry.industryModules,
+                hasEmployeeFile,
                 ...(signupPrefill ? { signupPrefill } : {}),
             },
         });

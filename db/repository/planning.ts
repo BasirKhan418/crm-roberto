@@ -112,7 +112,7 @@ export async function loadPlanning(params: {
     ProjectAssignment.find({ companyId, startDate: { $lte: dayToDate(windowEnd) }, endDate: { $gte: dayToDate(windowStart) }, deletedAt: null })
       .select("_id projectId userId role startDate endDate")
       .lean<Array<{ _id: ObjectIdT; projectId: ObjectIdT; userId: ObjectIdT; role: AssignmentRole; startDate: Date; endDate: Date }>>(),
-    AbsenceRequest.find({ companyId, status: { $in: ["pending", "approved"] }, startDate: { $lte: dayToDate(windowEnd) }, endDate: { $gte: dayToDate(windowStart) } })
+    AbsenceRequest.find({ companyId, userId: { $ne: null }, status: { $in: ["pending", "approved"] }, startDate: { $lte: dayToDate(windowEnd) }, endDate: { $gte: dayToDate(windowStart) } })
       .select("_id userId type status startDate endDate halfDayStart halfDayEnd")
       .lean<Array<{ _id: ObjectIdT; userId: ObjectIdT; type: string; status: "pending" | "approved"; startDate: Date; endDate: Date; halfDayStart?: boolean; halfDayEnd?: boolean }>>(),
     User.find(plannableUserFilter(companyId)).select("_id name jobTitle").sort({ name: 1, _id: 1 }).limit(1000).lean<Array<{ _id: ObjectIdT; name: string; jobTitle?: string | null }>>(),

@@ -28,6 +28,7 @@ import { timeUntil, timeUntilTexts } from "@/lib/calendar/time-until";
 import { sendCalendarReminder } from "@/lib/email";
 import { runEtancheitePasses } from "@/lib/etancheite/daily-passes";
 import { runFleetDeadlinePass } from "@/lib/fleet/deadline-pass";
+import { runHrDeadlinePass } from "@/lib/hr/deadline-pass";
 import { runVehicleReminderPass } from "@/lib/vehicles/reminder-pass";
 import { translate } from "@/lib/i18n/messages";
 import { OPEN_TASK_STATUSES } from "@/lib/tasks/constants";
@@ -45,6 +46,7 @@ export type CalendarReminderTotals = {
   overdue: number;
   vehicleReminders?: number;
   fleetDeadlines?: number;
+  hrDeadlines?: number;
   // Client spec 21 Dec 2026: counts of the waterproofing reminder passes (lib/etancheite/daily-passes.ts).
   etancheite?: Record<string, number>;
   failed: number;
@@ -273,6 +275,10 @@ export async function runCalendarReminderPass(now: Date = new Date()): Promise<C
     const fleet = await runFleetDeadlinePass(now);
     totals.fleetDeadlines = fleet.notified;
     totals.failed += fleet.failed;
+    // Human resources (29 Dec 2026): qualifications, health appointments, trial periods and contracts.
+    const hr = await runHrDeadlinePass(now);
+    totals.hrDeadlines = hr.notified;
+    totals.failed += hr.failed;
     // Client spec 21 Dec 2026: tender deadlines, company documents, client reports, retention, site sheets…
     const etancheite = await runEtancheitePasses(now);
     totals.etancheite = etancheite;

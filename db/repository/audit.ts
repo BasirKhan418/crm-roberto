@@ -110,7 +110,9 @@ export type AuditEntity =
   | "dailyReport"
   | "team"
   // Client spec 21 Dec 2026 §5.3
-  | "priceRequest";
+  | "priceRequest"
+  // Human resources (29 Dec 2026)
+  | "employee";
 
 type AuditSource = "ui" | "api" | "system";
 

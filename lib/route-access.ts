@@ -151,6 +151,14 @@ export function canAccessCrmPath(
     return isFeatureEnabled(featureFlags, "businessCenter") && hasModuleActionAccess({ role, modulePermissions, moduleKey: "planning", action: "view" });
   }
 
+  // Human resources (29 Dec 2026), every sector: Business Center AND hr:view; /my-hr is the person's own file (self API).
+  if (matchesRoutePrefix(pathname, "/hr")) {
+    return isFeatureEnabled(featureFlags, "businessCenter") && hasModuleActionAccess({ role, modulePermissions, moduleKey: "hr", action: "view" });
+  }
+  if (matchesRoutePrefix(pathname, "/my-hr")) {
+    return isFeatureEnabled(featureFlags, "businessCenter");
+  }
+
   // M05/F2: team absences (my requests + team requests): Business Center AND absences:view (Universal Planning §3, every sector).
   if (matchesRoutePrefix(pathname, "/team")) {
     return isFeatureEnabled(featureFlags, "businessCenter") && hasModuleActionAccess({ role, modulePermissions, moduleKey: "absences", action: "view" });
@@ -272,6 +280,8 @@ const NAV_PATH_MODULES: ReadonlyArray<readonly [string, string]> = [
   ["/planning", "businessCenter"],
   ["/team", "businessCenter"],
   ["/fleet", "businessCenter"],
+  ["/hr", "businessCenter"],
+  ["/my-hr", "businessCenter"],
   ["/materials", "construction"],
   ["/purchase-orders", "construction"],
   ["/projects", "businessCenter"],

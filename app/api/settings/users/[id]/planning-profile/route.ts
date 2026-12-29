@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { NextRequest, NextResponse } from "next/server";
 
 import ConnectDb from "@/db/connectDb";
+import Employee from "@/db/models/Employee";
 import User from "@/db/models/User";
 import { recordAuditLog } from "@/db/repository/audit";
 import { createI18nKey } from "@/lib/i18n/messages";
@@ -37,6 +38,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     if (parsed.data.birthDate !== undefined) set.birthDate = parsed.data.birthDate ? new Date(`${parsed.data.birthDate}T00:00:00Z`) : null;
     if (Object.keys(set).length > 0) {
       await User.updateOne(filter, { $set: set });
+      // Human resources (29 Dec 2026): the job title and department of the linked employee file follow. Not the birth date.
+      const shared = Object.fromEntries(Object.entries(set).filter(([key]) => key !== "birthDate"));
+      if (Object.keys(shared).length > 0) await Employee.updateOne({ companyId: auth.companyObjectId, userId: filter._id }, { $set: shared });
       await recordAuditLog({
         entityType: "user",
         entityId: id,

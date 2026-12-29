@@ -91,6 +91,11 @@ import Ticket from "@/db/models/Ticket";
 import TicketAttachment from "@/db/models/TicketAttachment";
 import TicketMessage from "@/db/models/TicketMessage";
 import TimeEntry from "@/db/models/TimeEntry";
+import Employee from "@/db/models/Employee";
+import EmployeeCredential from "@/db/models/EmployeeCredential";
+import EmployeeDocument from "@/db/models/EmployeeDocument";
+import EmployeeHealthVisit from "@/db/models/EmployeeHealthVisit";
+import WorkplaceAccident from "@/db/models/WorkplaceAccident";
 import TrialUsage from "@/db/models/TrialUsage";
 import UsageCounter from "@/db/models/UsageCounter";
 import User from "@/db/models/User";
@@ -115,6 +120,12 @@ function entry(model: AnyModel, omitFields?: string[]): TenantCollectionEntry {
 /** Every exported tenant collection, filtered by `{ companyId }` (alphabetical by model name). */
 export const TENANT_COLLECTIONS: TenantCollectionEntry[] = [
   entry(AbsenceRequest),
+  // Human resources (29 Dec 2026)
+  entry(Employee),
+  entry(EmployeeCredential),
+  entry(EmployeeDocument),
+  entry(EmployeeHealthVisit),
+  entry(WorkplaceAccident),
   entry(ActivityLog),
   entry(Amendment),
   entry(AuditLog),

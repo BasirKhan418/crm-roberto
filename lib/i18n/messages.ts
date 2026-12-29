@@ -13,6 +13,7 @@ import { vehicleMessages } from './vehicle-messages';
 import { garageMessages } from './garage-messages';
 import { agendaPlanningMessages } from './agenda-planning-messages';
 import { fleetMessages } from './fleet-messages';
+import { hrMessages } from './hr-messages';
 import { etancheiteMessages } from './etancheite-messages';
 import { dailyReportMessages } from './daily-report-messages';
 import { platformMessages } from './platform-messages';
@@ -310,6 +311,10 @@ const messages = {
         bank_guarantee_expiry: 'Bank guarantee expires soon',
         stock_below_threshold: 'Stock below the minimum',
         materials_arrived: 'Materials arrived',
+        hr_deadline: 'HR date to follow',
+        hr_profile_updated: 'Employee details changed',
+        hr_document_submitted: 'Employee document received',
+        hr_accident_reported: 'Workplace accident reported',
         client_created: 'Client added',
         client_updated: 'Client updated',
         client_deleted: 'Client removed',
@@ -888,6 +893,7 @@ const messages = {
     ...garageMessages.en,
     ...agendaPlanningMessages.en,
     ...fleetMessages.en,
+    ...hrMessages.en,
     ...etancheiteMessages.en,
     ...dailyReportMessages.en,
     ...platformMessages.en,
@@ -1180,6 +1186,10 @@ const messages = {
         bank_guarantee_expiry: 'Garantie bancaire bientôt expirée',
         stock_below_threshold: 'Stock sous le seuil minimum',
         materials_arrived: 'Matériaux arrivés',
+        hr_deadline: 'Échéance RH à suivre',
+        hr_profile_updated: 'Coordonnées d’un employé modifiées',
+        hr_document_submitted: 'Document d’un employé reçu',
+        hr_accident_reported: 'Accident du travail signalé',
         client_created: 'Client ajouté',
         client_updated: 'Client mis à jour',
         client_deleted: 'Client supprimé',
@@ -1758,6 +1768,7 @@ const messages = {
     ...garageMessages.fr,
     ...agendaPlanningMessages.fr,
     ...fleetMessages.fr,
+    ...hrMessages.fr,
     ...etancheiteMessages.fr,
     ...dailyReportMessages.fr,
     ...platformMessages.fr,

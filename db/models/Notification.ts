@@ -62,6 +62,11 @@ export const NOTIFICATION_TYPES = [
   'bank_guarantee_expiry',
   'stock_below_threshold',
   'materials_arrived',
+  // Human resources (29 Dec 2026): dates to follow, own details changed, file sent, accident reported (append only).
+  'hr_deadline',
+  'hr_profile_updated',
+  'hr_document_submitted',
+  'hr_accident_reported',
 ] as const;
 
 const NotificationSchema = new mongoose.Schema(

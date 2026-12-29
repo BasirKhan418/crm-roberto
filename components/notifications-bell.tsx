@@ -162,7 +162,7 @@ function buildActivityPath(item: ActivityItem): string | null {
   }
 
   // Client spec 21 Dec 2026: tenders, company documents, client reports and price requests open metadata.link.
-  if (item.entityType === 'tender' || item.entityType === 'document' || item.entityType === 'clientReport' || item.entityType === 'priceRequest') {
+  if (item.entityType === 'tender' || item.entityType === 'document' || item.entityType === 'clientReport' || item.entityType === 'priceRequest' || item.entityType === 'employee') {
     const link = item.metadata?.link;
     return typeof link === 'string' && link.startsWith('/') && !link.startsWith('//') ? link : null;
   }

@@ -33,6 +33,8 @@ interface AuthUser {
   industryKey?: string | null;
   /** Industry template moduleKeys: capabilities such as "vehicles", "fieldService" (lib/industry/modules.ts). */
   industryModules?: string[];
+  /** Human resources (29 Dec 2026): an employee file is linked to this account (« My HR space »). */
+  hasEmployeeFile?: boolean;
   /** Universal free trial (null / absent = the company never had it). */
   trial?: { phase: 'active' | 'expired' | 'converted'; endsAt: string; daysLeft: number; retentionEndsAt: string | null } | null;
 }

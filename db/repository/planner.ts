@@ -95,7 +95,7 @@ export async function loadPlanningBoard(params: {
           batchId?: string | null;
         }>
       >(),
-    AbsenceRequest.find({ companyId, status: { $in: ["pending", "approved"] }, startDate: { $lte: dayToDate(to) }, endDate: { $gte: dayToDate(from) } })
+    AbsenceRequest.find({ companyId, userId: { $ne: null }, status: { $in: ["pending", "approved"] }, startDate: { $lte: dayToDate(to) }, endDate: { $gte: dayToDate(from) } })
       .select("_id userId type status startDate endDate halfDayStart halfDayEnd")
       .limit(3000)
       .lean<Array<{ _id: ObjectIdT; userId: ObjectIdT; type: string; status: "pending" | "approved"; startDate: Date; endDate: Date; halfDayStart?: boolean; halfDayEnd?: boolean }>>(),

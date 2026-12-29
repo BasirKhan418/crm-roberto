@@ -340,7 +340,7 @@ export async function workshopAvailability(params: {
   const [projects, events, absences] = await Promise.all([
     Project.find(projectFilter).select("number name supervisorId teamUserIds vehicleSnapshot.plate repairOrder").limit(500).lean<ProjectBusyDoc[]>(),
     CalendarEvent.find(eventFilter).select("title start end attendeeUserIds resourceId resourceIds").limit(500).lean<EventBusyDoc[]>(),
-    AbsenceRequest.find({ companyId, status: "approved", startDate: { $lte: to }, endDate: { $gte: new Date(from.getTime() - 24 * HOUR) } })
+    AbsenceRequest.find({ companyId, userId: { $ne: null }, status: "approved", startDate: { $lte: to }, endDate: { $gte: new Date(from.getTime() - 24 * HOUR) } })
       .select("userId startDate endDate")
       .limit(500)
       .lean<AbsenceBusyDoc[]>(),

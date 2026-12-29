@@ -36,6 +36,8 @@ export type ConstructionNotificationType = Extract<
   // Client spec 21 Dec 2026
   | "tender_deadline" | "company_document_expiry" | "client_report_due" | "progress_overrun" | "retention_release_due" | "bank_guarantee_expiry"
   | "stock_below_threshold" | "materials_arrived"
+  // Human resources
+  | "hr_deadline" | "hr_profile_updated" | "hr_document_submitted" | "hr_accident_reported"
 >;
 
 export type NotifyRecipient = { _id: ObjectIdT; name?: string | null; email?: string | null; locale?: string | null; notificationPrefs?: { push?: boolean; email?: boolean; sms?: boolean } | null };
@@ -56,7 +58,9 @@ export type NotifyInput = {
     // Fleet & equipment: deadline reminders (bell opens the resource page)
     | "fleet"
     // Client spec 21 Dec 2026: the bell opens metadata.link
-    | "tender" | "document" | "clientReport" | "priceRequest";
+    | "tender" | "document" | "clientReport" | "priceRequest"
+    // Human resources: the bell opens metadata.link (the file for HR, their own page for the employee)
+    | "employee";
   entityId: ObjectIdT | string;
   entityName: string;
   metadata?: Record<string, unknown>;

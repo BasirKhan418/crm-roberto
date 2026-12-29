@@ -43,6 +43,9 @@ export const ROLE_MATRIX_MODULES = [
   "completion",
   // M08 construction dashboard (00-GROUND-RULES §4.1)
   "constructionDashboard",
+  // Human resources (29 Dec 2026): employee files, and their confidential part
+  "hr",
+  "hrConfidential",
 ] as const;
 export type RoleMatrixModuleKey = (typeof ROLE_MATRIX_MODULES)[number];
 

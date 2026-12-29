@@ -61,7 +61,7 @@ describe("M09/B1 module catalogue", () => {
   // Universal Planning spec (18 Dec 2026) §6: every sector plans and records absences, so planning and absences moved
   // from the construction licence to the Business Center.
   it("keeps the M03–M08 module keys under their feature (construction lists the M08 dashboard)", () => {
-    expect(catalogueModule("businessCenter")?.moduleKeys).toEqual(["projects", "tasks", "calendar", "documents", "projectFinancials", "planning", "absences"]);
+    expect(catalogueModule("businessCenter")?.moduleKeys).toEqual(["projects", "tasks", "calendar", "documents", "projectFinancials", "planning", "absences", "hr", "hrConfidential"]);
     expect(catalogueModule("construction")?.moduleKeys).not.toEqual(expect.arrayContaining(["planning"]));
     expect(catalogueModule("construction")?.moduleKeys).not.toEqual(expect.arrayContaining(["absences"]));
     expect(catalogueModule("construction")?.moduleKeys).toEqual(

@@ -12,7 +12,9 @@ const ObjectId = mongoose.Schema.Types.ObjectId;
 const AbsenceRequestSchema = new mongoose.Schema(
   {
     companyId: { type: ObjectId, ref: "Company", required: true, index: true },
-    userId: { type: ObjectId, ref: "User", required: true },
+    /** Null only for an employee without a user account (employeeId): kept in the HR file, set once it is linked. */
+    userId: { type: ObjectId, ref: "User", default: null, required: function (this: { employeeId?: unknown }) { return !this.employeeId; } },
+    employeeId: { type: ObjectId, ref: "Employee", default: null },
     type: { type: String, enum: ABSENCE_TYPES, required: true },
     startDate: { type: Date, required: true },
     endDate: { type: Date, required: true },
@@ -37,6 +39,7 @@ const AbsenceRequestSchema = new mongoose.Schema(
 
 AbsenceRequestSchema.index({ companyId: 1, userId: 1, startDate: 1 });
 AbsenceRequestSchema.index({ companyId: 1, status: 1, startDate: 1 });
+AbsenceRequestSchema.index({ companyId: 1, employeeId: 1, startDate: 1 }, { partialFilterExpression: { employeeId: { $type: "objectId" } } });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const AbsenceRequest: Model<any> = mongoose.models.AbsenceRequest || mongoose.model("AbsenceRequest", AbsenceRequestSchema);

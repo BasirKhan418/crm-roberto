@@ -334,7 +334,7 @@ async function absenceItems(ctx: Ctx): Promise<CalendarItem[]> {
     // Stored at 00:00 UTC of its last day, an absence still covers that whole day.
     endDate: { $gte: new Date(ctx.from.getTime() - DAY_MS) },
   };
-  if (ctx.filterUserId) filter.userId = new mongoose.Types.ObjectId(ctx.filterUserId);
+  filter.userId = ctx.filterUserId ? new mongoose.Types.ObjectId(ctx.filterUserId) : { $ne: null };
   const rows = await AbsenceRequest.find(filter)
     .sort({ startDate: 1 })
     .limit(SOURCE_LIMIT)

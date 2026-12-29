@@ -25,7 +25,7 @@ import { DOCUMENT_HASH_MAX_BYTES, MAX_DOCUMENT_VERSIONS, fileNameFromStorageKey,
 import { createI18nKey } from "@/lib/i18n/messages";
 import { projectReadOnlyFailure, projectWriteFailure } from "@/lib/projects/write-guard";
 import { DEFAULT_PRESIGN_EXPIRES_SECONDS, getStorageDriver } from "@/lib/storage/driver";
-import { buildCompanyStorageKey, isCompanyStorageKey } from "@/lib/storage/keys";
+import { buildCompanyStorageKey, isCompanyStorageKey, type StorageArea } from "@/lib/storage/keys";
 import { validateUpload } from "@/lib/storage/limits";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
@@ -257,9 +257,12 @@ export async function inspectUploadedObject(params: {
   storageKey: string;
   fileName?: string;
   mimeType?: string;
+  /** Another private area with the same checks (HR files). */
+  area?: StorageArea;
 }): Promise<{ ok: true; version: StoredVersion } | { ok: false; failure: Failure }> {
   const key = params.storageKey;
-  if (!isCompanyStorageKey({ companyId: params.companyId, key, area: "documents" })) {
+  const area = params.area ?? "documents";
+  if (!isCompanyStorageKey({ companyId: params.companyId, key, area })) {
     return { ok: false, failure: fail(400, "documents.invalidStorageKey", "storageKey") };
   }
   if (await DocumentModel.exists({ companyId: params.companyId, "versions.storageKey": key })) {
@@ -281,7 +284,7 @@ export async function inspectUploadedObject(params: {
 
   const fileName = (params.fileName ?? fileNameFromStorageKey(key)).trim() || "file";
   const mimeType = (params.mimeType ?? guessMimeType(fileName) ?? "").toLowerCase();
-  const check = validateUpload({ area: "documents", contentType: mimeType, sizeBytes: hashed.size });
+  const check = validateUpload({ area, contentType: mimeType, sizeBytes: hashed.size });
   if (!check.ok) return { ok: false, failure: { success: false, status: 400, message: check.message, field: check.reason === "content_type" ? "mimeType" : "storageKey" } };
   return { ok: true, version: { storageKey: key, fileName, mimeType, size: hashed.size, sha256: hashed.sha256 } };
 }

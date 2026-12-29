@@ -19,7 +19,7 @@ import {
 import { useOpenFeedback } from "@/components/feedback/feedback-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { WorkspaceSwitcher } from "@/components/workspace-switcher"
-import { ActivityIcon, ForkliftIcon, BadgeCheckIcon, BellRingIcon, ClipboardPenIcon, FileQuestionIcon, ScaleIcon, ScanSearchIcon, BoxesIcon, Building2Icon, CarFrontIcon, ChevronRightIcon, LifeBuoyIcon, CalendarIcon, CalendarClockIcon, CalendarOffIcon, ClipboardCheckIcon, CalendarRangeIcon, ClipboardListIcon, CompassIcon, DiscIcon, DraftingCompassIcon, HandshakeIcon, HardHatIcon, KeyRoundIcon, SearchCheckIcon, ShieldCheckIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FileMinusIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LandmarkIcon, LayoutDashboardIcon, LayoutGridIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, ShieldAlertIcon, SunriseIcon, TruckIcon, UserPlusIcon, UsersIcon, WalletCardsIcon, WrenchIcon } from "lucide-react"
+import { ActivityIcon, ForkliftIcon, BadgeCheckIcon, BellRingIcon, ClipboardPenIcon, FileQuestionIcon, ScaleIcon, ScanSearchIcon, BoxesIcon, Building2Icon, CarFrontIcon, ChevronRightIcon, LifeBuoyIcon, CalendarIcon, CalendarClockIcon, CalendarOffIcon, ClipboardCheckIcon, CalendarRangeIcon, ClipboardListIcon, CompassIcon, DiscIcon, DraftingCompassIcon, HandshakeIcon, HardHatIcon, IdCardIcon, CircleUserRoundIcon, KeyRoundIcon, SearchCheckIcon, ShieldCheckIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FileMinusIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LandmarkIcon, LayoutDashboardIcon, LayoutGridIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, ShieldAlertIcon, SunriseIcon, TruckIcon, UserPlusIcon, UsersIcon, WalletCardsIcon, WrenchIcon } from "lucide-react"
 import { useLocale } from "@/components/providers/locale-provider"
 import { useAuthMe } from "@/hooks/useAuthMe"
 import { canAccessCrmPath, getSettingsLandingPath, isNavPathHidden } from "@/lib/route-access"
@@ -81,6 +81,8 @@ const ICONS: Record<NavEntryKey, React.ReactNode> = {
   tickets: <MessageSquareIcon />,
   absences: <CalendarOffIcon />,
   fleet: <ForkliftIcon />,
+  hr: <IdCardIcon />,
+  myHr: <CircleUserRoundIcon />,
   notes: <NotebookPenIcon />,
   exports: <FileDownIcon />,
   settings: <SettingsIcon />,
@@ -114,6 +116,9 @@ const PATH_ENTRIES: ReadonlyArray<{ key: NavEntryKey; url: string }> = [
   { key: "absences", url: "/team/absences" },
   // Fleet & equipment (client request 18 Dec 2026): every sector, planning:view.
   { key: "fleet", url: "/fleet" },
+  // Human resources (29 Dec 2026): every sector; « My HR space » once an employee file is linked to the account.
+  { key: "hr", url: "/hr" },
+  { key: "myHr", url: "/my-hr" },
   { key: "quotes", url: "/quotes" },
   { key: "invoices", url: "/invoices" },
   // Client report 16 Dec 2026: every credit note in one place.
@@ -195,6 +200,8 @@ const sidebarMessages = {
       planning: "Planning",
       absences: "Absences",
       fleet: "Fleet & equipment",
+      hr: "Human resources",
+      myHr: "My HR space",
       quotes: "Quotes",
       notes: "Notes",
       expenses: "Expenses",
@@ -234,6 +241,8 @@ const sidebarMessages = {
       planning: "Planning",
       absences: "Absences",
       fleet: "Flotte & matériel",
+      hr: "Ressources humaines",
+      myHr: "Mon espace RH",
       quotes: "Devis",
       notes: "Notes",
       expenses: "Dépenses",
@@ -309,6 +318,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     // Workshop lists of repair orders: the construction module too (repair orders are construction projects).
     if ((key === "receptions" || key === "repairTracking" || key === "qualityControl") && user?.featureFlags?.construction !== true) continue
     if ((key === "construction" || key === "tenders") && isFieldServiceUser(user)) continue
+    if (key === "myHr" && !user?.hasEmployeeFile) continue
     if (canAccessCrmPath(url, user?.role, user?.modulePermissions, user?.featureFlags)) urls.set(key, url)
   }
   if (settingsUrl) urls.set("settings", settingsUrl)

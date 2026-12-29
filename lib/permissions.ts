@@ -70,7 +70,10 @@ export type PermissionModuleKey =
   | "amendments"
   | "completion"
   // M08 construction dashboard (00-GROUND-RULES §4.1, M08-D1)
-  | "constructionDashboard";
+  | "constructionDashboard"
+  // Human resources (29 Dec 2026): employee files; hrConfidential = health, accidents, ID numbers, private files.
+  | "hr"
+  | "hrConfidential";
 
 export type ModulePermissionSet = {
   canView: boolean;
@@ -292,6 +295,12 @@ export function getDefaultModulePermissions(
   // M08 construction dashboard: view only (M08-D1: the client's "operational half" for technicians / standard users).
   if (moduleKey === "constructionDashboard") {
     return normalizeModulePermissionSet(m08DashboardDefaults(normalizedRole));
+  }
+
+  // Human resources (29 Dec 2026): personal data, so administrators only until the role matrix opens it to a role.
+  // A person's own file needs no permission (/my-hr, self routes).
+  if (moduleKey === "hr" || moduleKey === "hrConfidential") {
+    return { canView: canAdministerCompany, canCreate: canAdministerCompany, canEdit: canAdministerCompany, canDelete: canAdministerCompany, canExport: canAdministerCompany, canManage: canAdministerCompany };
   }
 
   if (moduleKey === "settings" || moduleKey === "auditTrail") {

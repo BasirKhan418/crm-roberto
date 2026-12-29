@@ -1,0 +1,69 @@
+/**
+ * Human resources (client request 29 Dec 2026), every sector: values shared by the models, the validators and the pages
+ * (pure, client-safe). An employee file exists on its own; linking it to a user account is optional.
+ */
+export const CONTRACT_TYPES = ["permanent", "fixed_term", "apprentice", "student", "temporary", "freelance", "other"] as const;
+export type ContractType = (typeof CONTRACT_TYPES)[number];
+
+export const CREDENTIAL_KINDS = ["qualification", "training", "driving_licence"] as const;
+export type CredentialKind = (typeof CREDENTIAL_KINDS)[number];
+/** A training can be planned first; a qualification or a licence is always held. */
+export const CREDENTIAL_STATUSES = ["planned", "completed"] as const;
+export type CredentialStatus = (typeof CREDENTIAL_STATUSES)[number];
+/** EU driving licence categories. */
+export const LICENCE_CATEGORIES = ["AM", "A1", "A2", "A", "B1", "B", "BE", "C1", "C1E", "C", "CE", "D1", "D1E", "D", "DE", "F"] as const;
+
+export const LANGUAGE_CODES = ["lb", "fr", "de", "en", "pt", "it", "es", "nl", "pl", "ro", "ar", "uk", "ru", "tr", "sq", "sr"] as const;
+export const LANGUAGE_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2", "native"] as const;
+
+export const VISIT_KINDS = ["hiring", "periodic", "return_to_work", "on_request", "other"] as const;
+export const VISIT_STATUSES = ["planned", "done", "missed", "cancelled"] as const;
+export type VisitStatus = (typeof VISIT_STATUSES)[number];
+/** What the doctor's certificate says about fitness for work. Never a diagnosis. */
+export const VISIT_OUTCOMES = ["fit", "fit_with_restrictions", "unfit"] as const;
+
+export const ACCIDENT_SEVERITIES = ["first_aid", "medical_care", "work_stoppage"] as const;
+export const ACCIDENT_STATUSES = ["reported", "declared", "closed"] as const;
+export type AccidentStatus = (typeof ACCIDENT_STATUSES)[number];
+
+export const HR_DOCUMENT_CATEGORIES = ["contract", "identity", "certificate", "payslip", "medical", "accident", "other"] as const;
+export type HrDocumentCategory = (typeof HR_DOCUMENT_CATEGORIES)[number];
+export const HR_RELATED_TYPES = ["credential", "visit", "accident"] as const;
+export type HrRelatedType = (typeof HR_RELATED_TYPES)[number];
+
+export const EMERGENCY_CONTACTS_MAX = 5;
+export const LANGUAGES_MAX = 15;
+export const RECORDS_MAX = 200;
+export const HR_DOCUMENTS_MAX = 200;
+
+/** Reminder lead times, in days before the date. */
+export const CREDENTIAL_LEAD_DAYS = 60;
+export const LEAD_DAYS_MAX = 365;
+export const VISIT_LEAD_DAYS = 7;
+export const NEXT_VISIT_LEAD_DAYS = 30;
+export const TRIAL_LEAD_DAYS = 14;
+export const CONTRACT_LEAD_DAYS = 45;
+
+export type DueState = "ok" | "due" | "overdue";
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Whole days between two calendar days (YYYY-MM-DD). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+}
+
+/** Overdue once the day is passed, due from `leadDays` before it, else ok. No date: ok. */
+export function dueState(day: string | null | undefined, leadDays: number, today: string): DueState {
+  if (!day) return "ok";
+  const left = daysBetween(today, day);
+  return left < 0 ? "overdue" : left <= leadDays ? "due" : "ok";
+}
+
+export const fullName = (row: { firstName?: string | null; lastName?: string | null }) => [row.firstName, row.lastName].filter(Boolean).join(" ").trim();
+
+/** « Jean Paul Muller » → first name « Jean », last name « Paul Muller » (corrected in the file when needed). */
+export function splitName(name: string): { firstName: string; lastName: string } {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) return { firstName: parts[0] ?? "", lastName: "" };
+  return { firstName: parts[0], lastName: parts.slice(1).join(" ") };
+}

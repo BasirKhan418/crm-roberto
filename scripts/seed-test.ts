@@ -28,6 +28,12 @@ import TyreSet from "@/db/models/TyreSet";
 import Vehicle from "@/db/models/Vehicle";
 import VehicleReception from "@/db/models/VehicleReception";
 import WorkshopResource from "@/db/models/WorkshopResource";
+import AbsenceRequest from "@/db/models/AbsenceRequest";
+import Employee from "@/db/models/Employee";
+import EmployeeCredential from "@/db/models/EmployeeCredential";
+import EmployeeDocument from "@/db/models/EmployeeDocument";
+import EmployeeHealthVisit from "@/db/models/EmployeeHealthVisit";
+import WorkplaceAccident from "@/db/models/WorkplaceAccident";
 import PriceRequest from "@/db/models/PriceRequest";
 import SupplierCatalogueItem from "@/db/models/SupplierCatalogueItem";
 import VehicleReminder from "@/db/models/VehicleReminder";
@@ -193,6 +199,13 @@ export type SeedCompany = {
     tyreSet: string;
     reception: string;
     dailyReportDay: string;
+    /** Human resources (29 Dec 2026): a person who left, without a user account. */
+    employee: string;
+    employeeAbsence: string;
+    employeeAccident: string;
+    employeeCredential: string;
+    employeeDocument: string;
+    employeeVisit: string;
   };
   /**
    * M04/B2: tenders. review: "Seed DPGF" in status review, a CSV original (bytes written when STORAGE_DRIVER=local)
@@ -434,7 +447,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     share: { active: "", activeToken: "", expired: "", expiredToken: "" },
     timeEntries: { technician: "", manager: "", noRate: "" },
     vehicles: { car: "", reminder: "" },
-    isolation: { team: "", fleetResource: "", fleetDocument: "", claim: "", claimDocument: "", claimPortalAccess: "", customerPortalAccess: "", tyreSet: "", reception: "", dailyReportDay: "" },
+    isolation: { team: "", fleetResource: "", fleetDocument: "", claim: "", claimDocument: "", claimPortalAccess: "", customerPortalAccess: "", tyreSet: "", reception: "", dailyReportDay: "", employee: "", employeeAbsence: "", employeeAccident: "", employeeCredential: "", employeeDocument: "", employeeVisit: "" },
     tenders: { review: "" },
     quoteProject: { quote: "", project: "", workItems: [] },
     planning: { technicianToday: "" },
@@ -1034,7 +1047,20 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
   const reception = await upsert(VehicleReception, isolationId("reception"), { projectId: completedProject._id, clientId: completedProject.clientId, vehicleId: car._id, createdBy: ownerId });
   const dailyReportDay = dayOf(-300);
   await upsert(ProjectDailyReport, isolationId("daily-report"), { projectId: completedProject._id, date: dayDate(dailyReportDay), authorId: ownerId });
+  const employee = await upsert(Employee, isolationId("employee"), { employeeNumber: "SEED-1", firstName: "Seed", lastName: "Former", leftAt: archivedAt, createdBy: ownerId });
+  const employeeRecord = { employeeId: employee._id, createdBy: ownerId };
+  const employeeCredential = await upsert(EmployeeCredential, isolationId("employee-credential"), { ...employeeRecord, kind: "qualification", title: "Seed first aid" });
+  const employeeVisit = await upsert(EmployeeHealthVisit, isolationId("employee-visit"), { ...employeeRecord, kind: "hiring", status: "done", visitDate: dayDate(dayOf(-300)), outcome: "fit" });
+  const employeeAccident = await upsert(WorkplaceAccident, isolationId("employee-accident"), { ...employeeRecord, status: "closed", occurredOn: dayDate(dayOf(-300)), description: "Seed accident" });
+  const employeeAbsence = await upsert(AbsenceRequest, isolationId("employee-absence"), { ...employeeRecord, userId: null, type: "holiday", status: "approved", startDate: dayDate(dayOf(-300)), endDate: dayDate(dayOf(-300)) });
+  const employeeDocument = await upsert(EmployeeDocument, isolationId("employee-document"), { ...employeeRecord, name: "Seed contract", category: "contract", confidential: true, storageKey: seedStorageKey(companyId, "hr", "contract", "contract.pdf"), fileName: "contract.pdf", mimeType: "application/pdf", size: 1024 });
   result.isolation = {
+    employee: String(employee._id),
+    employeeAbsence: String(employeeAbsence._id),
+    employeeAccident: String(employeeAccident._id),
+    employeeCredential: String(employeeCredential._id),
+    employeeDocument: String(employeeDocument._id),
+    employeeVisit: String(employeeVisit._id),
     team: String(team._id),
     fleetResource: String(fleetResource._id),
     fleetDocument: String(fleetDocument),

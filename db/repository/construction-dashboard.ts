@@ -416,7 +416,7 @@ export async function getConstructionDashboard(params: {
     params.projectIds && params.projectIds.length === 0
       ? Promise.resolve([] as ProjectRow[])
       : loadProjects(companyId, tenant, dashboardProjectMatch({ companyId, query, projectIds: params.projectIds })),
-    AbsenceRequest.find({ companyId, status: "approved", startDate: { $lte: asOfDate }, endDate: { $gte: asOfDate } })
+    AbsenceRequest.find({ companyId, userId: { $ne: null }, status: "approved", startDate: { $lte: asOfDate }, endDate: { $gte: asOfDate } })
       .select("userId startDate endDate")
       .lean<Array<{ userId: ObjectIdT; startDate: Date; endDate: Date }>>(),
     getActiveWorkflow(companyId, "project"),
