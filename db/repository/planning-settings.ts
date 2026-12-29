@@ -5,8 +5,10 @@
 import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
+import CompanyProfile from "@/db/models/CompanyProfile";
 import CompanySettings from "@/db/models/CompanySettings";
 import { recordAuditLog } from "@/db/repository/audit";
+import { countryCodeOf } from "@/lib/countries";
 import { companyIndustry } from "@/lib/industry/company-industry";
 import { invalidatePlanningCache } from "@/lib/planning/cache";
 import {
@@ -46,7 +48,7 @@ export type EffectivePlanningSettings = PlanningSettings & {
   departmentsSuggested: boolean;
 };
 
-export function mergePlanningSettings(stored: StoredPlanning, config: PlanningProfileConfig, locale: "en" | "fr"): EffectivePlanningSettings {
+export function mergePlanningSettings(stored: StoredPlanning, config: PlanningProfileConfig, locale: "en" | "fr", publicHolidays = DEFAULT_PLANNING_SETTINGS.publicHolidays): EffectivePlanningSettings {
   const workingDays = (stored?.workingDays ?? []).filter((day): day is Weekday => (WEEKDAYS as readonly number[]).includes(day));
   const defaults = config.defaultHours ?? DEFAULT_PLANNING_SETTINGS;
   const dayStart = stored?.dayStart && Number.isFinite(minutesOf(stored.dayStart)) ? stored.dayStart : defaults.dayStart;
@@ -64,6 +66,7 @@ export function mergePlanningSettings(stored: StoredPlanning, config: PlanningPr
     dayStart,
     dayEnd: minutesOf(dayEnd) > minutesOf(dayStart) ? dayEnd : defaults.dayEnd,
     showWeekend: typeof stored?.showWeekend === "boolean" ? stored.showWeekend : DEFAULT_PLANNING_SETTINGS.showWeekend,
+    publicHolidays,
     departments,
     departmentsSuggested: !saved,
   };
@@ -94,17 +97,20 @@ export type CompanyPlanningContext = {
 export async function loadCompanyPlanningContext(companyId: string | ObjectIdT, options: { locale?: "en" | "fr"; construction?: boolean } = {}): Promise<CompanyPlanningContext> {
   await ConnectDb();
   const id = toId(companyId);
-  const [settings, industry] = await Promise.all([
+  const [settings, industry, profile] = await Promise.all([
     CompanySettings.findOne({ companyId: id }).select("planning agenda").lean<{ planning?: StoredPlanning; agenda?: StoredAgenda } | null>(),
     companyIndustry(id),
+    CompanyProfile.findOne({ companyId: id }).select("country").lean<{ country?: string | null } | null>(),
   ]);
+  // No country on the profile: Luxembourg, where ROBY-HUB companies are by default.
+  const country = profile?.country?.trim();
   // A trade created later by the Super Admin from the garage template keeps the workshop profile.
   const industryKey = industry.industryKey && SECTOR_PLANNING_PROFILE[industry.industryKey] ? industry.industryKey : industry.industryModules.includes(VEHICLES_CAPABILITY) ? "garage" : industry.industryKey;
   const config = planningProfileFor(industryKey, { construction: options.construction ?? industry.industryModules.includes("construction") });
   return {
     industryKey,
     config,
-    planning: mergePlanningSettings(settings?.planning ?? null, config, options.locale ?? "fr"),
+    planning: mergePlanningSettings(settings?.planning ?? null, config, options.locale ?? "fr", !country || countryCodeOf(country) === "LU"),
     agenda: mergeAgendaSettings(settings?.agenda ?? null),
   };
 }

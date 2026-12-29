@@ -829,6 +829,8 @@ export const m03Messages = {
       editWindowClosed: 'Your own entries can only be changed within 7 days.',
       futureDate: 'Hours cannot be recorded more than one day ahead.',
       dayLimit: 'At most 24 hours per person per day.',
+      fromShift: 'These hours come from an approved clock-in. Correct them in Human resources → Working hours.',
+      clockedAlready: 'The clock-in of that day is already on this project. Correct it in Human resources → Working hours.',
       validation: {
         invalidId: 'Invalid identifier.',
         invalidDate: 'Enter a valid date.',
@@ -856,6 +858,7 @@ export const m03Messages = {
         invalidCell: 'Use quarter-hour steps between 0 and 24 (for example 7.5).',
         lockedCell: 'Several entries or a locked entry on this day: change them in the list below.',
         futureLocked: 'Not open yet',
+        clocked: 'Clocked in',
         weekTotal: 'Week total: {hours} h',
         readOnly: 'You can see your hours, but your role cannot record time.',
         entries: 'Entries',
@@ -1787,6 +1790,8 @@ export const m03Messages = {
       editWindowClosed: 'Vos saisies ne peuvent être modifiées que pendant 7 jours.',
       futureDate: "Les heures ne peuvent pas être saisies plus d'un jour à l'avance.",
       dayLimit: 'Au maximum 24 heures par personne et par jour.',
+      fromShift: 'Ces heures viennent d’un pointage approuvé. Corrigez-les dans Ressources humaines → Heures de travail.',
+      clockedAlready: 'Le pointage de ce jour est déjà sur ce projet. Corrigez-le dans Ressources humaines → Heures de travail.',
       validation: {
         invalidId: 'Identifiant invalide.',
         invalidDate: 'Saisissez une date valide.',
@@ -1814,6 +1819,7 @@ export const m03Messages = {
         invalidCell: "Utilisez des quarts d'heure entre 0 et 24 (par exemple 7,5).",
         lockedCell: 'Plusieurs saisies ou une saisie verrouillée ce jour-là : modifiez-les dans la liste ci-dessous.',
         futureLocked: 'Pas encore ouvert',
+        clocked: 'Pointage',
         weekTotal: 'Total de la semaine : {hours} h',
         readOnly: 'Vous voyez vos heures, mais votre rôle ne permet pas de saisir du temps.',
         entries: 'Saisies',

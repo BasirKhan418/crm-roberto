@@ -17,7 +17,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     const { shiftId } = await params;
     const parsed = shiftSchema.safeParse((await readJson(request)) ?? {});
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
-    const result = await saveShift({ companyId: auth.companyObjectId, userId: auth.user.id, ipAddress: getClientIp(request) }, shiftId, parsed.data);
+    const result = await saveShift({ companyId: auth.companyObjectId, userId: auth.user.id, ipAddress: getClientIp(request) }, shiftId, parsed.data, auth.staff);
     if (!result.success) return failureResponse(result);
     return NextResponse.json({ success: true, item: result.data });
   } catch (error) {
@@ -31,7 +31,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeHrTime("delete");
     if (!auth.success) return auth.response;
     const { shiftId } = await params;
-    const result = await deleteShift({ companyId: auth.companyObjectId, userId: auth.user.id, ipAddress: getClientIp(request) }, shiftId);
+    const result = await deleteShift({ companyId: auth.companyObjectId, userId: auth.user.id, ipAddress: getClientIp(request) }, shiftId, auth.staff);
     if (!result.success) return failureResponse(result);
     return NextResponse.json({ success: true, item: result.data });
   } catch (error) {

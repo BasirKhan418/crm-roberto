@@ -1,7 +1,8 @@
 /**
  * Human resources (29 Dec 2026): clock-ins, breaks, overtime and timesheets. Employees clock their own time (also without
- * a project); HR and the managers (hrTime) correct, add and approve. Approving a shift that has a project and a linked
- * account adds its hours to that project through the existing time entries, so the labour cost is counted once.
+ * a project); HR and the managers (hrTime) correct, add and approve. Approving a shift that has a project adds its hours
+ * to that project (one time entry per shift), with or without a user account, so the labour cost is counted once.
+ * `scope` = the employees the caller may see and correct (null = everyone; lib/hr/http.ts authorizeHrTime).
  * Every query is filtered by companyId; every change is audited. Server-only.
  */
 import mongoose from "mongoose";
@@ -9,24 +10,20 @@ import mongoose from "mongoose";
 import ConnectDb from "@/db/connectDb";
 import AbsenceRequest from "@/db/models/AbsenceRequest";
 import Client from "@/db/models/Client";
-import CompanyProfile from "@/db/models/CompanyProfile";
 import Employee from "@/db/models/Employee";
 import Project from "@/db/models/Project";
-import TimeEntry from "@/db/models/TimeEntry";
 import WorkShift from "@/db/models/WorkShift";
-import { auditEmployee, dayOrNull, employeeExists, hrFail, isId, toId, type HrActor, type HrResult, type OwnEmployee } from "@/db/repository/hr-employee";
+import { auditEmployee, employeeExists, hrFail, isId, toId, type HrActor, type HrResult, type OwnEmployee } from "@/db/repository/hr-employee";
 import { findVisibleProject } from "@/db/repository/project";
-import { loadCompanyPlanningContext } from "@/db/repository/planning-settings";
-import { createTimeEntry, softDeleteTimeEntry } from "@/db/repository/time-entry";
+import { removeShiftEntry, saveShiftEntry, typedEntries } from "@/db/repository/time-entry";
+import { calendarOf, companyTime } from "@/db/repository/work-calendar";
 import { addDays, businessToday, zonedDay, zonedTime, zonedWallTimeToUtc } from "@/lib/calendar/view";
-import { countryCodeOf } from "@/lib/countries";
 import { fullName, SHIFT_CHECK_MINUTES, type ShiftStatus } from "@/lib/hr/constants";
-import { holidaySet } from "@/lib/hr/public-holidays";
-import { breakMinutesOf, companySchedule, quarterHours, timeTotals, workedMinutes, type AbsenceSpan, type ScheduleDay, type TimeTotals } from "@/lib/hr/time";
-import type { OwnTime, ShiftView, StaffTime } from "@/lib/hr/types";
+import { breakMinutesOf, timeTotals, workedMinutes, type AbsenceSpan, type ScheduleDay, type TimeTotals } from "@/lib/hr/time";
+import type { ApprovalResult, OwnTime, ShiftView, StaffTime } from "@/lib/hr/types";
 import { dateToDay, dayToDate } from "@/lib/planning/constants";
 import { projectWriteFailure } from "@/lib/projects/write-guard";
-import type { ClockInput, ShiftInput } from "@/validators/hr.schema";
+import type { ApproveShiftsInput, ClockInput, ShiftInput } from "@/validators/hr.schema";
 
 type ObjectIdT = mongoose.Types.ObjectId;
 type ShiftRow = {
@@ -42,24 +39,22 @@ type ShiftRow = {
   note?: string | null;
   source: "self" | "hr";
   status: ShiftStatus;
+  approvedBy?: ObjectIdT | null;
+  approvedAt?: Date | null;
   timeEntryId?: ObjectIdT | null;
+  transfer?: "typed_kept" | "none" | null;
 };
-type StaffRow = { _id: ObjectIdT; userId?: ObjectIdT | null; employeeNumber: string; firstName: string; lastName?: string; departmentKey?: string | null; schedule?: ScheduleDay[] | null; startDate?: Date | null; leftAt?: Date | null };
+/** The employees the caller may see; null = everyone. */
+export type StaffScope = readonly string[] | null;
+type StaffRow = { _id: ObjectIdT; userId?: ObjectIdT | null; employeeNumber: string; firstName: string; lastName?: string; departmentKey?: string | null; schedule?: ScheduleDay[] | null; startDate?: Date | null; leftAt?: Date | null; hourlyCostRate?: number | null };
 const LIMIT = 5000;
 
 const timesOf = (row: ShiftRow) => ({ clockIn: row.clockIn, clockOut: row.clockOut ?? null, breaks: (row.breaks ?? []).map((item) => ({ start: item.start, end: item.end ?? null })), breakMinutes: row.breakMinutes ?? 0 });
 
-/** What the company sets for everyone: the working time of the planning, and the public holidays of Luxembourg. */
-export async function companyTime(companyId: ObjectIdT): Promise<{ schedule: ScheduleDay[]; luxembourg: boolean }> {
-  const [context, profile] = await Promise.all([loadCompanyPlanningContext(companyId), CompanyProfile.findOne({ companyId }).select("country").lean<{ country?: string | null } | null>()]);
-  // No country on the profile: Luxembourg, where ROBY-HUB companies are by default.
-  const country = profile?.country?.trim();
-  return { schedule: companySchedule(context.planning), luxembourg: !country || countryCodeOf(country) === "LU" };
-}
-
-/** The person's own week, else the company's. An empty own schedule counts as none. */
-export const scheduleOf = (own: ScheduleDay[] | null | undefined, company: ScheduleDay[]): { custom: boolean; days: ScheduleDay[] } =>
-  own?.length ? { custom: true, days: own.map((row) => ({ day: row.day, start: row.start, end: row.end, breakMinutes: row.breakMinutes ?? 0 })) } : { custom: false, days: company };
+const inScope = (scope: StaffScope, employeeId: unknown) => scope === null || scope.includes(String(employeeId));
+const ofScope = (scope: StaffScope) => (scope ? { employeeId: { $in: scope.map(toId) } } : {});
+/** Approved with a project, and its hours are not there yet (approved before they were sent for everyone, or interrupted). */
+const WAITING = { status: "approved", projectId: { $ne: null }, timeEntryId: null, transfer: null };
 
 async function projectLabels(companyId: ObjectIdT, rows: ShiftRow[]): Promise<Map<string, NonNullable<ShiftView["project"]>>> {
   const ids = [...new Set(rows.filter((row) => row.projectId).map((row) => String(row.projectId)))];
@@ -92,6 +87,7 @@ function shiftView(row: ShiftRow, projects: Map<string, NonNullable<ShiftView["p
     status: row.status,
     toCheck: row.status !== "approved" && worked > SHIFT_CHECK_MINUTES,
     onProject: Boolean(row.timeEntryId),
+    typedKept: row.transfer === "typed_kept",
   };
 }
 
@@ -123,33 +119,36 @@ async function firstShiftDays(companyId: ObjectIdT, employeeId?: string): Promis
   return new Map(rows.map((row) => [String(row._id), dateToDay(row.first)]));
 }
 
-/** Shifts and totals of the staff (or of one person) over a period. */
-async function load(companyId: ObjectIdT, range: { from: string; to: string }, now: Date, employeeId?: string) {
+/** Shifts and totals of the staff (or of some of them) over a period. */
+async function load(companyId: ObjectIdT, range: { from: string; to: string }, now: Date, only: StaffScope) {
   await ConnectDb();
-  const staffFilter = employeeId ? { _id: toId(employeeId) } : { $or: [{ leftAt: null }, { leftAt: { $gte: dayToDate(range.from) } }] };
+  const own = only?.length === 1 ? only[0] : undefined;
+  const ids = only?.map(toId);
+  const staffFilter = {
+    ...(ids ? { _id: { $in: ids } } : {}),
+    $or: [{ leftAt: null }, { leftAt: { $gte: dayToDate(range.from) } }],
+  };
   const [company, staff, rows] = await Promise.all([
     companyTime(companyId),
     Employee.find({ companyId, ...staffFilter }).select(STAFF_FIELDS).sort({ lastName: 1, firstName: 1 }).limit(2000).lean<StaffRow[]>(),
-    WorkShift.find({ companyId, date: { $gte: dayToDate(range.from), $lte: dayToDate(range.to) }, ...(employeeId ? { employeeId: toId(employeeId) } : {}) }).sort({ clockIn: -1 }).limit(LIMIT).lean<ShiftRow[]>(),
+    WorkShift.find({ companyId, date: { $gte: dayToDate(range.from), $lte: dayToDate(range.to) }, ...(ids ? { employeeId: { $in: ids } } : {}) }).sort({ clockIn: -1 }).limit(LIMIT).lean<ShiftRow[]>(),
   ]);
-  const [absences, firstDays] = await Promise.all([absencesBetween(companyId, staff, range.from, range.to), firstShiftDays(companyId, employeeId)]);
-  const holidays = holidaySet(range.from, range.to, company.luxembourg);
+  const [absences, firstDays] = await Promise.all([absencesBetween(companyId, staff, range.from, range.to), firstShiftDays(companyId, own)]);
   const today = businessToday(now);
   const totals = new Map<string, TimeTotals>();
   for (const person of staff) {
     const id = String(person._id);
+    const calendar = calendarOf(person, company);
     totals.set(
       id,
       timeTotals({
+        ...calendar,
         ...range,
         today,
         now,
-        schedule: scheduleOf(person.schedule, company.schedule).days,
         shifts: rows.filter((row) => String(row.employeeId) === id).map((row) => ({ ...timesOf(row), day: dateToDay(row.date) })),
         absences: absences.get(id) ?? [],
-        holidays,
-        activeFrom: [dayOrNull(person.startDate), firstDays.get(id)].filter((day): day is string => Boolean(day)).sort().at(-1) ?? null,
-        activeTo: dayOrNull(person.leftAt),
+        activeFrom: [calendar.activeFrom, firstDays.get(id)].filter((day): day is string => Boolean(day)).sort().at(-1) ?? null,
       })
     );
   }
@@ -157,7 +156,7 @@ async function load(companyId: ObjectIdT, range: { from: string; to: string }, n
 }
 
 export async function getOwnTime(companyId: ObjectIdT, employeeId: string, range: { from: string; to: string }, now: Date = new Date()): Promise<OwnTime> {
-  const [{ rows, totals }, open] = await Promise.all([load(companyId, range, now, employeeId), WorkShift.findOne({ companyId, employeeId: toId(employeeId), status: "open" }).lean<ShiftRow | null>()]);
+  const [{ rows, totals }, open] = await Promise.all([load(companyId, range, now, [employeeId]), WorkShift.findOne({ companyId, employeeId: toId(employeeId), status: "open" }).lean<ShiftRow | null>()]);
   const views = await viewsOf(companyId, open && !rows.some((row) => String(row._id) === String(open._id)) ? [...rows, open] : rows, now);
   return {
     ...range,
@@ -167,8 +166,11 @@ export async function getOwnTime(companyId: ObjectIdT, employeeId: string, range
   };
 }
 
-export async function getStaffTime(companyId: ObjectIdT, range: { from: string; to: string }, now: Date = new Date()): Promise<StaffTime> {
-  const { staff, rows, totals } = await load(companyId, range, now);
+export async function getStaffTime(companyId: ObjectIdT, range: { from: string; to: string }, scope: StaffScope, now: Date = new Date()): Promise<StaffTime> {
+  const [{ staff, rows, totals }, waiting] = await Promise.all([
+    load(companyId, range, now, scope),
+    WorkShift.find({ companyId, ...WAITING, ...ofScope(scope) }).select("_id").sort({ clockIn: 1 }).limit(500).lean<Array<{ _id: ObjectIdT }>>(),
+  ]);
   const shifts = await viewsOf(companyId, rows, now);
   const projects = new Map<string, { project: ShiftView["project"]; minutes: number; people: Set<string> }>();
   for (const shift of shifts) {
@@ -179,6 +181,8 @@ export async function getStaffTime(companyId: ObjectIdT, range: { from: string; 
   }
   return {
     ...range,
+    teamOnly: scope !== null,
+    waiting: waiting.map((row) => String(row._id)),
     employees: staff.map((person) => {
       const id = String(person._id);
       const own = shifts.filter((row) => row.employeeId === id);
@@ -259,9 +263,9 @@ export async function clock(actor: HrActor & { role: string }, employee: OwnEmpl
 // ── HR and managers ──────────────────────────────────────────────────────────
 
 /** Adds (`shiftId` null) or corrects a shift by hand; an approved one must be reopened first. */
-export async function saveShift(actor: HrActor, shiftId: string | null, input: ShiftInput, now: Date = new Date()): Promise<HrResult<{ _id: string }>> {
+export async function saveShift(actor: HrActor, shiftId: string | null, input: ShiftInput, scope: StaffScope, now: Date = new Date()): Promise<HrResult<{ _id: string }>> {
   await ConnectDb();
-  if (!(await employeeExists(actor.companyId, input.employeeId))) return hrFail(404, "notFound");
+  if (!inScope(scope, input.employeeId) || !(await employeeExists(actor.companyId, input.employeeId))) return hrFail(404, "notFound");
   const current = shiftId ? (isId(shiftId) ? await WorkShift.findOne({ _id: toId(shiftId), companyId: actor.companyId, employeeId: toId(input.employeeId) }).lean<ShiftRow | null>() : null) : null;
   if (shiftId && !current) return hrFail(404, "recordNotFound");
   if (current?.status === "approved") return hrFail(409, "shiftApproved");
@@ -291,71 +295,91 @@ export async function saveShift(actor: HrActor, shiftId: string | null, input: S
   return { success: true, data: { _id: id } };
 }
 
-export async function deleteShift(actor: HrActor, shiftId: string): Promise<HrResult<{ deleted: true }>> {
+export async function deleteShift(actor: HrActor, shiftId: string, scope: StaffScope): Promise<HrResult<{ deleted: true }>> {
   await ConnectDb();
   if (!isId(shiftId)) return hrFail(404, "recordNotFound");
-  const row = await WorkShift.findOneAndDelete({ _id: toId(shiftId), companyId: actor.companyId, status: { $ne: "approved" } }).lean<ShiftRow | null>();
-  if (!row) return (await WorkShift.exists({ _id: toId(shiftId), companyId: actor.companyId })) ? hrFail(409, "shiftApproved") : hrFail(404, "recordNotFound");
+  const row = await WorkShift.findOneAndDelete({ _id: toId(shiftId), companyId: actor.companyId, ...ofScope(scope), status: { $ne: "approved" } }).lean<ShiftRow | null>();
+  if (!row) return (await WorkShift.exists({ _id: toId(shiftId), companyId: actor.companyId, ...ofScope(scope) })) ? hrFail(409, "shiftApproved") : hrFail(404, "recordNotFound");
+  await removeShiftEntry(actor, row._id);
   await auditEmployee(actor, String(row.employeeId), "deleted", { record: "shift", recordId: shiftId, date: dateToDay(row.date) });
   return { success: true, data: { deleted: true } };
 }
 
 /**
- * Approves finished shifts. With a project and a linked account the hours go to the project, rounded to a quarter of an
- * hour, unless that person already has hours typed on that project that day (they would count twice).
- * `problems`: shifts left as they were, with the reason (project closed since, more than 24 h on the day…).
+ * Approves finished shifts and puts their exact hours on their project, also for an employee without a user account.
+ * Nothing is dropped silently: a shift that cannot reach its project (closed since, more than 24 h on the day…) stays as
+ * it was with the reason in `problems`, and hours already typed by hand on that project that day are a `conflict`, which
+ * the approver settles with `typedHours`: both count (add), the clock-in replaces them, or they are kept instead of it.
+ * Approved shifts still waiting for their project are sent the same way.
  */
-export async function approveShifts(actor: HrActor & { role: string }, ids: string[], now: Date = new Date()): Promise<{ approved: number; problems: Array<{ _id: string; message: string }> }> {
+export async function approveShifts(actor: HrActor, input: ApproveShiftsInput, scope: StaffScope, now: Date = new Date()): Promise<ApprovalResult> {
   await ConnectDb();
-  const rows = await WorkShift.find({ _id: { $in: [...new Set(ids)].map(toId) }, companyId: actor.companyId, status: "submitted" }).sort({ clockIn: 1 }).lean<ShiftRow[]>();
-  const staff = new Map((await Employee.find({ companyId: actor.companyId, _id: { $in: rows.map((row) => row.employeeId) } }).select("_id userId").lean<StaffRow[]>()).map((row) => [String(row._id), row]));
-  const out = { approved: 0, problems: [] as Array<{ _id: string; message: string }> };
+  const { companyId } = actor;
+  const mine = { _id: { $in: [...new Set(input.ids)].map(toId) }, companyId, ...ofScope(scope) };
+  const rows = await WorkShift.find({ ...mine, $or: [{ status: "submitted" }, WAITING] }).sort({ clockIn: 1 }).lean<ShiftRow[]>();
+  const staff = new Map((await Employee.find({ companyId, _id: { $in: rows.map((row) => row.employeeId) } }).select("_id userId firstName lastName hourlyCostRate").lean<StaffRow[]>()).map((row) => [String(row._id), row]));
+  const out: ApprovalResult = { approved: 0, sent: 0, problems: [], conflicts: [] };
+  const by = toId(actor.userId);
   for (const row of rows) {
-    // Claimed first: two people approving at the same moment never add the hours twice.
-    const claimed = await WorkShift.updateOne({ _id: row._id, companyId: actor.companyId, status: "submitted" }, { $set: { status: "approved", approvedBy: toId(actor.userId), approvedAt: now } });
-    if (claimed.modifiedCount !== 1) continue;
-    const userId = staff.get(String(row.employeeId))?.userId;
-    if (row.projectId && userId) {
-      const typed = await TimeEntry.find({ companyId: actor.companyId, userId, projectId: row.projectId, date: row.date, deletedAt: null }).select("_id").lean<Array<{ _id: ObjectIdT }>>();
-      const fromShifts = await WorkShift.countDocuments({ companyId: actor.companyId, timeEntryId: { $in: typed.map((entry) => entry._id) } });
-      if (typed.length === fromShifts) {
-        const created = await createTimeEntry({
-          companyId: actor.companyId,
-          access: { userId: actor.userId, role: actor.role, canManage: true },
-          input: { projectId: String(row.projectId), userId: String(userId), date: dateToDay(row.date), hours: quarterHours(workedMinutes(timesOf(row), now)), note: row.note ?? null },
-          ipAddress: actor.ipAddress,
-          now,
-        });
-        if (!created.success) {
-          await WorkShift.updateOne({ _id: row._id }, { $set: { status: "submitted", approvedBy: null, approvedAt: null } });
-          out.problems.push({ _id: String(row._id), message: created.message });
-          continue;
-        }
-        await WorkShift.updateOne({ _id: row._id }, { $set: { timeEntryId: created.data._id } });
+    const worker = staff.get(String(row.employeeId));
+    if (!worker) continue;
+    if (row.projectId && !input.typedHours) {
+      const typed = await typedEntries(companyId, worker.userId, row.projectId, row.date);
+      if (typed.length) {
+        out.conflicts.push({ _id: String(row._id), name: fullName(worker), day: dateToDay(row.date), project: "", minutes: workedMinutes(timesOf(row), now), typedMinutes: Math.round(typed.reduce((sum, entry) => sum + entry.hours, 0) * 60) });
+        continue;
       }
     }
-    await auditEmployee(actor, String(row.employeeId), "approved", { record: "shift", recordId: String(row._id), date: dateToDay(row.date) });
+    const waited = row.status === "approved";
+    // Claimed with the times it has now: two people approving at the same moment never send the hours twice, and a
+    // correction made in the meantime is what gets approved.
+    const shift = waited ? row : await WorkShift.findOneAndUpdate({ _id: row._id, companyId, status: "submitted" }, { $set: { status: "approved", approvedBy: by, approvedAt: now, transfer: null } }, { returnDocument: "after" }).lean<ShiftRow | null>();
+    if (!shift) continue;
+    const mark = (set: Record<string, unknown>) => WorkShift.updateOne({ _id: shift._id, companyId, status: "approved" }, { $set: set });
+    if (shift.projectId) {
+      const minutes = workedMinutes(timesOf(shift), now);
+      const keep = input.typedHours === "keep" && (await typedEntries(companyId, worker.userId, shift.projectId, shift.date)).length > 0;
+      if (keep || minutes === 0) await mark({ transfer: keep ? "typed_kept" : "none" });
+      else {
+        const saved = await saveShiftEntry(actor, { _id: shift._id, projectId: shift.projectId, date: shift.date, minutes, note: shift.note }, worker, { replaceTyped: input.typedHours === "replace" });
+        if (!saved.success) {
+          if (!waited) await mark({ status: "submitted", approvedBy: null, approvedAt: null });
+          out.problems.push({ _id: String(shift._id), name: fullName(worker), day: dateToDay(shift.date), message: saved.message });
+          continue;
+        }
+        // The approval was taken back while the hours were being sent: they must not stay on the project.
+        if ((await mark({ timeEntryId: saved.data._id })).matchedCount !== 1) {
+          await removeShiftEntry(actor, shift._id);
+          continue;
+        }
+        out.sent += 1;
+      }
+    }
+    if (waited) continue;
+    await auditEmployee(actor, String(shift.employeeId), "approved", { record: "shift", recordId: String(shift._id), date: dateToDay(shift.date) });
     out.approved += 1;
+  }
+  if (out.conflicts.length) {
+    const labels = await projectLabels(companyId, rows);
+    for (const item of out.conflicts) item.project = labels.get(String(rows.find((row) => String(row._id) === item._id)?.projectId))?.label ?? "";
   }
   return out;
 }
 
 /** Takes an approval back; the hours it added to the project are removed. */
-export async function reopenShift(actor: HrActor & { role: string }, shiftId: string): Promise<HrResult<{ _id: string }>> {
+export async function reopenShift(actor: HrActor, shiftId: string, scope: StaffScope): Promise<HrResult<{ _id: string }>> {
   await ConnectDb();
   if (!isId(shiftId)) return hrFail(404, "recordNotFound");
-  const row = await WorkShift.findOneAndUpdate({ _id: toId(shiftId), companyId: actor.companyId, status: "approved" }, { $set: { status: "submitted", approvedBy: null, approvedAt: null, timeEntryId: null } }).lean<ShiftRow | null>();
+  const row = await WorkShift.findOneAndUpdate({ _id: toId(shiftId), companyId: actor.companyId, ...ofScope(scope), status: "approved" }, { $set: { status: "submitted", approvedBy: null, approvedAt: null, timeEntryId: null, transfer: null } }).lean<ShiftRow | null>();
   if (!row) return hrFail(404, "recordNotFound");
-  if (row.timeEntryId) {
-    const removed = await softDeleteTimeEntry({ companyId: actor.companyId, access: { userId: actor.userId, role: actor.role, canManage: true }, id: String(row.timeEntryId), ipAddress: actor.ipAddress });
-    // Already deleted on the project: nothing left to take back. Any other refusal keeps the approval.
-    if (!removed.success && removed.status !== 404) {
-      await WorkShift.updateOne({ _id: row._id }, { $set: { status: "approved", approvedBy: toId(actor.userId), approvedAt: new Date(), timeEntryId: row.timeEntryId } });
-      return removed;
-    }
+  const removed = await removeShiftEntry(actor, row._id, row.timeEntryId);
+  if (!removed.success) {
+    // A closed project keeps its hours, so the approval stays.
+    await WorkShift.updateOne({ _id: row._id, companyId: actor.companyId }, { $set: { status: "approved", approvedBy: row.approvedBy ?? null, approvedAt: row.approvedAt ?? null, timeEntryId: row.timeEntryId ?? null, transfer: row.transfer ?? null } });
+    return removed;
   }
   await auditEmployee(actor, String(row.employeeId), "status_changed", { record: "shift", recordId: shiftId, status: "submitted" });
   return { success: true, data: { _id: shiftId } };
 }
 
-export const countShiftsToApprove = (companyId: ObjectIdT): Promise<number> => WorkShift.countDocuments({ companyId, status: "submitted" });
+export const countShiftsToApprove = (companyId: ObjectIdT, scope: StaffScope): Promise<number> => WorkShift.countDocuments({ companyId, status: "submitted", ...ofScope(scope) });

@@ -23,7 +23,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
   }
 }
 
-/** PATCH /api/hr/employees/[id] (hr:edit): details, linked account, departure (leftAt). Audited. */
+/** PATCH /api/hr/employees/[id] (hr:edit): details, linked account (the last day: …/departure). Audited. */
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
   try {
     const auth = await authorizeHr("edit");

@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
 import { RecordPicker } from '@/components/contacts/RecordPicker';
+import { selectClass } from '@/components/hr/HrFormPanel';
 import { Empty, Figure, formatDay, hrText, Pill, Section, type HrText, type Locale, type Tone } from '@/components/hr/shared';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -17,7 +18,7 @@ import { useDirtySnapshot, useUnsavedChangesGuard } from '@/hooks/useUnsavedChan
 import { addDays, businessToday, dayDate, startOfWeekDay, zonedTime } from '@/lib/calendar/view';
 import { DEFAULT_BREAK_MINUTES, type ClockAction } from '@/lib/hr/constants';
 import { finishedDay, formatMinutes, scheduledMinutes, weeklyMinutes, workedMinutes, type ScheduleDay } from '@/lib/hr/time';
-import type { ShiftView, TimeTotalsSummary } from '@/lib/hr/types';
+import type { ApprovalResult, ShiftView, TimeTotalsSummary } from '@/lib/hr/types';
 
 export const SHIFT_TONES: Record<string, Tone> = { open: 'blue', submitted: 'amber', approved: 'green' };
 export const weekOf = (day: string) => ({ from: startOfWeekDay(day), to: addDays(startOfWeekDay(day), 6) });
@@ -57,7 +58,7 @@ export function ShiftRow({ shift, name, locale, actions }: { shift: ShiftView; n
           <span className={name ? 'text-muted-foreground' : 'font-medium'}>{formatDay(locale, shift.day)}</span>
           <Pill tone={SHIFT_TONES[shift.status]}>{t(`shiftStatuses.${shift.status}`)}</Pill>
           {shift.toCheck ? <Pill tone="red">{t('time.toCheck')}</Pill> : null}
-          {shift.onProject ? <Pill>{t('time.onProject')}</Pill> : null}
+          {shift.onProject || shift.typedKept ? <Pill>{t(shift.onProject ? 'time.onProject' : 'time.typedKept')}</Pill> : null}
         </div>
         <p className="text-xs break-words text-muted-foreground">
           {[`${shift.start} – ${shift.end ?? '…'}`, breakText(shift, t), shift.project ? [shift.project.label, shift.project.client].filter(Boolean).join(', ') : null, shift.note].filter(Boolean).join(' · ')}
@@ -187,6 +188,66 @@ export function ClockCard({ locale, canPickProject, showWeek = false }: { locale
         </>
       ) : null}
     </section>
+  );
+}
+
+// ── hours clocked and also typed by hand ─────────────────────────────────────
+
+type TypedChoice = 'replace' | 'add' | 'keep';
+/** The approver says what counts for each clock-in whose hours were also typed by hand on the project; nothing is chosen for them. */
+export function TypedHoursPanel({ conflicts, locale, onOpenChange, onChoose }: { conflicts: ApprovalResult['conflicts']; locale: Locale; onOpenChange: (open: boolean) => void; onChoose: (choices: Record<TypedChoice, string[]>) => Promise<void> }) {
+  const t = hrText(locale);
+  const [choices, setChoices] = useState<Record<string, TypedChoice>>({});
+  const [saving, setSaving] = useState(false);
+  async function save() {
+    setSaving(true);
+    const of = (choice: TypedChoice) => conflicts.filter((row) => choices[row._id] === choice).map((row) => row._id);
+    await onChoose({ replace: of('replace'), add: of('add'), keep: of('keep') });
+    setSaving(false);
+  }
+  return (
+    <ResponsivePanel
+      open
+      onOpenChange={onOpenChange}
+      title={t('time.conflictTitle')}
+      description={t('time.conflictHint')}
+      testId="hr-typed-hours"
+      footer={
+        <>
+          <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => onOpenChange(false)}>
+            {t('actions.cancel')}
+          </Button>
+          <Button type="button" className="min-h-11 sm:min-h-9" disabled={saving || conflicts.some((row) => !choices[row._id])} onClick={() => void save()} data-testid="hr-typed-hours-save">
+            {saving ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
+            {t('time.conflictSave')}
+          </Button>
+        </>
+      }
+    >
+      <ul className="divide-y rounded-xl border">
+        {conflicts.map((row) => (
+          <li key={row._id} className="space-y-2 p-3 text-sm">
+            <div>
+              <p className="font-medium break-words">
+                {row.name} · {formatDay(locale, row.day)}
+              </p>
+              <p className="break-words text-muted-foreground">{row.project}</p>
+              <p>{t('time.conflictRow', { clocked: formatMinutes(row.minutes), typed: formatMinutes(row.typedMinutes) })}</p>
+            </div>
+            <select aria-label={`${t('time.conflictChoice')} (${row.name}, ${formatDay(locale, row.day)})`} className={selectClass} value={choices[row._id] ?? ''} onChange={(event) => setChoices((current) => ({ ...current, [row._id]: event.target.value as TypedChoice }))} data-testid={`hr-typed-hours-${row._id}`}>
+              <option value="" disabled>
+                {t('time.conflictChoose')}
+              </option>
+              {(['replace', 'add', 'keep'] as const).map((choice) => (
+                <option key={choice} value={choice}>
+                  {t(`time.conflictChoices.${choice}`)}
+                </option>
+              ))}
+            </select>
+          </li>
+        ))}
+      </ul>
+    </ResponsivePanel>
   );
 }
 

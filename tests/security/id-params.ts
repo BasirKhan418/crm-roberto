@@ -329,6 +329,8 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/hr/me/documents/[documentId]/download": { documentId: (c) => c.isolation.employeeDocument },
   "/api/hr/employees/[id]/admin": { id: (c) => c.isolation.employee },
   "/api/hr/employees/[id]/schedule": { id: (c) => c.isolation.employee },
+  "/api/hr/employees/[id]/cost-rate": { id: (c) => c.isolation.employee },
+  "/api/hr/employees/[id]/departure": { id: (c) => c.isolation.employee },
   "/api/hr/employees/[id]/leave": { id: (c) => c.isolation.employee },
   "/api/hr/employees/[id]/pay": { id: (c) => c.isolation.employee },
   "/api/hr/employees/[id]/pay/[payId]": { id: (c) => c.isolation.employee, payId: (c) => c.isolation.employeePay },

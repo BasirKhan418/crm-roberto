@@ -156,7 +156,7 @@ const en = {
       conflict: '{count} conflict',
     },
     legend: { unavailable: 'Unavailable', teamOnly: 'Site team – not planned', more: '+{count}' },
-    cells: { available: 'Available', unavailable: 'Unavailable', pending: 'pending', morning: 'morning', afternoon: 'afternoon', allDay: 'All day', people: '{count} employees', members: '{count} members', member: '{count} member', workload: '{hours} h planned', conflict: 'Conflict', nothing: 'Nothing planned in this period', dayCount: '{count} planned', dayCount_one: '{count} planned', noRows: 'Nothing to show for this grouping yet.' },
+    cells: { available: 'Available', unavailable: 'Unavailable', holiday: 'Public holiday', left: 'Has left the company', pending: 'pending', morning: 'morning', afternoon: 'afternoon', allDay: 'All day', people: '{count} employees', members: '{count} members', member: '{count} member', workload: '{hours} h planned', conflict: 'Conflict', nothing: 'Nothing planned in this period', dayCount: '{count} planned', dayCount_one: '{count} planned', noRows: 'Nothing to show for this grouping yet.' },
     statuses: { planned: 'Planned', in_progress: 'In progress', waiting: 'Waiting', waiting_parts: 'Waiting for parts', done: 'Done', on_hold: 'On hold' },
     footer: { drag: 'Drag an assignment to move it · Click for details', click: 'Click a block to see the details', moveMode: 'Choose the new day and person for « {title} », then click the cell.', cancelMove: 'Cancel the move' },
     details: {
@@ -457,7 +457,7 @@ const fr: typeof en = {
       conflict: '{count} conflit',
     },
     legend: { unavailable: 'Indisponible', teamOnly: 'Équipe du chantier – non planifié', more: '+{count}' },
-    cells: { available: 'Disponible', unavailable: 'Indisponible', pending: 'en attente', morning: 'matin', afternoon: 'après-midi', allDay: 'Toute la journée', people: '{count} salariés', members: '{count} membres', member: '{count} membre', workload: '{hours} h planifiées', conflict: 'Conflit', nothing: 'Rien de planifié sur cette période', dayCount: '{count} planifiés', dayCount_one: '{count} planifié', noRows: 'Rien à afficher pour ce regroupement pour l’instant.' },
+    cells: { available: 'Disponible', unavailable: 'Indisponible', holiday: 'Férié', left: 'Ne fait plus partie de l’entreprise', pending: 'en attente', morning: 'matin', afternoon: 'après-midi', allDay: 'Toute la journée', people: '{count} salariés', members: '{count} membres', member: '{count} membre', workload: '{hours} h planifiées', conflict: 'Conflit', nothing: 'Rien de planifié sur cette période', dayCount: '{count} planifiés', dayCount_one: '{count} planifié', noRows: 'Rien à afficher pour ce regroupement pour l’instant.' },
     statuses: { planned: 'Planifié', in_progress: 'En cours', waiting: 'En attente', waiting_parts: 'Attente pièces', done: 'Terminé', on_hold: 'En pause' },
     footer: { drag: 'Glisser-déposer une affectation · Cliquer pour voir le détail', click: 'Cliquer sur un créneau pour voir le détail', moveMode: 'Choisissez le nouveau jour et la personne pour « {title} », puis cliquez sur la case.', cancelMove: 'Annuler le déplacement' },
     details: {

@@ -500,7 +500,7 @@ export async function deleteAssignment(params: {
  * Client list 23 Dec 2026 §6: ends a running assignment on `day` (its project was cancelled), whatever the project's
  * status: updateAssignment refuses closed projects. True when the end date moved; the reminders are re-planned anyway.
  */
-export async function endAssignment(params: { companyId: IdLike; projectId: string; assignmentId: string; day: string; actorId: string; ipAddress?: string | null }): Promise<boolean> {
+export async function endAssignment(params: { companyId: IdLike; projectId: string; assignmentId: string; day: string; actorId: string; ipAddress?: string | null; /** The person is not told. */ silent?: boolean }): Promise<boolean> {
   await ConnectDb();
   const companyId = oid(params.companyId);
   const project = await findProject(companyId, params.projectId);
@@ -524,10 +524,31 @@ export async function endAssignment(params: { companyId: IdLike; projectId: stri
       newValue: { endDate: params.day },
       ipAddress: params.ipAddress,
     });
-    await notifyChange({ companyId, project, assignment: updated, actorId: params.actorId, kind: "changed" });
+    if (!params.silent) await notifyChange({ companyId, project, assignment: updated, actorId: params.actorId, kind: "changed" });
   }
   await afterChange(companyId, { kind: "updated", assignment: updated });
   return moves;
+}
+
+/**
+ * Puts back what a departure took out of the planning (the departure was cancelled): the removed assignment, or its
+ * former end. Nothing on a project closed since, or on an assignment changed in the meantime.
+ */
+export async function restoreAssignment(params: { companyId: IdLike; projectId: string; assignmentId: string; endedOn: string | null; endDay: string; actorId: string; ipAddress?: string | null }): Promise<boolean> {
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const project = await findProject(companyId, params.projectId);
+  if (!project || CLOSED_PROJECT_STATUSES.has(project.status) || !isValidId(params.assignmentId)) return false;
+  const [state, change] = params.endedOn
+    ? [{ deletedAt: null, endDate: dayToDate(params.endedOn) }, { endDate: dayToDate(params.endDay) }]
+    : [{ deletedAt: { $ne: null }, endDate: dayToDate(params.endDay) }, { deletedAt: null }];
+  const updated = await ProjectAssignment.findOneAndUpdate({ _id: oid(params.assignmentId), companyId, projectId: project._id, ...state }, { $set: { ...change, updatedBy: oid(params.actorId) } }, { returnDocument: "after" })
+    .select(ASSIGNMENT_FIELDS)
+    .lean<AssignmentRow | null>();
+  if (!updated) return false;
+  await recordAuditLog({ entityType: "assignment", entityId: String(updated._id), companyId: String(companyId), action: "restored", performedBy: params.actorId, newValue: auditable(updated), ipAddress: params.ipAddress });
+  await afterChange(companyId, { kind: params.endedOn ? "updated" : "created", assignment: updated });
+  return true;
 }
 
 /** Assignments of one project (null = project absent / deleted / another company → 404), optionally limited to a range. */

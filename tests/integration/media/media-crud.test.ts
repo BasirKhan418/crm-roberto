@@ -322,6 +322,9 @@ describe("GET /api/projects/[id]/media/[mediaId]/file", () => {
       kind: "video",
       original: { storageKey: buildProjectMediaKeys({ companyId: W.A.companyId, projectId: W.project, extension: "mp4" }).original, originalName: "v.mp4", mimeType: "video/mp4", sizeBytes: 10 },
     });
+    // A recorded file that is not in the storage answers 404 (29 Dec 2026), then it opens.
+    expect((await file(W.project, String(video._id), "?variant=original")).status).toBe(404);
+    await getStorageDriver().putObject({ key: (video as unknown as { original: { storageKey: string } }).original.storageKey, body: Buffer.from("video") });
     expect((await file(W.project, String(video._id), "?variant=thumb")).status).toBe(404);
     expect((await file(W.project, String(video._id), "?variant=original")).status).toBe(302);
     expect((await file(W.otherProject, item._id, "?variant=thumb")).status).toBe(404);

@@ -177,7 +177,8 @@ function WeekGrid({ projectId, days, today, canLog, readOnlyReason = null }: { p
           const label = weekdayLabel(cell.day, locale);
           const inputId = `time-cell-input-${cell.day}`;
           const hintId = `${inputId}-hint`;
-          const hint = cell.mode === 'locked' && canLog ? (cell.day > addDays(today, 1) ? t('futureLocked') : t('lockedCell')) : null;
+          const clocked = entries.some((entry) => entry.date === cell.day && entry.fromShift);
+          const hint = cell.mode === 'locked' && canLog ? (cell.day > addDays(today, 1) ? t('futureLocked') : clocked ? translate(locale, 'time.fromShift') : t('lockedCell')) : null;
           return (
             <div
               key={cell.day}
@@ -319,6 +320,12 @@ function EntriesSection({ projectId, canLog, canManage, users }: Omit<Props, 'ca
         <Trash2Icon aria-hidden />
       </Button>
     ) : null;
+  const clockedNote = (entry: TimeEntryItem) =>
+    entry.fromShift ? (
+      <span className="block text-xs text-muted-foreground" title={translate(locale, 'time.fromShift')} data-testid={`time-clocked-${entry._id}`}>
+        {t('clocked')}
+      </span>
+    ) : null;
 
   return (
     <section className="space-y-3" aria-labelledby="time-entries-title">
@@ -385,7 +392,10 @@ function EntriesSection({ projectId, canLog, canManage, users }: Omit<Props, 'ca
                   <TableRow key={entry._id} data-testid={`time-entry-${entry._id}`}>
                     <TableCell className="whitespace-nowrap">{formatDay(locale, entry.date)}</TableCell>
                     <TableCell>{entry.userName ?? '–'}</TableCell>
-                    <TableCell className="text-right tabular-nums">{t('hoursValue', { hours: hoursText(entry.hours, locale) })}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {t('hoursValue', { hours: hoursText(entry.hours, locale) })}
+                      {clockedNote(entry)}
+                    </TableCell>
                     <TableCell>{entry.task?.title ?? '–'}</TableCell>
                     <TableCell className="max-w-64 truncate">{entry.note ?? ''}</TableCell>
                     {showCost ? (
@@ -407,6 +417,7 @@ function EntriesSection({ projectId, canLog, canManage, users }: Omit<Props, 'ca
                     {formatDay(locale, entry.date)} · {t('hoursValue', { hours: hoursText(entry.hours, locale) })}
                   </p>
                   <p className="text-muted-foreground">{entry.userName ?? '–'}</p>
+                  {clockedNote(entry)}
                   {entry.task?.title ? <p className="truncate">{entry.task.title}</p> : null}
                   {entry.note ? <p className="break-words text-muted-foreground">{entry.note}</p> : null}
                   {showCost ? <MoneyOrHidden euros={entry.cost} fallback={<RateMissing locale={locale} />} /> : null}

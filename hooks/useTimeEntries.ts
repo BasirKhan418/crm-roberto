@@ -8,7 +8,8 @@ import { fetchJson, type ApiError } from '@/hooks/useCustomFields';
 export type TimeEntryItem = {
   _id: string;
   projectId: string;
-  userId: string;
+  /** Null for an employee without a user account. */
+  userId: string | null;
   userName: string | null;
   date: string;
   hours: number;
@@ -18,6 +19,8 @@ export type TimeEntryItem = {
   costRateSnapshot?: number | null;
   cost?: number | null;
   editable: boolean;
+  /** From an approved clock-in: corrected in Human resources → Working hours. */
+  fromShift?: boolean;
   task?: { _id: string; title: string } | null;
   [key: string]: unknown;
 };

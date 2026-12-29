@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { ABSENCE_STATUSES, type AbsenceStatus } from "@/lib/absences/constants";
-import { canSeeTeamAbsences, canTransitionAbsence, cancelDecision, overlappingDays, workingDays } from "@/lib/absences/rules";
+import { canSeeTeamAbsences, canTransitionAbsence, cancelDecision, overlappingDays } from "@/lib/absences/rules";
+import { companyHolidays } from "@/lib/hr/public-holidays";
+import { companySchedule, leaveDays } from "@/lib/hr/time";
 import { createAbsenceSchema } from "@/validators/absence.schema";
+
+const WEEK = { schedule: companySchedule({ workingDays: [1, 2, 3, 4, 5], dayStart: "08:00", dayEnd: "17:00" }), holidays: companyHolidays(true) };
 
 const ALLOWED: Record<AbsenceStatus, AbsenceStatus[]> = {
   pending: ["approved", "rejected", "cancelled"],
@@ -44,7 +48,7 @@ describe("cancelDecision", () => {
   });
 });
 
-describe("workingDays", () => {
+describe("days of an absence (the shared rule, Monday to Friday)", () => {
   it.each([
     // 2026-12-07 is a Monday.
     [{ startDate: "2026-12-07", endDate: "2026-12-11" }, 5],
@@ -57,7 +61,7 @@ describe("workingDays", () => {
     [{ startDate: "2026-12-14", endDate: "2026-12-07" }, 0],
     [{ startDate: "2026-10-23", endDate: "2026-10-27" }, 3],
   ])("%o → %s", (input, result) => {
-    expect(workingDays(input)).toBe(result);
+    expect(leaveDays(input, WEEK)).toBe(result);
   });
 });
 

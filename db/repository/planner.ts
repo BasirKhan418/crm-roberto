@@ -8,6 +8,7 @@ import ConnectDb from "@/db/connectDb";
 import AbsenceRequest from "@/db/models/AbsenceRequest";
 import CalendarEvent from "@/db/models/CalendarEvent";
 import Client from "@/db/models/Client";
+import Employee from "@/db/models/Employee";
 import Project from "@/db/models/Project";
 import ProjectAssignment from "@/db/models/ProjectAssignment";
 import User from "@/db/models/User";
@@ -21,7 +22,7 @@ import { expandOccurrences } from "@/lib/calendar/recurrence";
 import { addDays, businessToday, zonedWallTimeToUtc } from "@/lib/calendar/view";
 import { buildBoard, projectColor, type BoardInput, type BoardResult } from "@/lib/planning/board";
 import { dateToDay, dayToDate, PLANNING_ACTIVE_STATUSES } from "@/lib/planning/constants";
-import type { PlanningSettings } from "@/lib/planning/resources";
+import type { WorkingTime } from "@/lib/planning/resources";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 
 type ObjectIdT = mongoose.Types.ObjectId;
@@ -54,7 +55,7 @@ export async function loadPlanningBoard(params: {
   from: string;
   to: string;
   viewer: { userId: string; canSeeTeamAbsences: boolean };
-  settings: Pick<PlanningSettings, "dayStart" | "dayEnd" | "workingDays">;
+  settings: WorkingTime;
 }): Promise<BoardResult> {
   await ConnectDb();
   const { companyId, from, to } = params;
@@ -199,6 +200,10 @@ export async function loadPlanningBoard(params: {
     // Spec §4 / P01: the project row keeps its progress (average of the work items, no amounts).
     projects.length ? workItemProgressOf(companyId, projects.map((row) => row._id)) : [],
   ]);
+  // The person's own week and last day (HR file): a day off or after a departure is never shown as available.
+  const files = new Map(
+    (await Employee.find({ companyId, userId: { $in: users.map((row) => row._id) }, $or: [{ "schedule.0": { $exists: true } }, { leftAt: { $ne: null } }] }).select("userId schedule.day leftAt").lean<Array<{ userId: ObjectIdT; schedule?: Array<{ day: number }> | null; leftAt?: Date | null }>>()).map((row) => [String(row.userId), row])
+  );
   const progressOf = new Map(progressRows.map((row) => [row.projectId, row]));
   const clientName = new Map(clients.map((row) => [String(row._id), row.companyName || row.fullName || ""]));
   const vehicleById = new Map(vehicles.map((row) => [String(row._id), row]));
@@ -244,6 +249,8 @@ export async function loadPlanningBoard(params: {
       name: row.name,
       jobTitle: row.jobTitle ?? null,
       departmentKey: row.departmentKey ?? null,
+      workingDays: files.get(String(row._id))?.schedule?.length ? files.get(String(row._id))!.schedule!.map((item) => item.day) : null,
+      lastDay: files.get(String(row._id))?.leftAt ? dateToDay(files.get(String(row._id))!.leftAt as Date) : null,
       teamIds: teams.filter((team) => team.memberUserIds.includes(String(row._id)) || team.leaderUserId === String(row._id)).map((team) => team._id),
     })),
     teams: teams.map((team) => ({ id: team._id, name: team.name, color: team.color, memberIds: memberIdsOfTeam.get(team._id) ?? [], departmentKey: team.departmentKey })),

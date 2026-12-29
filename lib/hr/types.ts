@@ -1,6 +1,6 @@
 /** Human resources (29 Dec 2026): API shapes shared by the repositories and the pages (client-safe). Days are YYYY-MM-DD. */
 import type { ScheduleDay, TimeTotals } from "@/lib/hr/time";
-import type { ACCIDENT_SEVERITIES, ADEM_MEASURES, MARITAL_STATUSES, PayKind, PayPeriod, ShiftStatus, TAX_CLASSES, AccidentStatus, ContractType, CredentialKind, CredentialStatus, DueState, HrDocumentCategory, HrRelatedType, LANGUAGE_CODES, LANGUAGE_LEVELS, VISIT_KINDS, VISIT_OUTCOMES, VisitStatus } from "@/lib/hr/constants";
+import type { AccessBlock, ReturnKind, ReturnStatus, ACCIDENT_SEVERITIES, ADEM_MEASURES, MARITAL_STATUSES, PayKind, PayPeriod, ShiftStatus, TAX_CLASSES, AccidentStatus, ContractType, CredentialKind, CredentialStatus, DueState, HrDocumentCategory, HrRelatedType, LANGUAGE_CODES, LANGUAGE_LEVELS, VISIT_KINDS, VISIT_OUTCOMES, VisitStatus } from "@/lib/hr/constants";
 import type { HrDeadline } from "@/lib/hr/deadlines";
 
 export type EmployeeAddress = { street: string | null; postalCode: string | null; city: string | null; country: string | null };
@@ -105,17 +105,46 @@ export type ShiftView = {
   toCheck: boolean;
   /** The approved hours are on the project. */
   onProject: boolean;
+  /** Approved, but the hours typed by hand on the project were kept instead. */
+  typedKept: boolean;
 };
 export type TimeTotalsSummary = Omit<TimeTotals, "days">;
 export type OwnTime = { open: ShiftView | null; shifts: ShiftView[]; totals: TimeTotals; from: string; to: string };
+/** `conflicts`: hours were already typed by hand on that project that day, the approver chooses what counts. */
+export type ApprovalResult = {
+  approved: number;
+  sent: number;
+  problems: Array<{ _id: string; name: string; day: string; message: string }>;
+  conflicts: Array<{ _id: string; name: string; day: string; project: string; minutes: number; typedMinutes: number }>;
+};
 export type StaffTime = {
   from: string;
   to: string;
+  /** Only the caller's team is listed (no hrTimeAll:view). */
+  teamOnly: boolean;
+  /** Approved clock-ins of any date whose hours are not on their project yet. */
+  waiting: string[];
   employees: Array<{ _id: string; name: string; employeeNumber: string; departmentKey: string | null; totals: TimeTotalsSummary; toApprove: number; open: boolean }>;
   shifts: ShiftView[];
   /** Hours per project, with its customer. `null` project = no project. */
   projects: Array<{ project: ShiftView["project"]; minutes: number; people: number }>;
 };
+
+/** `planned`: closed the day after the last day; `blocked`: someone must first take over what only this account can do. */
+export type AccessState = "none" | "planned" | "closed" | "open" | "blocked";
+type Named = { _id: string; label: string };
+export type DepartureView = {
+  lastDay: string;
+  /** False for someone who left before the steps existed. */
+  started: boolean;
+  access: { state: AccessState; closedAt: string | null; blocked: AccessBlock | null };
+  /** Taken out of the planning: the days to cover per project, appointments and absences after the last day. */
+  planning: { gaps: Array<{ projectId: string; label: string; from: string; to: string }>; events: number; absences: number };
+  items: Array<{ _id: string; kind: ReturnKind | null; label: string | null; resourceId: string | null; status: ReturnStatus; note: string | null; doneAt: string | null; doneBy: string | null }>;
+  /** Still in this person's name: to hand over. `shifts`: clock-ins to approve or never finished. */
+  follow: { tasks: Named[]; projects: Named[]; people: Named[]; teams: Named[]; events: Named[]; shifts: number };
+};
+export type DepartureSummary = { employeeId: string; name: string; lastDay: string; toReturn: number; access: AccessState };
 
 export type EmployeeFile = {
   employee: EmployeeView;
@@ -129,16 +158,21 @@ export type EmployeeFile = {
   schedule: { custom: boolean; days: ScheduleDay[] };
   /** Null without hrConfidential:view. */
   admin: EmployeeAdmin | null;
+  /** What an hour costs on the projects (€): with hrConfidential:view only, never sent to the employee. */
+  hourlyCostRate?: number | null;
   pay: PayView[] | null;
   /** Null when the company does not use the Expenses module. */
   claims: ClaimView[] | null;
   equipment: EmployeeEquipment[];
   assignments: EmployeeAssignment[];
+  /** Null: no last day recorded. Never sent to the employee. */
+  departure?: DepartureView | null;
 };
 
 export type HrDashboard = {
   counts: { active: number; onLeave: number; toRenew: number; expired: number; withoutAccount: number; visits: number | null; accidentsToDeclare: number | null; membersWithoutFile: number; leaveRequests: number; /** Working days those requests ask for, public holidays left out. */ leaveRequestDays: number; hoursToApprove: number | null };
   deadlines: Array<HrDeadline & { employeeName: string }>;
+  departures: DepartureSummary[];
   onLeave: Array<{ employeeId: string; name: string; type: string; endDate: string }>;
   birthdays: Array<{ employeeId: string; name: string; day: string }>;
   departments: Array<{ key: string | null; count: number }>;

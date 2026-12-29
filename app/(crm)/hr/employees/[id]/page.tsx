@@ -5,18 +5,18 @@ import { Suspense, use, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 
-import { ArrowLeftIcon, LogOutIcon, PencilIcon, PlusIcon, RotateCcwIcon } from 'lucide-react';
-import { toast } from 'sonner';
+import { ArrowLeftIcon, LogOutIcon, PencilIcon, PlusIcon } from 'lucide-react';
 
 import { ContactProfileTabs, type ProfileTab } from '@/components/contacts/ContactProfileTabs';
 import CrmShell from '@/components/crm-shell';
 import { DeleteButton } from '@/components/hr/DeleteButton';
+import { DepartureForm, DepartureSection } from '@/components/hr/HrDeparture';
 import { EmployeeForm } from '@/components/hr/EmployeeForm';
 import { HrDocuments } from '@/components/hr/HrDocuments';
 import { HrFormPanel } from '@/components/hr/HrFormPanel';
 import { AbsenceRows, JobSection, PersonalSection, WorkSections } from '@/components/hr/HrOverview';
 import { EmergencySection, LanguageSection, PeoplePanel } from '@/components/hr/HrPeople';
-import { AdminSection, ClaimsSection, LeaveSection, PaySection } from '@/components/hr/HrPay';
+import { AdminSection, ClaimsSection, CostRateSection, LeaveSection, PaySection } from '@/components/hr/HrPay';
 import { AccidentSection, CredentialSection, VisitSection } from '@/components/hr/HrRecords';
 import { SchedulePanel, ScheduleSection } from '@/components/hr/HrTime';
 import { formatDay, hrText, Initials, Pill, Section } from '@/components/hr/shared';
@@ -54,15 +54,6 @@ function EmployeeContent({ id }: { id: string }) {
   const refresh = () => mutate();
   const canEdit = can('hr', 'edit');
   const confidentialEdit = can('hrConfidential', 'edit');
-
-  async function restore() {
-    const result = await sendBusinessRequest(url, 'PATCH', { leftAt: null });
-    if (!result.ok) toast.error(apiMessageText(locale, result.message));
-    else {
-      toast.success(t('actions.saved'));
-      await mutate();
-    }
-  }
 
   const tabs: ProfileTab[] = [];
   if (file && employee) {
@@ -103,7 +94,10 @@ function EmployeeContent({ id }: { id: string }) {
         label: t('detail.tabs.pay'),
         content: (
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-            <PaySection base={url} pay={file.pay} can={{ create: can('hrConfidential', 'create'), edit: confidentialEdit, delete: can('hrConfidential', 'delete') }} locale={locale} onChanged={refresh} />
+            <div className="space-y-4">
+              <PaySection base={url} pay={file.pay} can={{ create: can('hrConfidential', 'create'), edit: confidentialEdit, delete: can('hrConfidential', 'delete') }} locale={locale} onChanged={refresh} />
+              <CostRateSection url={`${url}/cost-rate`} rate={file.hourlyCostRate ?? null} canEdit={confidentialEdit} locale={locale} onChanged={refresh} />
+            </div>
             <AdminSection base={url} admin={file.admin} canEdit={confidentialEdit} locale={locale} onChanged={refresh} />
           </div>
         ),
@@ -187,7 +181,7 @@ function EmployeeContent({ id }: { id: string }) {
                   </h1>
                   <p className="text-sm text-muted-foreground">{[employee.employeeNumber, employee.jobTitle, t(`contractTypes.${employee.contractType}`)].filter(Boolean).join(' · ')}</p>
                   <div className="flex flex-wrap gap-1.5">
-                    {employee.leftAt ? <Pill tone="amber">{t('list.left', { date: formatDay(locale, employee.leftAt) })}</Pill> : null}
+                    {employee.leftAt ? <Pill tone="amber">{t(employee.leftAt < businessToday() ? 'list.left' : 'list.leaving', { date: formatDay(locale, employee.leftAt) })}</Pill> : null}
                     <Pill tone={employee.account?.active ? 'green' : 'neutral'} testId="hr-account-pill">
                       {employee.account ? `${employee.account.email ?? employee.account.name}${employee.account.active ? '' : ` (${t('detail.accountInactive')})`}` : t('list.noAccount')}
                     </Pill>
@@ -200,21 +194,17 @@ function EmployeeContent({ id }: { id: string }) {
                     <PencilIcon className="size-4" aria-hidden />
                     {t('actions.edit')}
                   </Button>
-                  {employee.leftAt ? (
-                    <Button variant="outline" className="min-h-11 sm:min-h-9" onClick={() => void restore()} data-testid="hr-employee-restore">
-                      <RotateCcwIcon className="size-4" aria-hidden />
-                      {t('detail.restore')}
-                    </Button>
-                  ) : (
+                  {employee.leftAt || employee.account?._id === user?.id ? null : (
                     <Button variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setPanel('leave')} data-testid="hr-employee-leave">
                       <LogOutIcon className="size-4" aria-hidden />
-                      {t('detail.leave')}
+                      {t('departure.record')}
                     </Button>
                   )}
                 </div>
               ) : null}
             </div>
             {file.visits ? null : <p className="text-xs text-muted-foreground">{t('detail.restricted')}</p>}
+            {file.departure ? <DepartureSection departure={file.departure} file={file} url={`${url}/departure`} canEdit={canEdit} locale={locale} onChanged={refresh} /> : null}
             <ContactProfileTabs tabs={tabs} active={params.get('tab') ?? 'overview'} onChange={(value) => replaceQueryParam('tab', value === 'overview' ? null : value)} data-testid="hr-tabs" />
           </>
         )}
@@ -239,9 +229,7 @@ function EmployeeContent({ id }: { id: string }) {
           testId="hr-leave-right-form"
         />
       ) : null}
-      {employee && panel === 'leave' ? (
-        <HrFormPanel open onOpenChange={close} title={t('detail.leaveTitle')} description={t('detail.leaveDescription')} fields={[{ name: 'leftAt', label: t('detail.leaveDate'), type: 'date', required: true, wide: true }]} initial={{ leftAt: businessToday() }} submit={(values) => sendBusinessRequest(url, 'PATCH', values)} onSaved={refresh} locale={locale} testId="hr-leave-form" />
-      ) : null}
+      {employee && panel === 'leave' ? <DepartureForm url={`${url}/departure`} lastDay={null} locale={locale} onOpenChange={close} onSaved={refresh} /> : null}
       {employee && panel === 'absence' ? (
         <HrFormPanel
           open

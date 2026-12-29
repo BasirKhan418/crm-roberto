@@ -6,7 +6,8 @@
  * The project must be visible to the caller (D7), a task must belong to the same project (or to none),
  * and one user may not exceed 24 h on one day across entries (409 time.dayLimit, re-checked after the write).
  * costRateSnapshot = the user's hourlyCostRate at creation; the routes strip it (and `cost`, totals' costs) without
- * projectFinancials. Client report 17 Dec 2026 (R2): a null snapshot is costed at the worker's current hourlyCostRate. Writes are audited (entityType "timeEntry").
+ * projectFinancials. 29 Dec 2026: an entry made from an approved clock-in is only changed through that clock-in.
+ * Client report 17 Dec 2026 (R2): a null snapshot is costed at the worker's current hourlyCostRate. Writes are audited (entityType "timeEntry").
  */
 import mongoose from "mongoose";
 
@@ -15,18 +16,19 @@ import Project from "@/db/models/Project";
 import Task from "@/db/models/Task";
 import TimeEntry from "@/db/models/TimeEntry";
 import User from "@/db/models/User";
+import WorkShift from "@/db/models/WorkShift";
 import { recordAuditLog, recordEntityFieldDiff } from "@/db/repository/audit";
 import { findVisibleProject, projectVisibilityFilter, type ProjectAccess } from "@/db/repository/project";
 import { emitActivityChanged } from "@/lib/activity-events";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { roundMoney, roundQty } from "@/lib/money";
-import { projectReadOnlyFailure } from "@/lib/projects/write-guard";
-import { dateToDay, dayToDate, exceedsDayLimit, isTooFarInFuture, withinEditWindow } from "@/lib/time-entries/rules";
+import { projectReadOnlyFailure, projectWriteFailure } from "@/lib/projects/write-guard";
+import { dateToDay, dayToDate, exceedsDayLimit, isTooFarInFuture, MAX_DAY_HOURS, withinEditWindow } from "@/lib/time-entries/rules";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
 import type { CreateTimeEntryInput, TimeEntryListQuery, UpdateTimeEntryInput } from "@/validators/time-entry.schema";
 import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { labourCostCentsExpression } from "@/db/repository/profitability";
-import { effectiveCostRate, fallbackCostRateStages } from "@/db/repository/time-entry-rate";
+import { effectiveCostRate, fallbackCostRateStages, loadWorkers, workerIdOf, workerKey } from "@/db/repository/time-entry-rate";
 
 type IdLike = string | mongoose.Types.ObjectId;
 type ObjectIdT = mongoose.Types.ObjectId;
@@ -41,7 +43,11 @@ export type TimeEntryRow = {
   companyId: ObjectIdT;
   projectId: ObjectIdT;
   taskId?: ObjectIdT | null;
-  userId: ObjectIdT;
+  /** Null for an employee without a user account (`employeeId` says who). */
+  userId?: ObjectIdT | null;
+  employeeId?: ObjectIdT | null;
+  /** The approved clock-in the hours come from. */
+  shiftId?: ObjectIdT | null;
   date: Date;
   hours: number;
   note?: string | null;
@@ -54,7 +60,7 @@ export type TimeEntryRow = {
   updatedAt?: Date;
 };
 
-export type TimeEntryView = Omit<TimeEntryRow, "deletedAt" | "date"> & {
+export type TimeEntryView = Omit<TimeEntryRow, "deletedAt" | "date" | "shiftId"> & {
   /** Calendar day "YYYY-MM-DD". */
   date: string;
   /** hours × costRateSnapshot (null without a rate). Stripped with costRateSnapshot without projectFinancials. */
@@ -64,6 +70,8 @@ export type TimeEntryView = Omit<TimeEntryRow, "deletedAt" | "date"> & {
   task: { _id: string; title: string } | null;
   /** The caller may change/delete it now. */
   editable: boolean;
+  /** From an approved clock-in: corrected in Human resources → Working hours. */
+  fromShift: boolean;
 };
 
 const fail = (status: number, key: string, field?: string): Failure => ({ success: false, status, message: createI18nKey(key), ...(field ? { field } : {}) });
@@ -82,7 +90,7 @@ function projectAccess(access: TimeEntryAccess): ProjectAccess {
 
 function canChange(access: TimeEntryAccess, row: Pick<TimeEntryRow, "userId" | "createdAt">, now: Date): boolean {
   if (access.canManage) return true;
-  return String(row.userId) === access.userId && withinEditWindow(row.createdAt ?? null, now);
+  return String(row.userId ?? "") === access.userId && withinEditWindow(row.createdAt ?? null, now);
 }
 
 /** Sum of the user's hours on `date` (other entries only). */
@@ -93,39 +101,43 @@ async function hoursOnDay(companyId: ObjectIdT, userId: ObjectIdT, date: Date, e
   return row?.hours ?? 0;
 }
 
+/** Ids of the entries that come from a clock-in (those of before `shiftId` existed are known by the shift only). */
+async function shiftEntryIds(rows: ReadonlyArray<Pick<TimeEntryRow, "_id" | "shiftId">>): Promise<Set<string>> {
+  const unmarked = rows.filter((row) => !row.shiftId).map((row) => row._id);
+  const older = unmarked.length ? await WorkShift.distinct("timeEntryId", { timeEntryId: { $in: unmarked } }) : [];
+  return new Set([...rows.filter((row) => row.shiftId).map((row) => String(row._id)), ...older.map(String)]);
+}
+
 async function toViews(rows: TimeEntryRow[], access: TimeEntryAccess, now = new Date()): Promise<TimeEntryView[]> {
-  const userIds = [...new Set(rows.map((row) => String(row.userId)))];
   const projectIds = [...new Set(rows.map((row) => String(row.projectId)))];
   const taskIds = [...new Set(rows.filter((row) => row.taskId).map((row) => String(row.taskId)))];
   const companyIds = [...new Set(rows.map((row) => String(row.companyId)))].map(oid);
-  const [users, projects, tasks] = await Promise.all([
-    userIds.length
-      ? User.find({ _id: { $in: userIds.map(oid) }, companyId: { $in: companyIds } })
-          .select("_id name hourlyCostRate")
-          .lean<Array<{ _id: ObjectIdT; name: string; hourlyCostRate?: number | null }>>()
-      : [],
+  const [workers, fromShifts, projects, tasks] = await Promise.all([
+    loadWorkers({ $in: companyIds }, rows.flatMap((row) => [row.userId, row.employeeId]).filter(Boolean).map(String)),
+    shiftEntryIds(rows),
     projectIds.length
       ? Project.find({ _id: { $in: projectIds.map(oid) }, companyId: { $in: companyIds } }).select("_id number name").lean<Array<{ _id: ObjectIdT; number: string; name: string }>>()
       : [],
     taskIds.length ? Task.find({ _id: { $in: taskIds.map(oid) }, companyId: { $in: companyIds } }).select("_id title").lean<Array<{ _id: ObjectIdT; title: string }>>() : [],
   ]);
-  const userName = new Map(users.map((user) => [String(user._id), user.name]));
-  const userRate = new Map(users.map((user) => [String(user._id), user.hourlyCostRate ?? null]));
   const projectOf = new Map(projects.map((project) => [String(project._id), { _id: String(project._id), number: project.number, name: project.name }]));
   const taskOf = new Map(tasks.map((task) => [String(task._id), { _id: String(task._id), title: task.title }]));
   return rows.map((row) => {
-    const { deletedAt: _deleted, date, ...rest } = row;
+    const { deletedAt: _deleted, shiftId: _shift, date, ...rest } = row;
     void _deleted;
+    void _shift;
+    const fromShift = fromShifts.has(String(row._id));
     // Client report 17 Dec 2026 (R2): no snapshot → the worker's current hourly cost rate.
-    const rate = effectiveCostRate(row.costRateSnapshot, userRate.get(String(row.userId)));
+    const rate = effectiveCostRate(row.costRateSnapshot, workers.get(String(row.userId ?? ""))?.rate ?? workers.get(String(row.employeeId ?? ""))?.rate);
     return {
       ...rest,
       date: dateToDay(new Date(date)),
       cost: rate === null ? null : roundMoney(row.hours * rate),
-      userName: userName.get(String(row.userId)) ?? null,
+      userName: workers.get(workerIdOf(row))?.name ?? null,
       project: projectOf.get(String(row.projectId)) ?? null,
       task: row.taskId ? taskOf.get(String(row.taskId)) ?? null : null,
-      editable: canChange(access, row, now),
+      editable: !fromShift && canChange(access, row, now),
+      fromShift,
     };
   });
 }
@@ -138,6 +150,7 @@ export type TimeEntryTotals = {
   hours: number;
   cost: number;
   hoursWithoutRate: number;
+  /** `userId`: the account, or the employee file of someone without one. */
   byUser: Array<{ userId: string; userName: string | null; hours: number; cost: number; hoursWithoutRate: number }>;
 };
 
@@ -189,7 +202,7 @@ export async function listTimeEntries(params: {
       ...fallbackCostRateStages(companyId),
       {
         $group: {
-          _id: "$userId",
+          _id: workerKey,
           hours: { $sum: "$hours" },
           cents: { $sum: labourCostCentsExpression },
           unrated: { $sum: { $cond: [{ $isNumber: "$costRateSnapshot" }, 0, "$hours"] } },
@@ -197,10 +210,7 @@ export async function listTimeEntries(params: {
       },
     ]),
   ]);
-  const names = byUser.length
-    ? await User.find({ _id: { $in: byUser.map((row) => row._id) }, companyId }).select("_id name").lean<Array<{ _id: ObjectIdT; name: string }>>()
-    : [];
-  const nameOf = new Map(names.map((row) => [String(row._id), row.name]));
+  const workers = await loadWorkers(companyId, byUser.map((row) => String(row._id)));
   return {
     success: true,
     data: {
@@ -213,7 +223,7 @@ export async function listTimeEntries(params: {
         byUser: byUser
           .map((row) => ({
             userId: String(row._id),
-            userName: nameOf.get(String(row._id)) ?? null,
+            userName: workers.get(String(row._id))?.name ?? null,
             hours: roundQty(row.hours),
             cost: roundMoney((Number(row.cents) || 0) / 100),
             hoursWithoutRate: roundQty(Number(row.unrated) || 0),
@@ -261,6 +271,9 @@ export async function createTimeEntry(params: {
   if (taskFailure) return taskFailure;
 
   const date = dayToDate(input.date);
+  // The clock-in of that day already brought its hours to this project: typed again they would count twice.
+  const sameDay = await TimeEntry.find({ companyId, userId: worker._id, projectId: project._id, date, deletedAt: null }).select("_id shiftId").lean<Array<Pick<TimeEntryRow, "_id" | "shiftId">>>();
+  if ((await shiftEntryIds(sameDay)).size > 0) return fail(409, "time.clockedAlready", "date");
   if (exceedsDayLimit(await hoursOnDay(companyId, worker._id, date), input.hours)) return fail(409, "time.dayLimit", "hours");
 
   const created = await TimeEntry.create({
@@ -298,17 +311,18 @@ export async function createTimeEntry(params: {
   return { success: true, data: (await toViews([row], access, now))[0] };
 }
 
-async function findChangeable(companyId: ObjectIdT, access: TimeEntryAccess, id: string, now: Date): Promise<TimeEntryResult<TimeEntryRow>> {
+async function findChangeable(companyId: ObjectIdT, access: TimeEntryAccess, id: string, now: Date): Promise<TimeEntryResult<TimeEntryRow & { userId: ObjectIdT }>> {
   if (!isValidId(id)) return fail(404, "time.notFound");
   const row = await TimeEntry.findOne({ _id: oid(id), companyId, deletedAt: null }).lean<TimeEntryRow | null>();
   if (!row) return fail(404, "time.notFound");
-  if (!access.canManage && String(row.userId) !== access.userId) return fail(404, "time.notFound");
+  if (!access.canManage && String(row.userId ?? "") !== access.userId) return fail(404, "time.notFound");
   const project = await findVisibleProject({ companyId, access: projectAccess(access), id: String(row.projectId) });
   if (!project) return fail(404, "time.notFound");
   const readOnly = projectReadOnlyFailure(project); // client report 18 Dec 2026 I4: no change, no deletion either
   if (readOnly) return readOnly;
+  if ((await shiftEntryIds([row])).size > 0) return fail(409, "time.fromShift");
   if (!canChange(access, row, now)) return fail(403, "time.editWindowClosed");
-  return { success: true, data: row };
+  return { success: true, data: row as TimeEntryRow & { userId: ObjectIdT } };
 }
 
 export async function updateTimeEntry(params: {
@@ -400,4 +414,81 @@ export async function softDeleteTimeEntry(params: {
   });
   emitActivityChanged({ userId: params.access.userId, type: "deleted" });
   return { success: true, data: { _id: String(found.data._id) } };
+}
+
+// ── hours of approved clock-ins (Human resources, 29 Dec 2026) ───────────────
+
+export type ShiftHours = { _id: ObjectIdT; projectId: ObjectIdT; date: Date; minutes: number; note?: string | null };
+type ShiftWorker = { _id: ObjectIdT; userId?: ObjectIdT | null; hourlyCostRate?: number | null };
+type ShiftActor = { companyId: ObjectIdT; userId: string; ipAddress?: string | null };
+
+/** The hours this person typed by hand on that project that day (entries made from a clock-in left out). */
+export async function typedEntries(companyId: ObjectIdT, userId: ObjectIdT | null | undefined, projectId: ObjectIdT, date: Date): Promise<Array<Pick<TimeEntryRow, "_id" | "hours" | "shiftId">>> {
+  if (!userId) return [];
+  const rows = await TimeEntry.find({ companyId, userId, projectId, date, deletedAt: null }).select("_id hours shiftId").lean<Array<Pick<TimeEntryRow, "_id" | "hours" | "shiftId">>>();
+  const fromShifts = await shiftEntryIds(rows);
+  return rows.filter((row) => !fromShifts.has(String(row._id)));
+}
+
+const auditShiftEntry = (actor: ShiftActor, entryId: string, action: "created" | "updated" | "deleted", value: Record<string, unknown>) =>
+  recordAuditLog({ entityType: "timeEntry", entityId: entryId, companyId: String(actor.companyId), action, performedBy: actor.userId, newValue: value, ipAddress: actor.ipAddress ?? null });
+
+/**
+ * Puts the exact minutes of an approved clock-in on its project, for an employee with or without a user account. One
+ * clock-in is one entry (unique index on `shiftId`): sent again it is corrected, never added twice. `replaceTyped`
+ * removes the hours typed by hand that day, once those of the clock-in are saved.
+ */
+export async function saveShiftEntry(actor: ShiftActor, shift: ShiftHours, worker: ShiftWorker, options: { replaceTyped?: boolean } = {}): Promise<TimeEntryResult<{ _id: ObjectIdT }>> {
+  const { companyId } = actor;
+  const by = oid(actor.userId);
+  if (!(await Project.exists({ _id: shift.projectId, companyId, deletedAt: null }))) return fail(404, "projects.notFound");
+  const refused = await projectWriteFailure(companyId, shift.projectId);
+  if (refused) return refused;
+  const hours = shift.minutes / 60;
+  if (hours > MAX_DAY_HOURS) return fail(409, "time.dayLimit");
+  const typed = options.replaceTyped ? await typedEntries(companyId, worker.userId, shift.projectId, shift.date) : [];
+  const current = await TimeEntry.findOne({ companyId, shiftId: shift._id, deletedAt: null }).select("_id").lean<{ _id: ObjectIdT } | null>();
+  if (worker.userId) {
+    // Clock-ins cannot overlap, so only hours typed by hand can bring the day over 24 hours.
+    const day = await TimeEntry.find({ companyId, userId: worker.userId, date: shift.date, deletedAt: null, _id: { $nin: [...typed.map((row) => row._id), ...(current ? [current._id] : [])] } }).select("_id hours shiftId").lean<Array<Pick<TimeEntryRow, "_id" | "hours" | "shiftId">>>();
+    const byHand = (await shiftEntryIds(day)).size < day.length;
+    if (byHand && exceedsDayLimit(day.reduce((sum, row) => sum + row.hours, 0), hours)) return fail(409, "time.dayLimit");
+  }
+  const account = worker.userId ? await User.findOne({ _id: worker.userId, companyId }).select("hourlyCostRate").lean<{ hourlyCostRate?: number | null } | null>() : null;
+  const values = { projectId: shift.projectId, userId: worker.userId ?? null, employeeId: worker._id, date: shift.date, hours, note: shift.note ?? null };
+  let id: ObjectIdT;
+  try {
+    if (current) {
+      await TimeEntry.updateOne({ _id: current._id, companyId }, { $set: { ...values, updatedBy: by } }, { runValidators: true });
+      id = current._id;
+    } else {
+      id = (await TimeEntry.create({ ...values, companyId, shiftId: shift._id, billable: true, costRateSnapshot: account?.hourlyCostRate ?? worker.hourlyCostRate ?? null, createdBy: by }))._id;
+    }
+  } catch (error) {
+    // Sent twice at the same moment: the entry of the other request holds these hours.
+    const other = (error as { code?: number } | null)?.code === 11000 ? await TimeEntry.findOne({ companyId, shiftId: shift._id, deletedAt: null }).select("_id").lean<{ _id: ObjectIdT } | null>() : null;
+    if (!other) throw error;
+    id = other._id;
+  }
+  if (typed.length) await TimeEntry.updateMany({ companyId, _id: { $in: typed.map((row) => row._id) } }, { $set: { deletedAt: new Date(), updatedBy: by } });
+  await invalidateConstructionDashboard(companyId); // M08-D18: margin indicator (K17) costs change; never throws.
+  const what = { projectId: String(shift.projectId), employeeId: String(worker._id), shiftId: String(shift._id), date: dateToDay(shift.date), hours: roundQty(hours) };
+  await auditShiftEntry(actor, String(id), current ? "updated" : "created", what);
+  for (const row of typed) await auditShiftEntry(actor, String(row._id), "deleted", { ...what, hours: row.hours, replacedByShift: true });
+  emitActivityChanged({ userId: actor.userId, type: "created" });
+  return { success: true, data: { _id: id } };
+}
+
+/** Takes the hours of a clock-in off its project (approval taken back). Nothing there: nothing to do. */
+export async function removeShiftEntry(actor: ShiftActor, shiftId: ObjectIdT, entryId?: ObjectIdT | null): Promise<TimeEntryResult<{ removed: boolean }>> {
+  const { companyId } = actor;
+  const row = await TimeEntry.findOne({ companyId, deletedAt: null, $or: [{ shiftId }, ...(entryId ? [{ _id: entryId }] : [])] }).lean<TimeEntryRow | null>();
+  if (!row) return { success: true, data: { removed: false } };
+  const refused = await projectWriteFailure(companyId, row.projectId);
+  if (refused) return refused;
+  await TimeEntry.updateOne({ _id: row._id, companyId }, { $set: { deletedAt: new Date(), updatedBy: oid(actor.userId) } });
+  await invalidateConstructionDashboard(companyId);
+  await auditShiftEntry(actor, String(row._id), "deleted", { shiftId: String(shiftId), date: dateToDay(row.date), hours: roundQty(row.hours) });
+  emitActivityChanged({ userId: actor.userId, type: "deleted" });
+  return { success: true, data: { removed: true } };
 }

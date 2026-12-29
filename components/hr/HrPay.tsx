@@ -8,6 +8,7 @@ import { fileMimeType, putWithProgress } from '@/components/documents/DocumentUp
 import { DeleteButton } from '@/components/hr/DeleteButton';
 import { HrFormPanel, type FormValues, type HrField } from '@/components/hr/HrFormPanel';
 import { dueTone, Empty, Facts, Figure, formatDay, formatDays, formatEuros, hrCount, hrText, Pill, Section, type Locale, type Tone } from '@/components/hr/shared';
+import { parseCostRateInput } from '@/components/settings/UserCostRateCell';
 import { Button } from '@/components/ui/button';
 import { sendBusinessRequest, type BusinessRequestResult } from '@/hooks/business-query';
 import { useClaimCategories } from '@/hooks/useHr';
@@ -49,6 +50,35 @@ export function LeaveSection({ leave, locale, onEdit, action }: { leave: LeaveBa
         <Figure label={t('leave.pending')} value={days(leave.pending)} tone={leave.pending ? 'amber' : undefined} testId="hr-leave-pending" />
         <Figure label={t('leave.leftAfter')} value={days(leave.left - leave.pending)} tone={leave.left - leave.pending < 0 ? 'red' : undefined} testId="hr-leave-left-after" />
       </div>
+    </Section>
+  );
+}
+
+/** Cost of an hour on the projects: also for someone without a user account, whose hours come from the clock-ins. */
+export function CostRateSection({ url, rate, canEdit, locale, onChanged }: { url: string; rate: number | null; canEdit: boolean; locale: Locale; onChanged: () => Promise<unknown> | void }) {
+  const t = hrText(locale);
+  const [editing, setEditing] = useState(false);
+  return (
+    <Section title={t('pay.costRate')} hint={t('pay.costRateHint')} action={canEdit ? <ActionButton label={t('actions.edit')} icon={pencil} onClick={() => setEditing(true)} testId="hr-cost-rate-edit" /> : null} testId="hr-cost-rate">
+      {rate === null ? <Empty>{t('pay.costRateNone')}</Empty> : <p className="text-lg font-semibold tabular-nums">{`${formatEuros(locale, Math.round(rate * 100))} ${t('payPeriods.hour')}`}</p>}
+      {editing ? (
+        <HrFormPanel
+          open
+          onOpenChange={setEditing}
+          title={t('pay.costRate')}
+          description={t('pay.costRateHint')}
+          fields={[{ name: 'hourlyCostRate', label: t('pay.costRateAmount'), type: 'number', wide: true }]}
+          initial={{ hourlyCostRate: rate === null ? '' : String(rate) }}
+          submit={(values) => {
+            const typed = parseCostRateInput(String(values.hourlyCostRate));
+            // Not a number: sent as typed, so the server refuses it instead of clearing the cost.
+            return sendBusinessRequest(url, 'PUT', { hourlyCostRate: Number.isNaN(typed) ? String(values.hourlyCostRate) : typed });
+          }}
+          onSaved={onChanged}
+          locale={locale}
+          testId="hr-cost-rate-form"
+        />
+      ) : null}
     </Section>
   );
 }

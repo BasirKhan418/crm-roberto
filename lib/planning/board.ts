@@ -14,7 +14,7 @@
 import { addDays, zonedDay, zonedTime, zonedWallTimeToUtc } from "@/lib/calendar/view";
 import { absenceIntervals, occupiedDays, overlaps, REPAIR_STEPS_NOT_RESERVING, type Interval } from "@/lib/planning/conflicts";
 import { eachDay } from "@/lib/planning/constants";
-import { minutesOf, type PlanningSettings } from "@/lib/planning/resources";
+import { minutesOf, type WorkingTime } from "@/lib/planning/resources";
 
 export const BLOCK_KINDS = ["assignment", "booking", "repair_order", "absence", "internal"] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
@@ -56,7 +56,8 @@ export type BoardBlock = {
   half?: "morning" | "afternoon" | null;
 };
 
-export type BoardPerson = { id: string; name: string; jobTitle: string | null; departmentKey: string | null; teamIds: string[] };
+/** `workingDays`: the person's own week (null = the company's); `lastDay`: their last day when they are leaving. */
+export type BoardPerson = { id: string; name: string; jobTitle: string | null; departmentKey: string | null; teamIds: string[]; workingDays?: number[] | null; lastDay?: string | null };
 export type BoardTeam = { id: string; name: string; color: string | null; memberIds: string[]; departmentKey: string | null };
 /** assignedUserIds: the people the equipment / vehicle is assigned to (its operators, Fleet & equipment). */
 export type BoardResource = { id: string; name: string; kind: string; reference: string | null; departmentKey: string | null; status?: string; assignedUserIds?: string[] };
@@ -80,7 +81,7 @@ export type BoardVehicle = { id: string; label: string; plate: string; clientNam
 export type BoardInput = {
   from: string;
   to: string;
-  settings: Pick<PlanningSettings, "dayStart" | "dayEnd" | "workingDays">;
+  settings: WorkingTime;
   viewer: { userId: string; canSeeTeamAbsences: boolean };
   people: BoardPerson[];
   resources: BoardResource[];
@@ -190,7 +191,7 @@ export function markConflicts(blocks: BoardBlock[]): BoardBlock[] {
 
 export type BoardResult = {
   range: { from: string; to: string };
-  settings: Pick<PlanningSettings, "dayStart" | "dayEnd" | "workingDays">;
+  settings: WorkingTime;
   people: BoardPerson[];
   teams: BoardTeam[];
   resources: BoardResource[];
@@ -214,7 +215,7 @@ export function buildBoard(input: BoardInput): BoardResult {
     const project = projectById.get(row.projectId);
     const person = personById.get(row.userId);
     const team = row.teamId ? teamById.get(row.teamId) : undefined;
-    for (const day of occupiedDays(row.startDay, row.endDay, settings.workingDays)) {
+    for (const day of occupiedDays(row.startDay, row.endDay, settings)) {
       if (day < from || day > to) continue;
       blocks.push({
         ...base,

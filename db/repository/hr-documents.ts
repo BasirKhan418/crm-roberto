@@ -11,6 +11,8 @@ import EmployeeDocument from "@/db/models/EmployeeDocument";
 import { inspectUploadedObject } from "@/db/repository/document";
 import { auditEmployee, employeeExists, hrFail, isId, notifyHr, toId, type HrActor, type HrResult, type OwnEmployee } from "@/db/repository/hr-employee";
 import { recordBelongsTo } from "@/db/repository/hr-records";
+import { hereOn } from "@/db/repository/work-calendar";
+import { businessToday } from "@/lib/calendar/view";
 import { HR_DOCUMENTS_MAX, type HrDocumentCategory, type HrRelatedType } from "@/lib/hr/constants";
 import type { HrDocumentView } from "@/lib/hr/types";
 import { translate } from "@/lib/i18n/messages";
@@ -135,7 +137,7 @@ export async function addHrDocument(actor: HrActor, employeeId: string, input: H
 
 /** Tells the employee that HR shared a file (a payslip with its month), when an account is linked. */
 async function notifyEmployee(actor: HrActor, row: HrDocumentRow): Promise<void> {
-  const employee = await Employee.findOne({ _id: row.employeeId, companyId: actor.companyId, leftAt: null, userId: { $ne: null } }).select("userId").lean<{ userId: ObjectIdT } | null>();
+  const employee = await Employee.findOne({ _id: row.employeeId, companyId: actor.companyId, leftAt: hereOn(businessToday()), userId: { $ne: null } }).select("userId").lean<{ userId: ObjectIdT } | null>();
   if (!employee) return;
   const month = (locale: NotifyLocale) => new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "fr-FR", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${row.period}-01T00:00:00Z`));
   await notifyUsers({

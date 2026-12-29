@@ -35,7 +35,7 @@ import { computeProjectProfitability, type LabourLine, type ProfitabilityResult 
 import { isMaterialExpenseCategory, type ExpenseCategoryLike } from "@/lib/profitability/expense-bucket";
 import { roundedCentsExpression, roundQty } from "@/lib/money";
 import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
-import { fallbackCostRateStages } from "@/db/repository/time-entry-rate";
+import { fallbackCostRateStages, loadWorkers, workerKey } from "@/db/repository/time-entry-rate";
 import { BUSINESS_TIME_ZONE, zonedMidnight } from "@/lib/tasks/dates";
 import { dayToDate } from "@/lib/time-entries/rules";
 
@@ -282,7 +282,7 @@ export async function getProjectProfitability(params: {
       { $match: { companyId, projectId: project._id, deletedAt: null, ...(calendarDays ? { date: calendarDays } : {}) } },
       // Client report 17 Dec 2026 (R2): same fallback per person.
       ...fallbackCostRateStages(companyId),
-      { $group: { _id: { u: "$userId", r: "$costRateSnapshot", h: "$hours" }, count: { $sum: 1 } } },
+      { $group: { _id: { u: workerKey, r: "$costRateSnapshot", h: "$hours" }, count: { $sum: 1 } } },
     ]),
   ]);
 
@@ -296,10 +296,7 @@ export async function getProjectProfitability(params: {
     entry.lines.push({ hours: row._id.h, rate, count: row.count });
     users.set(key, entry);
   }
-  const names = users.size
-    ? await User.find({ _id: { $in: [...users.keys()].map(oid) }, companyId }).select("_id name").lean<Array<{ _id: ObjectIdT; name: string }>>()
-    : [];
-  const nameOf = new Map(names.map((row) => [String(row._id), row.name]));
+  const workers = await loadWorkers(companyId, [...users.keys()]);
 
   return {
     projectId: String(project._id),
@@ -312,7 +309,7 @@ export async function getProjectProfitability(params: {
     byUser: [...users.entries()]
       .map(([userId, entry]) => ({
         userId,
-        userName: nameOf.get(userId) ?? null,
+        userName: workers.get(userId)?.name ?? null,
         hours: roundQty(entry.hours),
         hoursWithoutRate: roundQty(entry.hoursWithoutRate),
         labourCost: computeProjectProfitability({ revenueExclTax: 0, labour: entry.lines, expensesExclTax: 0 }).labourCost,

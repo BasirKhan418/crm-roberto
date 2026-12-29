@@ -15,12 +15,14 @@ import ProjectAssignment from "@/db/models/ProjectAssignment";
 import User from "@/db/models/User";
 import { findAssignableUser } from "@/db/repository/assignment";
 import { recordAuditLog } from "@/db/repository/audit";
+import { memberCalendars } from "@/db/repository/work-calendar";
 import { BLOCKING_ABSENCE_STATUSES, type AbsenceStatus, type AbsenceType } from "@/lib/absences/constants";
-import { canTransitionAbsence, cancelDecision, overlappingDays, workingDays } from "@/lib/absences/rules";
+import { canTransitionAbsence, cancelDecision, overlappingDays } from "@/lib/absences/rules";
 import { emitActivityChanged } from "@/lib/activity-events";
 import { appBaseUrl } from "@/lib/app-url";
 import type { CompanyFeatureFlags } from "@/lib/company-features";
 import { sendAbsenceReviewEmail } from "@/lib/email";
+import { leaveDays, type WorkCalendar } from "@/lib/hr/time";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
 import { localeOf, notifyUsers, type NotifyLocale } from "@/lib/notifications/notify";
 import { managerIdsFor } from "@/lib/notifications/recipients";
@@ -98,7 +100,8 @@ async function namesOf(companyId: ObjectIdT, ids: unknown[]): Promise<Map<string
   return new Map(rows.map((row) => [String(row._id), row.name]));
 }
 
-export function serializeAbsence(row: AbsenceRow, names: Map<string, string>): AbsenceView {
+/** `calendar`: of the person who is absent (their own week, the public holidays). */
+export function serializeAbsence(row: AbsenceRow, names: Map<string, string>, calendar: WorkCalendar): AbsenceView {
   const person = (id: unknown) => (id && names.has(String(id)) ? { _id: String(id), name: names.get(String(id)) as string } : null);
   const startDate = dateToDay(row.startDate);
   const endDate = dateToDay(row.endDate);
@@ -111,7 +114,7 @@ export function serializeAbsence(row: AbsenceRow, names: Map<string, string>): A
     endDate,
     halfDayStart: Boolean(row.halfDayStart),
     halfDayEnd: Boolean(row.halfDayEnd),
-    workingDays: workingDays({ startDate, endDate, halfDayStart: row.halfDayStart, halfDayEnd: row.halfDayEnd }),
+    workingDays: leaveDays({ startDate, endDate, halfDayStart: row.halfDayStart, halfDayEnd: row.halfDayEnd }, calendar),
     reason: row.reason ?? "",
     attachment: row.attachment ? { fileName: row.attachment.fileName, mimeType: row.attachment.mimeType } : null,
     status: row.status,
@@ -124,7 +127,8 @@ export function serializeAbsence(row: AbsenceRow, names: Map<string, string>): A
 }
 
 async function view(companyId: ObjectIdT, row: AbsenceRow): Promise<AbsenceView> {
-  return serializeAbsence(row, await namesOf(companyId, [row.userId, row.reviewedBy]));
+  const [names, calendarFor] = await Promise.all([namesOf(companyId, [row.userId, row.reviewedBy]), memberCalendars(companyId, [row.userId])]);
+  return serializeAbsence(row, names, calendarFor(row.userId));
 }
 
 // ── side effects ─────────────────────────────────────────────────────────────
@@ -424,6 +428,8 @@ export async function cancelAbsence(params: {
   id: string;
   note?: string;
   ipAddress?: string | null;
+  /** The person is not told (a departure being prepared by HR). */
+  silent?: boolean;
 }): Promise<AbsenceResult<{ item: AbsenceView }>> {
   await ConnectDb();
   const companyId = oid(params.companyId);
@@ -457,10 +463,25 @@ export async function cancelAbsence(params: {
     newValue: { status: "cancelled", reviewNote: updated.reviewNote ?? "" },
     ipAddress: params.ipAddress,
   });
-  if (!isOwner) await notifyRequesterOfReview(companyId, updated, params.actor.userId);
+  if (!isOwner && !params.silent) await notifyRequesterOfReview(companyId, updated, params.actor.userId);
   await afterChange(companyId, { kind: "cancelled", absence: updated });
   emitActivityChanged({ userId: params.actor.userId, type: "updated" });
   return { success: true, data: { item: await view(companyId, updated) } };
+}
+
+/** Puts an absence cancelled by a departure back (the departure was cancelled), unless another one took its place. */
+export async function restoreAbsence(params: { companyId: IdLike; id: string; status: "pending" | "approved"; actorId: string; ipAddress?: string | null }): Promise<boolean> {
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const row = await AbsenceRequest.findOne({ _id: oid(params.id), companyId, status: "cancelled" }).select(FIELDS).lean<AbsenceRow | null>();
+  if (!row) return false;
+  const person = row.userId ? { userId: row.userId } : { employeeId: (await AbsenceRequest.findOne({ _id: row._id, companyId }).select("employeeId").lean<{ employeeId?: ObjectIdT | null } | null>())?.employeeId ?? null };
+  if (await AbsenceRequest.exists({ companyId, ...person, status: { $in: BLOCKING_ABSENCE_STATUSES }, startDate: { $lte: row.endDate }, endDate: { $gte: row.startDate } })) return false;
+  const updated = await AbsenceRequest.findOneAndUpdate({ _id: row._id, companyId, status: "cancelled" }, { $set: { status: params.status } }, { returnDocument: "after" }).select(FIELDS).lean<AbsenceRow | null>();
+  if (!updated) return false;
+  await recordAuditLog({ entityType: "absence", entityId: params.id, companyId: String(companyId), action: "restored", performedBy: params.actorId, oldValue: { status: "cancelled" }, newValue: { status: params.status }, ipAddress: params.ipAddress });
+  if (updated.userId) await afterChange(companyId, { kind: params.status === "approved" ? "approved" : "created", absence: updated });
+  return true;
 }
 
 export async function listAbsences(params: {
@@ -493,8 +514,13 @@ export async function listAbsences(params: {
     ]),
     AbsenceRequest.countDocuments(match),
   ]);
-  const names = await namesOf(companyId, rows.flatMap((row) => [row.userId, row.reviewedBy]));
-  return { items: rows.map((row) => serializeAbsence(row, names)), pagination: buildPagination(query.page, query.limit, total) };
+  const [names, calendarFor] = await Promise.all([namesOf(companyId, rows.flatMap((row) => [row.userId, row.reviewedBy])), memberCalendars(companyId, rows.map((row) => row.userId))]);
+  return { items: rows.map((row) => serializeAbsence(row, names, calendarFor(row.userId))), pagination: buildPagination(query.page, query.limit, total) };
+}
+
+/** Working days a period would use for this person, counted as the saved request will be (shown while filling in the form). */
+export async function countAbsenceDays(companyId: IdLike, userId: string, span: { startDate: string; endDate: string; halfDayStart?: boolean; halfDayEnd?: boolean }): Promise<number> {
+  return leaveDays(span, (await memberCalendars(oid(companyId), [userId]))(userId));
 }
 
 /** The absence's private attachment when the caller is its owner or holds absences:manage; else null (→ 404). */

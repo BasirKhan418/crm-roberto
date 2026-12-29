@@ -4,14 +4,15 @@
  *
  * - An assignment reserves its person on each of its days, from its start time (default: the company's day start)
  *   to its end time (default: the day end). A multi-day assignment skips the non-working days strictly inside it
- *   (a Monday → Friday chantier over two weeks does not take the weekend); its first and last day always count.
+ *   (weekends and public holidays: a chantier over two weeks does not take them); its first and last day always count.
  * - An approved absence takes the whole day; a half day takes half of it: `halfDayStart` = the afternoon of the first
  *   day, `halfDayEnd` = the morning of the last day (one-day half absence = the afternoon).
  * - Two intervals conflict when they overlap strictly: 08:00–12:00 and 12:00–16:00 on the same day are both allowed.
  */
 import { addDays, dayDate, zonedWallTimeToUtc } from "@/lib/calendar/view";
+import { isLuxembourgHoliday } from "@/lib/hr/public-holidays";
 import { eachDay } from "@/lib/planning/constants";
-import { middayOf, minutesOf, type PlanningSettings } from "@/lib/planning/resources";
+import { middayOf, minutesOf, type WorkingTime } from "@/lib/planning/resources";
 
 export type Interval = { start: Date; end: Date };
 
@@ -31,8 +32,6 @@ export type PlanningConflict = {
   end: string;
 };
 
-type WorkingTime = Pick<PlanningSettings, "dayStart" | "dayEnd" | "workingDays">;
-
 export function overlaps(a: Interval, b: Interval): boolean {
   return a.start.getTime() < b.end.getTime() && b.start.getTime() < a.end.getTime();
 }
@@ -43,12 +42,17 @@ export function isoWeekday(day: string): number {
   return weekday === 0 ? 7 : weekday;
 }
 
+/** The company works that day: one of its working days, and not a public holiday. */
+export function isWorkingDay(day: string, settings: { workingDays: readonly number[]; publicHolidays?: boolean }): boolean {
+  return settings.workingDays.includes(isoWeekday(day)) && !(settings.publicHolidays && isLuxembourgHoliday(day));
+}
+
 /** Days an assignment occupies: every working day of [startDay, endDay], plus its first and last day. */
-export function occupiedDays(startDay: string, endDay: string, workingDays: readonly number[]): string[] {
+export function occupiedDays(startDay: string, endDay: string, settings: { workingDays: readonly number[]; publicHolidays?: boolean }): string[] {
   if (endDay < startDay) return [];
   const days = eachDay(startDay, endDay);
   if (days.length <= 2) return days;
-  return days.filter((day, index) => index === 0 || index === days.length - 1 || workingDays.includes(isoWeekday(day)));
+  return days.filter((day, index) => index === 0 || index === days.length - 1 || isWorkingDay(day, settings));
 }
 
 /** Wall-time interval of one day; an end at or before the start runs to the end of the day. */
@@ -65,7 +69,7 @@ export function assignmentIntervals(
   assignment: { startDay: string; endDay: string; startTime?: string | null; endTime?: string | null },
   settings: WorkingTime
 ): Array<Interval & { day: string }> {
-  return occupiedDays(assignment.startDay, assignment.endDay, settings.workingDays).map((day) => ({ day, ...dayInterval(day, assignment.startTime, assignment.endTime, settings) }));
+  return occupiedDays(assignment.startDay, assignment.endDay, settings).map((day) => ({ day, ...dayInterval(day, assignment.startTime, assignment.endTime, settings) }));
 }
 
 /** Intervals an approved absence occupies (whole days, or half days split at the middle of the working day). */

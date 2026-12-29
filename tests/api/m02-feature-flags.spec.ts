@@ -243,6 +243,7 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", st
   ["GET", "/api/purchase-orders"],
   ["POST", "/api/purchase-orders"],
   ["POST", "/api/purchase-orders/from-shortages"],
+  ["GET", "/api/purchase-orders/delivery-preview"],
   ["GET", `/api/purchase-orders/${beta.purchaseOrders.draft}`],
   ["PATCH", `/api/purchase-orders/${beta.purchaseOrders.draft}`],
   ["DELETE", `/api/purchase-orders/${beta.purchaseOrders.draft}`],

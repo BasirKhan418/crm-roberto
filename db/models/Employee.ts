@@ -1,15 +1,51 @@
 import mongoose, { type Model } from "mongoose";
 
-import { ADEM_MEASURES, CONTRACT_TYPES, LANGUAGE_CODES, LANGUAGE_LEVELS, MARITAL_STATUSES, TAX_CLASSES } from "@/lib/hr/constants";
+import { ACCESS_BLOCKS, ADEM_MEASURES, CONTRACT_TYPES, LANGUAGE_CODES, LANGUAGE_LEVELS, MARITAL_STATUSES, RETURN_KINDS, RETURN_STATUSES, TAX_CLASSES } from "@/lib/hr/constants";
 
 /**
  * Human resources (client request 29 Dec 2026): the file of an employee. It exists without a user account; `userId`
  * links it to one (one file per account and company), which opens the self-service page and brings in the absences,
  * the planning and the equipment of that account. Read with hr:view; `nationalId` with hrConfidential:view only.
- * Calendar days are stored at 00:00 UTC. `leftAt` = the person left the company (the file is kept, never deleted here).
+ * Calendar days are stored at 00:00 UTC. `leftAt` = the last day in the company, which can lie ahead (the file is kept,
+ * never deleted here); `offboarding` = the steps of that departure (db/repository/hr-departure.ts).
  */
 const ObjectId = mongoose.Schema.Types.ObjectId;
 const text = (maxlength: number) => ({ type: String, default: null, trim: true, maxlength });
+
+/** A departure: what was changed for it, so that cancelling it puts everything back, and what has to be returned. */
+const OffboardingSchema = new mongoose.Schema(
+  {
+    recordedAt: { type: Date, required: true },
+    recordedBy: { type: ObjectId, ref: "User", required: true },
+    /** The steps of the day after the last day are done (access, teams). */
+    processedAt: { type: Date, default: null },
+    /** Closed by the departure: a member's access, or an invitation still pending. */
+    accessClosed: { type: String, enum: ["member", "invitation", null], default: null },
+    accessClosedAt: { type: Date, default: null },
+    accessBlocked: { type: String, enum: [...ACCESS_BLOCKS, null], default: null },
+    /** Days taken out of the planning (`removed`: the whole assignment, else its end). */
+    assignments: { type: [new mongoose.Schema({ assignmentId: { type: ObjectId, required: true }, projectId: { type: ObjectId, required: true }, from: { type: Date, required: true }, to: { type: Date, required: true }, removed: { type: Boolean, required: true } }, { _id: false })], default: [] },
+    eventIds: { type: [ObjectId], default: [] },
+    absences: { type: [new mongoose.Schema({ absenceId: { type: ObjectId, required: true }, status: { type: String, required: true } }, { _id: false })], default: [] },
+    teams: { type: [new mongoose.Schema({ teamId: { type: ObjectId, required: true }, member: { type: Boolean, required: true }, leader: { type: Boolean, required: true } }, { _id: false })], default: [] },
+    /** To give back: `resourceId` (assigned equipment), `kind` (what everyone gets) or a `label` typed by HR. */
+    items: {
+      type: [
+        new mongoose.Schema({
+          resourceId: { type: ObjectId, ref: "WorkshopResource", default: null },
+          kind: { type: String, enum: [...RETURN_KINDS, null], default: null },
+          label: text(160),
+          status: { type: String, enum: RETURN_STATUSES, default: "pending" },
+          note: text(300),
+          doneAt: { type: Date, default: null },
+          doneBy: { type: ObjectId, ref: "User", default: null },
+        }),
+      ],
+      default: [],
+    },
+  },
+  { _id: false }
+);
 
 const EmployeeSchema = new mongoose.Schema(
   {
@@ -66,6 +102,8 @@ const EmployeeSchema = new mongoose.Schema(
       ),
       default: () => ({}),
     },
+    /** Cost of an hour of work (€) for the projects, for someone without an account (else User.hourlyCostRate). CONFIDENTIAL. */
+    hourlyCostRate: { type: Number, default: null, min: 0, max: 10000 },
     /** Weekly working hours of the person; null = the company's working time (Settings → Planning). */
     schedule: {
       type: [new mongoose.Schema({ day: { type: Number, required: true, min: 1, max: 7 }, start: { type: String, required: true }, end: { type: String, required: true }, breakMinutes: { type: Number, default: 0, min: 0, max: 600 } }, { _id: false })],
@@ -82,6 +120,7 @@ const EmployeeSchema = new mongoose.Schema(
     trialNotifiedAt: { type: Date, default: null },
     contractNotifiedAt: { type: Date, default: null },
     leftAt: { type: Date, default: null },
+    offboarding: { type: OffboardingSchema, default: null },
     createdBy: { type: ObjectId, ref: "User", required: true },
     updatedBy: { type: ObjectId, ref: "User", default: null },
   },

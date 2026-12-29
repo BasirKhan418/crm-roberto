@@ -12,6 +12,7 @@ import Employee from "@/db/models/Employee";
 import EmployeeCredential from "@/db/models/EmployeeCredential";
 import EmployeeHealthVisit from "@/db/models/EmployeeHealthVisit";
 import { hrManagerIds } from "@/db/repository/hr-employee";
+import { hereOn } from "@/db/repository/work-calendar";
 import { businessToday } from "@/lib/calendar/view";
 import { ADEM_LEAD_DAYS, CONTRACT_LEAD_DAYS, daysBetween, fullName, LEAD_DAYS_MAX, NEXT_VISIT_LEAD_DAYS, PERMIT_LEAD_DAYS, TRIAL_LEAD_DAYS, VISIT_LEAD_DAYS } from "@/lib/hr/constants";
 import { translate } from "@/lib/i18n/messages";
@@ -34,10 +35,10 @@ const PASSES: Pass[] = [
   { model: EmployeeCredential, dateField: "expiresOn", mark: "notifiedAt", kind: "credential", leadDays: (row) => row.leadDays ?? 0, maxLead: LEAD_DAYS_MAX, filter: { status: "completed" }, label: (row) => row.title, toEmployee: true },
   { model: EmployeeHealthVisit, dateField: "visitDate", mark: "visitNotifiedAt", kind: "visit", leadDays: () => VISIT_LEAD_DAYS, maxLead: VISIT_LEAD_DAYS, filter: { status: "planned" }, toEmployee: true, confidential: true },
   { model: EmployeeHealthVisit, dateField: "nextDueDate", mark: "nextNotifiedAt", kind: "next_visit", leadDays: () => NEXT_VISIT_LEAD_DAYS, maxLead: NEXT_VISIT_LEAD_DAYS, filter: { status: "done" }, toEmployee: false, confidential: true },
-  { model: Employee, dateField: "trialEndDate", mark: "trialNotifiedAt", kind: "trial_end", leadDays: () => TRIAL_LEAD_DAYS, maxLead: TRIAL_LEAD_DAYS, filter: { leftAt: null }, toEmployee: false },
-  { model: Employee, dateField: "contractEndDate", mark: "contractNotifiedAt", kind: "contract_end", leadDays: () => CONTRACT_LEAD_DAYS, maxLead: CONTRACT_LEAD_DAYS, filter: { leftAt: null }, toEmployee: false },
-  { model: Employee, dateField: "admin.permitExpiresOn", mark: "permitNotifiedAt", kind: "permit", leadDays: () => PERMIT_LEAD_DAYS, maxLead: PERMIT_LEAD_DAYS, filter: { leftAt: null }, toEmployee: true, confidential: true },
-  { model: Employee, dateField: "admin.ademUntil", mark: "ademNotifiedAt", kind: "adem_end", leadDays: () => ADEM_LEAD_DAYS, maxLead: ADEM_LEAD_DAYS, filter: { leftAt: null }, toEmployee: false, confidential: true },
+  { model: Employee, dateField: "trialEndDate", mark: "trialNotifiedAt", kind: "trial_end", leadDays: () => TRIAL_LEAD_DAYS, maxLead: TRIAL_LEAD_DAYS, toEmployee: false },
+  { model: Employee, dateField: "contractEndDate", mark: "contractNotifiedAt", kind: "contract_end", leadDays: () => CONTRACT_LEAD_DAYS, maxLead: CONTRACT_LEAD_DAYS, toEmployee: false },
+  { model: Employee, dateField: "admin.permitExpiresOn", mark: "permitNotifiedAt", kind: "permit", leadDays: () => PERMIT_LEAD_DAYS, maxLead: PERMIT_LEAD_DAYS, toEmployee: true, confidential: true },
+  { model: Employee, dateField: "admin.ademUntil", mark: "ademNotifiedAt", kind: "adem_end", leadDays: () => ADEM_LEAD_DAYS, maxLead: ADEM_LEAD_DAYS, toEmployee: false, confidential: true },
 ];
 
 const formatDay = (day: string, locale: NotifyLocale) => new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "fr-FR", { dateStyle: "long", timeZone: "UTC" }).format(dayToDate(day));
@@ -58,6 +59,7 @@ export async function runHrDeadlinePass(now: Date = new Date()): Promise<{ notif
     const rows = await pass.model
       .find({
         ...pass.filter,
+        ...(pass.model === Employee ? { leftAt: hereOn(today) } : {}),
         [pass.mark]: null,
         [pass.dateField]: { $gte: new Date(todayMs - PAST_DAYS * DAY_MS), $lte: new Date(todayMs + pass.maxLead * DAY_MS) },
         ...(pass.kind === "credential" ? { $expr: { $lte: [{ $subtract: ["$expiresOn", { $multiply: ["$leadDays", DAY_MS] }] }, new Date(todayMs)] } } : {}),
@@ -68,7 +70,7 @@ export async function runHrDeadlinePass(now: Date = new Date()): Promise<{ notif
     if (rows.length === 0) continue;
     const companies = new Set((await Company.find({ _id: { $in: [...new Set(rows.map((row) => String(row.companyId)))] }, status: { $ne: "suspended" }, deletedAt: null }).select("_id").lean<Array<{ _id: ObjectIdT }>>()).map((row) => String(row._id)));
     const ids = pass.model === Employee ? rows.map((row) => row._id) : rows.map((row) => row.employeeId as ObjectIdT);
-    const employees = new Map((await Employee.find({ _id: { $in: ids }, leftAt: null }).select("_id companyId userId firstName lastName leftAt").lean<EmployeeRow[]>()).map((row) => [String(row._id), row]));
+    const employees = new Map((await Employee.find({ _id: { $in: ids }, leftAt: hereOn(today) }).select("_id companyId userId firstName lastName leftAt").lean<EmployeeRow[]>()).map((row) => [String(row._id), row]));
 
     for (const row of rows) {
       const employee = employees.get(String(pass.model === Employee ? row._id : row.employeeId));

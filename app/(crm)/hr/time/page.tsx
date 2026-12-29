@@ -10,7 +10,7 @@ import { toast } from 'sonner';
 import CrmShell from '@/components/crm-shell';
 import { DeleteButton } from '@/components/hr/DeleteButton';
 import { HrFormPanel } from '@/components/hr/HrFormPanel';
-import { ShiftRow, weekOf } from '@/components/hr/HrTime';
+import { ShiftRow, TypedHoursPanel, weekOf } from '@/components/hr/HrTime';
 import { Empty, formatDay, formatMonth, hrCount, HrNav, hrText, Pill, Section } from '@/components/hr/shared';
 import { useHrAccess } from '@/components/hr/useHrAccess';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -22,7 +22,7 @@ import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { useStaffTime } from '@/hooks/useHr';
 import { addDays, businessToday } from '@/lib/calendar/view';
 import { formatMinutes } from '@/lib/hr/time';
-import type { ShiftView } from '@/lib/hr/types';
+import type { ApprovalResult, ShiftView } from '@/lib/hr/types';
 
 const monthOf = (day: string) => {
   const from = `${day.slice(0, 7)}-01`;
@@ -43,6 +43,7 @@ function StaffTimeContent() {
   const [onlySubmitted, setOnlySubmitted] = useState(params.get('show') === 'submitted');
   const [editing, setEditing] = useState<ShiftView | 'new' | null>(null);
   const [busy, setBusy] = useState(false);
+  const [conflicts, setConflicts] = useState<ApprovalResult['conflicts']>([]);
   if (!loading && !allowed) return null;
 
   const people = new Map((time?.employees ?? []).map((row) => [row._id, row]));
@@ -51,20 +52,20 @@ function StaffTimeContent() {
   const row = editing === 'new' ? null : editing;
   const move = (step: 1 | -1) => setAnchor(mode === 'week' ? addDays(range.from, step * 7) : step === 1 ? addDays(range.to, 1) : addDays(range.from, -1));
 
-  async function approve(ids: string[]) {
+  async function approve(ids: string[], typedHours?: 'add' | 'replace' | 'keep') {
+    if (ids.length === 0) return;
     setBusy(true);
-    const result = await sendBusinessRequest<{ item: { approved: number; problems: Array<{ _id: string; message: string }> } }>('/api/hr/time/approve', 'POST', { ids });
+    const result = await sendBusinessRequest<{ item: ApprovalResult }>('/api/hr/time/approve', 'POST', { ids, ...(typedHours ? { typedHours } : {}) });
     setBusy(false);
     if (!result.ok) {
       toast.error(apiMessageText(locale, result.message));
       return;
     }
-    const { approved, problems } = result.data.item;
+    const { approved, sent, problems, conflicts: typed } = result.data.item;
     if (approved) toast.success(hrCount(locale, 'time.approved', approved));
-    for (const problem of problems.slice(0, 3)) {
-      const shift = shifts.find((item) => item._id === problem._id);
-      toast.error(`${shift ? `${people.get(shift.employeeId)?.name ?? ''}, ${formatDay(locale, shift.day)}: ` : ''}${apiMessageText(locale, problem.message)}`);
-    }
+    else if (sent) toast.success(hrCount(locale, 'time.sent', sent));
+    for (const problem of problems.slice(0, 3)) toast.error(`${problem.name}, ${formatDay(locale, problem.day)}${locale === 'fr' ? ' : ' : ': '}${apiMessageText(locale, problem.message)}`);
+    if (!typedHours) setConflicts(typed);
     await mutate();
   }
   async function reopen(id: string) {
@@ -80,7 +81,10 @@ function StaffTimeContent() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-0.5">
             <h1 className="font-heading text-2xl font-bold tracking-tight">{t('time.title')}</h1>
-            <p className="max-w-3xl text-sm text-muted-foreground">{t('time.subtitle')}</p>
+            <p className="max-w-3xl text-sm text-muted-foreground">
+              {t('time.subtitle')}
+              {time?.teamOnly ? <span data-testid="hr-time-team"> {t('time.teamOnly')}</span> : null}
+            </p>
           </div>
           <HrNav current="time" t={t} can={can} />
         </div>
@@ -124,10 +128,18 @@ function StaffTimeContent() {
           <Skeleton className="h-96 w-full rounded-2xl" />
         ) : (
           <>
+            {time.waiting.length > 0 && can('hrTime', 'manage') ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-100" data-testid="hr-time-waiting">
+                <p>{hrCount(locale, 'time.waiting', time.waiting.length)}</p>
+                <Button type="button" className="min-h-11 sm:min-h-9" disabled={busy} onClick={() => void approve(time.waiting)} data-testid="hr-time-waiting-send">
+                  {t('time.waitingSend')}
+                </Button>
+              </div>
+            ) : null}
             <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
               <Section title={t('time.people')} testId="hr-time-people">
                 {time.employees.length === 0 ? (
-                  <Empty>{t('list.empty')}</Empty>
+                  <Empty>{t(time.teamOnly ? 'time.teamEmpty' : 'list.empty')}</Empty>
                 ) : (
                   <ul className="divide-y rounded-xl border">
                     {time.employees.map((person) => (
@@ -239,6 +251,17 @@ function StaffTimeContent() {
           </>
         )}
       </div>
+      {conflicts.length > 0 ? (
+        <TypedHoursPanel
+          conflicts={conflicts}
+          locale={locale}
+          onOpenChange={(next) => (next ? undefined : setConflicts([]))}
+          onChoose={async (choices) => {
+            for (const choice of ['replace', 'add', 'keep'] as const) await approve(choices[choice], choice);
+            setConflicts([]);
+          }}
+        />
+      ) : null}
       {editing ? (
         <HrFormPanel
           open

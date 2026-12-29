@@ -4,13 +4,14 @@ import { describe, expect, it } from "vitest";
 import { currentSalary } from "@/lib/hr/constants";
 import { employeeCountryCode, employeeCountryName, employeeCountryOptions, employeeCountryValue } from "@/lib/hr/countries";
 import { closeNames, matchesSeveral, matchPayslip } from "@/lib/hr/payslip-match";
-import { easterSunday, holidaySet, luxembourgHolidays } from "@/lib/hr/public-holidays";
-import { companySchedule, expectedMinutes, finishedDay, formatMinutes, leaveDays, quarterHours, timeTotals, weeklyMinutes, workedMinutes } from "@/lib/hr/time";
+import { companyHolidays, easterSunday, luxembourgHolidays } from "@/lib/hr/public-holidays";
+import { companySchedule, expectedMinutes, finishedDay, formatMinutes, leaveDays, timeTotals, weeklyMinutes, workedMinutes } from "@/lib/hr/time";
 import { employeeAdminSchema, paySchema, scheduleSchema, shiftSchema, timeRangeSchema } from "@/validators/hr.schema";
 
 const NOW = new Date("2027-03-04T12:00:00Z"); // Thursday
 const SCHEDULE = companySchedule({ workingDays: [1, 2, 3, 4, 5], dayStart: "08:00", dayEnd: "16:30" });
-const NONE: ReadonlySet<string> = new Set();
+const NONE = companyHolidays(false);
+const WEEK = { schedule: SCHEDULE, holidays: NONE };
 const shift = (day: string, start: string, end: string | null, breakMinutes = 30) => ({ day, clockIn: `${day}T${start}:00Z`, clockOut: end ? `${day}T${end}:00Z` : null, breakMinutes });
 
 describe("worked and expected hours", () => {
@@ -21,11 +22,11 @@ describe("worked and expected hours", () => {
 
   it("expects the schedule, less absences and public holidays", () => {
     expect(weeklyMinutes(SCHEDULE)).toBe(40 * 60);
-    expect(expectedMinutes(SCHEDULE, "2027-03-01", [], NONE)).toBe(480);
-    expect(expectedMinutes(SCHEDULE, "2027-03-06", [], NONE)).toBe(0);
-    expect(expectedMinutes(SCHEDULE, "2027-03-01", [], new Set(["2027-03-01"]))).toBe(0);
-    expect(expectedMinutes(SCHEDULE, "2027-03-01", [{ startDate: "2027-03-01", endDate: "2027-03-02" }], NONE)).toBe(0);
-    expect(expectedMinutes(SCHEDULE, "2027-03-02", [{ startDate: "2027-03-01", endDate: "2027-03-02", halfDayEnd: true }], NONE)).toBe(240);
+    expect(expectedMinutes(WEEK, "2027-03-01", [])).toBe(480);
+    expect(expectedMinutes(WEEK, "2027-03-06", [])).toBe(0);
+    expect(expectedMinutes({ ...WEEK, holidays: companyHolidays(true) }, "2027-03-29", [])).toBe(0);
+    expect(expectedMinutes(WEEK, "2027-03-01", [{ startDate: "2027-03-01", endDate: "2027-03-02" }])).toBe(0);
+    expect(expectedMinutes(WEEK, "2027-03-02", [{ startDate: "2027-03-01", endDate: "2027-03-02", halfDayEnd: true }])).toBe(240);
   });
 
   it("counts overtime per day, and a day in progress has hours left, not missing hours", () => {
@@ -59,9 +60,8 @@ describe("worked and expected hours", () => {
     expect(timeTotals({ ...base, shifts: [shift("2027-02-27", "08:00", "12:00", 0)], activeTo: "2027-02-21" }).overtime).toBe(240);
   });
 
-  it("writes hours the way people read them, and quarters for the projects", () => {
+  it("writes hours the way people read them, to the minute", () => {
     expect([formatMinutes(495), formatMinutes(-90), formatMinutes(0)]).toEqual(["8 h 15", "−1 h 30", "0 h 00"]);
-    expect([quarterHours(3), quarterHours(67), quarterHours(480)]).toEqual([0.25, 1, 8]);
   });
 });
 
@@ -69,16 +69,26 @@ describe("Luxembourg public holidays and leave", () => {
   it("knows Easter and the eleven legal days", () => {
     expect([easterSunday(2026), easterSunday(2027), easterSunday(2028)]).toEqual(["2026-04-05", "2027-03-28", "2028-04-16"]);
     expect(luxembourgHolidays(2026)).toEqual(["2026-01-01", "2026-04-06", "2026-05-01", "2026-05-09", "2026-05-14", "2026-05-25", "2026-06-23", "2026-08-15", "2026-11-01", "2026-12-25", "2026-12-26"]);
-    expect(holidaySet("2026-12-20", "2027-01-05", true)).toEqual(new Set(["2026-12-25", "2026-12-26", "2027-01-01"]));
-    expect(holidaySet("2026-12-20", "2027-01-05", false).size).toBe(0);
+    expect(["2026-12-24", "2026-12-25", "2027-01-01"].map((day) => companyHolidays(true).has(day))).toEqual([false, true, true]);
+    expect(companyHolidays(false).has("2026-12-25")).toBe(false);
   });
 
   it("does not use a day of leave on a public holiday, and cuts at the year", () => {
-    const holidays = holidaySet("2026-01-01", "2026-12-31", true);
+    const calendar = { ...WEEK, holidays: companyHolidays(true) };
+    const year = { from: "2026-01-01", to: "2026-12-31" };
     // Wed 23 Dec 2026 → Mon 4 Jan 2027: 23, 24, 28, 29, 30, 31 December (the 25th is a holiday, the 26th a Saturday).
-    expect(leaveDays({ startDate: "2026-12-23", endDate: "2027-01-04" }, "2026-01-01", "2026-12-31", holidays)).toBe(6);
-    expect(leaveDays({ startDate: "2026-06-22", endDate: "2026-06-22", halfDayStart: true }, "2026-01-01", "2026-12-31", holidays)).toBe(0.5);
-    expect(leaveDays({ startDate: "2025-12-01", endDate: "2025-12-05" }, "2026-01-01", "2026-12-31", holidays)).toBe(0);
+    expect(leaveDays({ startDate: "2026-12-23", endDate: "2027-01-04" }, calendar, year)).toBe(6);
+    expect(leaveDays({ startDate: "2026-06-22", endDate: "2026-06-22", halfDayStart: true }, calendar, year)).toBe(0.5);
+    expect(leaveDays({ startDate: "2025-12-01", endDate: "2025-12-05" }, calendar, year)).toBe(0);
+  });
+
+  it("counts a part-time week and the last day in the company the same way for hours and for leave", () => {
+    // Monday, Tuesday and Thursday; the last day is Thursday 1 April 2027 and Easter Monday is 29 March.
+    const calendar = { schedule: SCHEDULE.filter((row) => [1, 2, 4].includes(row.day)), holidays: companyHolidays(true), activeTo: "2027-04-01" };
+    const absence = { startDate: "2027-03-22", endDate: "2027-04-09" };
+    expect(leaveDays(absence, calendar)).toBe(5);
+    const days = Array.from({ length: 19 }, (_, index) => new Date(Date.parse("2027-03-22T00:00:00Z") + index * 86_400_000).toISOString().slice(0, 10));
+    expect(days.filter((day) => expectedMinutes(calendar, day, []) > 0)).toHaveLength(5);
   });
 });
 

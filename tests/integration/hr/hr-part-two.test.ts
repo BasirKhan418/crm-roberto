@@ -61,6 +61,7 @@ let A: Tenant;
 let B: Tenant;
 let manager: SessionUser;
 let ana: string;
+let boss: string;
 let project: string;
 let storageDir: string;
 const previousDir = process.env.LOCAL_STORAGE_DIR;
@@ -86,7 +87,7 @@ const file = async (id = ana): Promise<EmployeeFile> => (await ok(await as(A.adm
 const own = async (): Promise<EmployeeFile> => (await ok(await as(A.technician, () => ownRoute()))).item;
 const staff = async (user: SessionUser, from: string, to: string): Promise<StaffTime> => (await ok(await as(user, () => staffTimeRoute(get(`/x?from=${from}&to=${to}`))))).item;
 const addShift = (user: SessionUser, body: Record<string, unknown>) => as(user, () => addShiftRoute(request("/x", "POST", { employeeId: ana, breakMinutes: 30, ...body })));
-const approve = async (user: SessionUser, ids: string[]) => (await ok(await as(user, () => approveRoute(request("/x", "POST", { ids }))))).item;
+const approve = async (user: SessionUser, ids: string[], typedHours?: string) => (await ok(await as(user, () => approveRoute(request("/x", "POST", { ids, typedHours }))))).item;
 
 beforeAll(async () => {
   storageDir = await mkdtemp(path.join(os.tmpdir(), "hr2-test-"));
@@ -108,6 +109,9 @@ beforeEach(async () => {
   const row = await makeUser({ companyId: A.companyId, role: "manager" });
   manager = { id: String(row._id), name: row.name as string, email: row.email as string, role: "manager", companyId: String(A.companyId) };
   ana = await create(A.admin, { firstName: "Ana", lastName: "Costa", userId: A.technician.id });
+  // The manager follows the hours of the people of their team: « Responsable » in the file.
+  boss = await create(A.admin, { firstName: "Max", lastName: "Boss", userId: manager.id });
+  await Employee.updateOne({ _id: ana }, { $set: { managerId: boss } });
   const client = await makeClient({ userId: A.admin.id, companyId: A.companyId });
   project = String((await makeProject({ companyId: A.companyId, createdBy: A.admin.id, clientId: client._id, number: "PRJ-HR-1", name: "Roof", status: "in_progress", teamUserIds: [A.technician.id] }))._id);
 });
@@ -194,7 +198,7 @@ describe("working hours", () => {
     const week = { from: "2026-11-30", to: "2026-12-06" };
     const check = async (time: string, expected: Record<string, unknown>) => {
       const mine = (await getOwnTime(A.companyId, ana, week, at(time))).totals;
-      const seen = (await getStaffTime(A.companyId, week, at(time))).employees.find((row) => row._id === ana)?.totals;
+      const seen = (await getStaffTime(A.companyId, week, null, at(time))).employees.find((row) => row._id === ana)?.totals;
       const { days: _days, ...sums } = mine;
       void _days;
       expect(seen).toEqual(sums);
@@ -240,7 +244,7 @@ describe("working hours", () => {
   it("works through the self route only for one's own file, on projects one can see", async () => {
     const hidden = String((await makeProject({ companyId: A.companyId, createdBy: A.admin.id, clientId: (await makeClient({ userId: A.admin.id, companyId: A.companyId }))._id, number: "PRJ-HR-2", name: "Secret" }))._id);
     const post = (user: SessionUser, body: Record<string, unknown>) => as(user, () => clockRoute(request("/x", "POST", body)));
-    expect((await post(manager, { action: "in" })).status).toBe(404);
+    expect((await post(A.admin, { action: "in" })).status).toBe(404);
     expect((await post(A.technician, { action: "in", projectId: hidden })).status).toBe(400);
     await ok(await post(A.technician, { action: "in", projectId: project, employeeId: "0123456789abcdef01234567" }));
     const today = businessToday();
@@ -252,25 +256,26 @@ describe("working hours", () => {
     const id = (await ok(await addShift(manager, { date: "2026-12-01", start: "08:00", end: "17:05", projectId: project }), 201)).item._id as string;
     expect((await addShift(manager, { date: "2026-12-01", start: "17:00", end: "18:00" })).status).toBe(409);
     // Approved twice at the same moment.
-    const results = await Promise.all([approveShifts({ companyId: A.companyId, userId: A.admin.id, role: "administrator" }, [id]), approveShifts({ companyId: A.companyId, userId: manager.id, role: "manager" }, [id])]);
+    const results = await Promise.all([approveShifts({ companyId: A.companyId, userId: A.admin.id, role: "administrator" } as never, { ids: [id] }, null), approveShifts({ companyId: A.companyId, userId: manager.id, role: "manager" } as never, { ids: [id] }, null)]);
     expect(results.reduce((sum, row) => sum + row.approved, 0)).toBe(1);
     const entries = () => TimeEntry.find({ companyId: A.companyId, projectId: project, deletedAt: null }).lean<Array<{ hours: number; userId: unknown }>>();
-    expect((await entries()).map((row) => [row.hours, String(row.userId)])).toEqual([[8.5, A.technician.id]]);
-    const body = { employeeId: ana, date: "2026-12-01", start: "08:00", end: "12:00" };
+    expect((await entries()).map((row) => [row.hours, String(row.userId)])).toEqual([[515 / 60, A.technician.id]]);
+    const body = { employeeId: ana, date: "2026-12-01", start: "08:00", end: "12:00", breakMinutes: 30, projectId: project };
     expect((await as(manager, () => putShiftRoute(request("/x", "PUT", body), params({ shiftId: id })))).status).toBe(409);
     expect((await as(manager, () => deleteShiftRoute(request("/x", "DELETE"), params({ shiftId: id })))).status).toBe(409);
     await ok(await as(manager, () => reopenRoute(request("/x", "POST"), params({ shiftId: id }))));
     expect(await entries()).toEqual([]);
     await ok(await as(manager, () => putShiftRoute(request("/x", "PUT", body), params({ shiftId: id }))));
-    // Hours already typed on the project that day: approved, not added a second time.
+    // Hours already typed on the project that day: the manager is asked, nothing is approved or dropped silently.
     await TimeEntry.create({ companyId: A.companyId, projectId: project, userId: A.technician.id, date: new Date("2026-12-01T00:00:00Z"), hours: 4, createdBy: A.technician.id });
-    expect((await approve(manager, [id])).approved).toBe(1);
-    expect(await entries()).toHaveLength(1);
+    expect(await approve(manager, [id])).toMatchObject({ approved: 0, sent: 0, conflicts: [{ _id: id, minutes: 210, typedMinutes: 240 }] });
+    expect((await approve(manager, [id], "replace")).sent).toBe(1);
+    expect((await entries()).map((row) => row.hours)).toEqual([3.5]);
   });
 
   it("shows managers the hours per person, project and customer, and exports them", async () => {
     expect((await as(A.admin, () => createRoute(request("/x", "POST", { firstName: "Marc" })))).status).toBe(400);
-    const other = await create(A.admin, { firstName: "Marc", lastName: "Weber" });
+    const other = await create(A.admin, { firstName: "Marc", lastName: "Weber", managerId: boss });
     await ok(await addShift(manager, { date: "2026-12-01", start: "08:00", end: "16:30", projectId: project }), 201);
     await ok(await as(manager, () => addShiftRoute(request("/x", "POST", { employeeId: other, date: "2026-12-01", start: "22:00", end: "02:00", breakMinutes: 0 }))), 201);
     await ok(await as(A.admin, () => scheduleRoute(request("/x", "PUT", { schedule: [{ day: 2, start: "08:00", end: "12:00", breakMinutes: 0 }] }), params({ id: ana }))));

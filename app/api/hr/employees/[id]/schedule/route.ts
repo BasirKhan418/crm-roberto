@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { updateSchedule } from "@/db/repository/hr-employee";
+import { hrFail, updateSchedule } from "@/db/repository/hr-employee";
 import { authorizeHrTime } from "@/lib/hr/http";
 import { failureResponse, internalError, readJson } from "@/lib/projects/http";
 import { getClientIp } from "@/utils/api/request";
@@ -15,6 +15,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeHrTime("edit");
     if (!auth.success) return auth.response;
     const { id } = await params;
+    if (auth.staff && !auth.staff.includes(id)) return failureResponse(hrFail(404, "notFound"));
     const parsed = scheduleSchema.safeParse((await readJson(request)) ?? {});
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     const result = await updateSchedule({ companyId: auth.companyObjectId, userId: auth.user.id, ipAddress: getClientIp(request) }, id, parsed.data.schedule);

@@ -92,6 +92,15 @@ export type ClockAction = (typeof CLOCK_ACTIONS)[number];
 /** Legal yearly minimum in Luxembourg for a full year, used until HR sets the person's own right. */
 export const DEFAULT_LEAVE_DAYS = 26;
 export const DEFAULT_BREAK_MINUTES = 30;
+/** What the company usually gives to everyone and gets back on the last day (the assigned equipment comes on top). */
+export const RETURN_KINDS = ["keys", "devices", "clothing", "cards"] as const;
+export type ReturnKind = (typeof RETURN_KINDS)[number];
+export const RETURN_STATUSES = ["pending", "returned", "missing", "not_applicable"] as const;
+export type ReturnStatus = (typeof RETURN_STATUSES)[number];
+export const RETURN_ITEMS_MAX = 40;
+/** Why an account stays open after the last day: someone must first take over what only this account can do. */
+export const ACCESS_BLOCKS = ["owner", "last_admin", "admin_only"] as const;
+export type AccessBlock = (typeof ACCESS_BLOCKS)[number];
 /** A longer working time is probably a forgotten clock-out: shown « to check ». */
 export const SHIFT_CHECK_MINUTES = 12 * 60;
 export const TIME_RANGE_MAX_DAYS = 62;

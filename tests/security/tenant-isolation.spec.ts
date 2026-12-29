@@ -235,6 +235,8 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "PUT /api/hr/employees/[id]/accidents/[accidentId]": { occurredOn: "2026-12-01", description: "Cross-company entry" },
   "PUT /api/hr/employees/[id]/admin": { taxClass: "1" },
   "PUT /api/hr/employees/[id]/schedule": { schedule: null },
+  "PUT /api/hr/employees/[id]/cost-rate": { hourlyCostRate: 30 },
+  "POST /api/hr/employees/[id]/departure": { action: "record", lastDay: "2027-03-31" },
   "PUT /api/hr/employees/[id]/leave": { year: 2027, days: 26, carryOver: 0 },
   "POST /api/hr/employees/[id]/pay": { kind: "salary", amount: 3000, period: "month", startsOn: "2027-01-01" },
   "PUT /api/hr/employees/[id]/pay/[payId]": { kind: "salary", amount: 3000, period: "month", startsOn: "2027-01-01" },

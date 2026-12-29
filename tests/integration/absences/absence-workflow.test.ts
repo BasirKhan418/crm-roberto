@@ -3,8 +3,12 @@
  * overlap 409, own review 403, on-behalf rules, mass assignment, conflicts with assignments, notifications (managers,
  * requester in-app + email), attachment privacy, list scopes per role and company scoping.
  */
+import { mkdtemp, rm } from "fs/promises";
+import os from "os";
+import path from "path";
+
 import { NextRequest } from "next/server";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import AbsenceRequest from "@/db/models/AbsenceRequest";
 import ActivityLog from "@/db/models/Activity";
@@ -12,6 +16,7 @@ import AuditLog from "@/db/models/AuditLog";
 import Company from "@/db/models/Company";
 import Notification from "@/db/models/Notification";
 import { memoryPlanningCacheSize, planningCacheKey, writePlanningCache } from "@/lib/planning/cache";
+import { getStorageDriver } from "@/lib/storage/driver";
 import { clearOutbox, getOutbox } from "@/lib/testing/outbox";
 import { makeAbsence, makeAssignment, makeClient, makeProject, makeUser } from "@/tests/setup/factories";
 import { clearDb, startMongo, stopMongo } from "@/tests/setup/mongo";
@@ -261,6 +266,14 @@ describe("lists", () => {
 
 describe("attachment privacy", () => {
   it("owner and managers get a presigned redirect; a colleague, another company and no-attachment get 404", async () => {
+    // The file has to be there: a missing one answers 404 (29 Dec 2026).
+    const storageDir = await mkdtemp(path.join(os.tmpdir(), "absences-test-"));
+    vi.stubEnv("LOCAL_STORAGE_DIR", storageDir);
+    onTestFinished(async () => {
+      vi.unstubAllEnvs();
+      await rm(storageDir, { recursive: true, force: true });
+    });
+    await getStorageDriver().putObject({ key: `companies/${A.companyId}/absences/2026/09/k-note.pdf`, body: Buffer.from("%PDF-1.4 note") });
     const row = await makeAbsence({ companyId: A.companyId, userId: A.technician.id, type: "sickness", status: "approved", startDate: "2026-09-01", endDate: "2026-09-01", attachment: { storageKey: `companies/${A.companyId}/absences/2026/09/k-note.pdf`, fileName: "note.pdf", mimeType: "application/pdf" } });
     const bare = await makeAbsence({ companyId: A.companyId, userId: A.technician.id, startDate: "2026-09-10", endDate: "2026-09-10" });
     const get = (id: string) => attachmentRoute(request(`/api/absences/${id}/attachment`), idParams(id));

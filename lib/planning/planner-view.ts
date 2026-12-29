@@ -6,6 +6,7 @@
 import { addDays, startOfWeekDay } from "@/lib/calendar/view";
 import type { BoardBlock, BoardResult } from "@/lib/planning/board";
 import { toMinutes } from "@/lib/planning/board";
+import { isoWeekday, isWorkingDay } from "@/lib/planning/conflicts";
 import { eachDay } from "@/lib/planning/constants";
 import type { PlanningDepartment, PlanningGrouping } from "@/lib/planning/resources";
 
@@ -15,11 +16,6 @@ export type PlannerPeriod = (typeof PLANNER_PERIODS)[number];
 export function isPlannerPeriod(value: unknown): value is PlannerPeriod {
   return typeof value === "string" && (PLANNER_PERIODS as readonly string[]).includes(value);
 }
-
-const isoWeekday = (day: string) => {
-  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
-  return weekday === 0 ? 7 : weekday;
-};
 
 function endOfMonth(anchor: string): string {
   const [year, month] = anchor.split("-").map(Number);
@@ -48,6 +44,13 @@ export function shiftPlannerAnchor(period: PlannerPeriod, anchor: string, direct
 export function visiblePlannerDays(range: { from: string; to: string }, options: { showWeekend: boolean; workingDays: readonly number[]; blocks: readonly BoardBlock[] }): string[] {
   const busy = new Set(options.blocks.filter((block) => block.kind !== "absence" && block.kind !== "internal").map((block) => block.day));
   return eachDay(range.from, range.to).filter((day) => options.showWeekend || options.workingDays.includes(isoWeekday(day)) || busy.has(day));
+}
+
+/** Is it a working day for this row: a person follows their own week and stops after their last day, the rest the company. */
+export function rowWorksOn(board: Pick<BoardResult, "people" | "settings">, grouping: PlanningGrouping, rowId: string, day: string): boolean {
+  const person = grouping === "person" ? board.people.find((row) => row.id === rowId) : undefined;
+  if (person?.lastDay && day > person.lastDay) return false;
+  return isWorkingDay(day, { ...board.settings, workingDays: person?.workingDays ?? board.settings.workingDays });
 }
 
 /** meta: a second detail line (project: supervisor · dates); progress: 0–100 bar under a project row. */

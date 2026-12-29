@@ -13,7 +13,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeHrTime("manage");
     if (!auth.success) return auth.response;
     const { shiftId } = await params;
-    const result = await reopenShift({ companyId: auth.companyObjectId, userId: auth.user.id, role: String(auth.user.role ?? ""), ipAddress: getClientIp(request) }, shiftId);
+    const result = await reopenShift({ companyId: auth.companyObjectId, userId: auth.user.id, ipAddress: getClientIp(request) }, shiftId, auth.staff);
     if (!result.success) return failureResponse(result);
     return NextResponse.json({ success: true, item: result.data });
   } catch (error) {

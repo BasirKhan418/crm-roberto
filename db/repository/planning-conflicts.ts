@@ -7,7 +7,7 @@
  * What reserves:
  * - a person: their assignments (hours per day), the bookings they attend (events with a resource, a customer vehicle,
  *   a planner batch or of type reservation), their approved absences and the internal events that block availability
- *   (as attendee, through a team, or all staff);
+ *   (as attendee, through a team, or all staff), and every day after their last day in the company (HR file);
  * - a resource (lift, bay, machine, vehicle of the company…): the bookings that use it and the repair orders parked on
  *   it from arrival to expected completion, except while waiting for parts / insurance or once ready;
  * - a customer vehicle: the bookings that carry it.
@@ -19,6 +19,7 @@ import mongoose from "mongoose";
 import ConnectDb from "@/db/connectDb";
 import AbsenceRequest from "@/db/models/AbsenceRequest";
 import CalendarEvent from "@/db/models/CalendarEvent";
+import Employee from "@/db/models/Employee";
 import Project from "@/db/models/Project";
 import ProjectAssignment from "@/db/models/ProjectAssignment";
 import Team from "@/db/models/Team";
@@ -42,7 +43,7 @@ import {
   type PlanningConflict,
 } from "@/lib/planning/conflicts";
 import { dateToDay } from "@/lib/planning/constants";
-import type { PlanningSettings } from "@/lib/planning/resources";
+import type { WorkingTime } from "@/lib/planning/resources";
 
 type ObjectIdT = mongoose.Types.ObjectId;
 const isId = (value: unknown): value is string => typeof value === "string" && mongoose.Types.ObjectId.isValid(value) && /^[0-9a-fA-F]{24}$/.test(value);
@@ -52,7 +53,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** What the save replaces (its own rows never conflict with it). */
 export type ConflictExclusions = { assignmentIds?: string[]; eventIds?: string[]; batchId?: string | null; repairOrderProjectId?: string | null };
 
-type WorkingTime = Pick<PlanningSettings, "dayStart" | "dayEnd" | "workingDays">;
 
 /** An event's interval: an all-day event covers its Luxembourg days completely. */
 export function eventInterval(event: { start: Date; end: Date; allDay?: boolean | null }): Interval {
@@ -220,6 +220,16 @@ export async function loadBusyEntries(params: {
       settings
     )) {
       entries.push({ start: interval.start, end: interval.end, resourceType: "person", resourceId: String(absence.userId), source: "absence", sourceId: String(absence._id), label: unavailable });
+    }
+  }
+
+  // Someone who is leaving cannot be booked after their last day (« Départ » in the HR file).
+  if (userOids.length) {
+    const leavers = await Employee.find({ companyId, userId: { $in: userOids }, leftAt: { $lte: new Date(`${toDay}T00:00:00.000Z`) } }).select("_id userId leftAt").lean<Array<{ _id: ObjectIdT; userId: ObjectIdT; leftAt: Date }>>();
+    for (const person of leavers) {
+      const start = zonedWallTimeToUtc(addDays(dateToDay(person.leftAt), 1), "00:00");
+      const end = zonedWallTimeToUtc(addDays(toDay, 1), "00:00");
+      if (start < end) entries.push({ start, end, resourceType: "person", resourceId: String(person.userId), source: "absence", sourceId: String(person._id), label: translate(params.locale, "planner.cells.left") });
     }
   }
 

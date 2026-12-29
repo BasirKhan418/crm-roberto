@@ -4,8 +4,10 @@ import { useRef, useState, type FormEvent } from 'react';
 
 import { CameraIcon, Loader2Icon, PaperclipIcon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
+import useSWR from 'swr';
 
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
+import { hrCount } from '@/components/hr/shared';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -16,8 +18,8 @@ import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/bus
 import { uploadPrivateFile } from '@/hooks/private-upload';
 import { useIsMobile } from '@/hooks/use-mobile';
 import type { AbsenceConflictItem } from '@/hooks/useAbsences';
+import { fetchJson } from '@/hooks/useCustomFields';
 import { ABSENCE_TYPES, type AbsenceType } from '@/lib/absences/constants';
-import { workingDays } from '@/lib/absences/rules';
 import { isDayString } from '@/lib/calendar/view';
 import { translate } from '@/lib/i18n/messages';
 
@@ -65,7 +67,12 @@ export function AbsenceRequestForm({
 
   const onBehalf = Boolean(people) && userId !== currentUserId;
   const validRange = isDayString(startDate) && isDayString(endDate) && endDate >= startDate;
-  const days = validRange ? workingDays({ startDate, endDate, halfDayStart, halfDayEnd: startDate === endDate ? false : halfDayEnd }) : 0;
+  // Counted by the server, for the week and the public holidays of the person: the figure the saved request will show.
+  const { data: counted } = useSWR<{ days: number }>(
+    open && validRange ? `/api/absences/days?${new URLSearchParams({ startDate, endDate, halfDayStart: String(halfDayStart), halfDayEnd: String(startDate !== endDate && halfDayEnd), ...(onBehalf ? { userId } : {}) })}` : null,
+    fetchJson,
+    { revalidateOnFocus: false, keepPreviousData: true }
+  );
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -167,7 +174,7 @@ export function AbsenceRequestForm({
         </div>
         {fieldError('halfDayEnd')}
         <p className="text-sm font-medium" aria-live="polite" data-testid="absence-working-days">
-          {t('workingDays', { count: days })}
+          {validRange && counted ? hrCount(locale, 'absences.days', counted.days) : '\u00a0'}
         </p>
         <div className="space-y-1.5">
           <Label htmlFor="absence-reason">{t('reason')}</Label>

@@ -20,6 +20,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 
 import { TEST_BASE_URL, TEST_PORT } from "../../setup/test-env";
 import { authFile, expect, expectNoHorizontalScroll, expectToast, isMobileProject, seedIds, test, watchPageErrors } from "../fixtures";
+import { isLuxembourgHoliday } from "../../../lib/hr/public-holidays";
 import { addDays, cancelAbsence, futureMonday, randomInt } from "./helpers";
 
 const seed = seedIds();
@@ -159,7 +160,8 @@ test.describe("technician field journey (phone)", () => {
         await form.getByTestId("absence-type").selectOption("holiday");
         await form.getByTestId("absence-start").fill(monday);
         await form.getByTestId("absence-end").fill(tuesday);
-        await expect(form.getByTestId("absence-working-days")).toContainText("2");
+        // Two days, less a public holiday (a Whit Monday some years).
+        await expect(form.getByTestId("absence-working-days")).toContainText(String([monday, tuesday].filter((day) => !isLuxembourgHoliday(day)).length));
         await form.getByTestId("absence-reason").fill(reason);
         const created = page.waitForResponse((response) => response.url().endsWith("/api/absences") && response.request().method() === "POST");
         await form.getByTestId("absence-submit").click();

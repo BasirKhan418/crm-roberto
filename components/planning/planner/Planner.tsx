@@ -403,7 +403,6 @@ export function Planner({
             setPeriod('day');
             changeAnchor(day);
           },
-          workingDays: settings.planning.workingDays,
         }
       : null;
 

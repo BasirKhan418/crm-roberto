@@ -28,10 +28,15 @@ export function luxembourgHolidays(year: number): string[] {
   return [`${year}-01-01`, addDays(easter, 1), `${year}-05-01`, `${year}-05-09`, addDays(easter, 39), addDays(easter, 50), `${year}-06-23`, `${year}-08-15`, `${year}-11-01`, `${year}-12-25`, `${year}-12-26`].sort();
 }
 
-/** The public holidays from `from` to `to`; none when the company is not in Luxembourg. */
-export function holidaySet(from: string, to: string, luxembourg: boolean): Set<string> {
-  const out = new Set<string>();
-  if (!luxembourg) return out;
-  for (let year = Number(from.slice(0, 4)); year <= Number(to.slice(0, 4)); year += 1) for (const day of luxembourgHolidays(year)) if (day >= from && day <= to) out.add(day);
-  return out;
+const years = new Map<number, ReadonlySet<string>>();
+
+export function isLuxembourgHoliday(day: string): boolean {
+  const year = Number(day.slice(0, 4));
+  let days = years.get(year);
+  if (!days) years.set(year, (days = new Set(luxembourgHolidays(year))));
+  return days.has(day);
 }
+
+/** The days nobody is expected to work: the public holidays, or none when the company is not in Luxembourg. */
+export type Holidays = { has(day: string): boolean };
+export const companyHolidays = (luxembourg: boolean): Holidays => ({ has: (day) => luxembourg && isLuxembourgHoliday(day) });

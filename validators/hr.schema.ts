@@ -27,6 +27,7 @@ import {
   TAX_CLASSES,
   TIME_RANGE_MAX_DAYS,
   VISIT_KINDS,
+  RETURN_STATUSES,
   VISIT_OUTCOMES,
   VISIT_STATUSES,
 } from "@/lib/hr/constants";
@@ -92,8 +93,8 @@ const checkDates = (value: Dates, context: z.RefinementCtx) => {
 };
 export const createEmployeeSchema = employeeFields.extend({ lastName: required(80) }).superRefine(checkDates);
 export type CreateEmployeeInput = z.infer<typeof createEmployeeSchema>;
-/** `leftAt`: the day the person left the company; null brings the file back. */
-export const updateEmployeeSchema = employeeFields.partial().extend({ leftAt: day.optional() }).superRefine(checkDates);
+/** The last day is not here: a departure has its own steps (departureSchema). */
+export const updateEmployeeSchema = employeeFields.partial().superRefine(checkDates);
 export type UpdateEmployeeInput = z.infer<typeof updateEmployeeSchema>;
 
 /** What an employee may change in their own file. */
@@ -253,6 +254,14 @@ export const scheduleSchema = z.object({
     .refine((rows) => new Set(rows.map((row) => row.day)).size === rows.length, { message: v("invalid") })
     .nullable(),
 });
+const recordId = z.string({ message: v("required") }).trim().regex(/^[0-9a-fA-F]{24}$/, v("required"));
+export const departureSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("record"), lastDay: requiredDay }).strip(),
+  z.object({ action: z.literal("cancel") }).strip(),
+  z.object({ action: z.literal("close_access") }).strip(),
+  z.object({ action: z.literal("item"), itemId: recordId, status: oneOf(RETURN_STATUSES), note: text(300).optional() }).strip(),
+  z.object({ action: z.literal("add_item"), label: required(160) }).strip(),
+]);
 export const leaveRightSchema = z.object({ year: z.coerce.number().int().min(2000).max(2100), days: z.coerce.number({ message: v("invalid") }).min(0, v("invalid")).max(366, v("invalid")), carryOver: z.preprocess((value) => (value === "" ? 0 : value), z.coerce.number({ message: v("invalid") }).min(0, v("invalid")).max(366, v("invalid"))).default(0) }).strip();
 export type LeaveRightInput = z.infer<typeof leaveRightSchema>;
 
@@ -272,7 +281,8 @@ export const timeRangeSchema = z
   .object({ from: requiredDay, to: requiredDay })
   .strip()
   .refine((value) => value.from <= value.to && daySpan(value.from, value.to) <= TIME_RANGE_MAX_DAYS, { message: v("range"), path: ["to"] });
-export const approveShiftsSchema = z.object({ ids: z.array(z.string().regex(/^[0-9a-fA-F]{24}$/, v("invalid"))).min(1, v("required")).max(500, v("tooMany")) }).strip();
+export const approveShiftsSchema = z.object({ ids: z.array(z.string().regex(/^[0-9a-fA-F]{24}$/, v("invalid"))).min(1, v("required")).max(500, v("tooMany")), typedHours: oneOf(["add", "replace", "keep"]).optional() }).strip();
+export type ApproveShiftsInput = z.infer<typeof approveShiftsSchema>;
 
 export const expenseClaimSchema = z
   .object({

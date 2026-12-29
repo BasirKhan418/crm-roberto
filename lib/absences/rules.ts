@@ -5,8 +5,7 @@
  * normalizeModulePermissionSet sets canView for anyone who can create, so canView cannot decide the team scope.
  */
 import type { ModulePermissionSet } from "@/lib/permissions";
-import { addDays, daySpan, eachDay } from "@/lib/planning/constants";
-import { weekdayIndex } from "@/lib/calendar/view";
+import { addDays, eachDay } from "@/lib/planning/constants";
 
 import type { AbsenceStatus } from "./constants";
 
@@ -36,18 +35,6 @@ export function cancelDecision(params: { status: AbsenceStatus; isOwner: boolean
   if (params.canManage) return { ok: true, noteRequired: params.status === "approved" };
   if (params.isOwner && params.status === "pending") return { ok: true, noteRequired: false };
   return { ok: false, status: 403 };
-}
-
-/** Working days (Monday–Friday) of a request, half days counting 0.5 (weekend half days count 0). */
-export function workingDays(params: { startDate: string; endDate: string; halfDayStart?: boolean; halfDayEnd?: boolean }): number {
-  if (daySpan(params.startDate, params.endDate) === 0) return 0;
-  let total = 0;
-  for (const day of eachDay(params.startDate, params.endDate)) {
-    if (weekdayIndex(day) >= 5) continue;
-    const half = (day === params.startDate && params.halfDayStart) || (day === params.endDate && params.halfDayEnd);
-    total += half ? 0.5 : 1;
-  }
-  return total;
 }
 
 /** Days of [startDate, endDate] that are also in [from, to] (inclusive). */

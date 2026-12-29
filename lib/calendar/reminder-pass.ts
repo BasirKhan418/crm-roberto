@@ -28,6 +28,7 @@ import { timeUntil, timeUntilTexts } from "@/lib/calendar/time-until";
 import { sendCalendarReminder } from "@/lib/email";
 import { runEtancheitePasses } from "@/lib/etancheite/daily-passes";
 import { runFleetDeadlinePass } from "@/lib/fleet/deadline-pass";
+import { runDeparturePass } from "@/db/repository/hr-departure";
 import { runHrDeadlinePass } from "@/lib/hr/deadline-pass";
 import { runVehicleReminderPass } from "@/lib/vehicles/reminder-pass";
 import { translate } from "@/lib/i18n/messages";
@@ -279,6 +280,8 @@ export async function runCalendarReminderPass(now: Date = new Date()): Promise<C
     const hr = await runHrDeadlinePass(now);
     totals.hrDeadlines = hr.notified;
     totals.failed += hr.failed;
+    // People whose last day has passed: access to this company closed, teams left, HR told.
+    totals.failed += (await runDeparturePass(now)).failed;
     // Client spec 21 Dec 2026: tender deadlines, company documents, client reports, retention, site sheets…
     const etancheite = await runEtancheitePasses(now);
     totals.etancheite = etancheite;

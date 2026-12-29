@@ -37,6 +37,7 @@ const M05_ROUTES: Record<string, "company" | "company-self" | "cron"> = {
   "/api/projects/[id]/assignments": "company",
   "/api/projects/[id]/assignments/[assignmentId]": "company",
   "/api/absences": "company",
+  "/api/absences/days": "company",
   "/api/absences/upload-presign": "company",
   "/api/absences/[id]/approve": "company",
   "/api/absences/[id]/reject": "company",

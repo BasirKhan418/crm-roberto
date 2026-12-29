@@ -47,6 +47,7 @@ export const ROLE_MATRIX_MODULES = [
   "hr",
   "hrConfidential",
   "hrTime",
+  "hrTimeAll",
 ] as const;
 export type RoleMatrixModuleKey = (typeof ROLE_MATRIX_MODULES)[number];
 

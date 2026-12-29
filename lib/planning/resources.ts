@@ -59,14 +59,19 @@ export type PlanningSettings = {
   dayEnd: string;
   /** Show Saturday and Sunday columns in the week view. */
   showWeekend: boolean;
+  /** The public holidays of Luxembourg are days off (the company is in Luxembourg, or gave no country). */
+  publicHolidays: boolean;
   departments: PlanningDepartment[];
 };
+/** What decides when the company works. */
+export type WorkingTime = Pick<PlanningSettings, "dayStart" | "dayEnd" | "workingDays"> & { publicHolidays?: boolean };
 
 export const DEFAULT_PLANNING_SETTINGS: PlanningSettings = {
   workingDays: [1, 2, 3, 4, 5],
   dayStart: "07:30",
   dayEnd: "16:00",
   showWeekend: false,
+  publicHolidays: true,
   departments: [],
 };
 

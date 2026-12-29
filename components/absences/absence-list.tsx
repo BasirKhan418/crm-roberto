@@ -2,6 +2,7 @@
 
 import { CheckIcon, PaperclipIcon, XIcon } from 'lucide-react';
 
+import { hrCount } from '@/components/hr/shared';
 import { AbsenceIcon, absenceTypeLabel, formatPlanningDay } from '@/components/planning/planning-shared';
 import { Button } from '@/components/ui/button';
 import type { AbsenceItem } from '@/hooks/useAbsences';
@@ -66,7 +67,7 @@ export function AbsenceList({
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold">{showPerson && absence.user ? `${absence.user.name} · ${typeLabel}` : typeLabel}</p>
                   <p className="text-xs text-muted-foreground">
-                    {absencePeriod(locale, absence)} · {t('workingDays', { count: absence.workingDays })}
+                    {absencePeriod(locale, absence)} · {hrCount(locale, 'absences.days', absence.workingDays)}
                   </p>
                 </div>
               </div>

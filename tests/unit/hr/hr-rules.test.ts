@@ -14,6 +14,7 @@ import { ROLE_MATRIX_MODULES } from "@/db/repository/role-matrix";
 import { feedbackModuleKey } from "@/lib/feedback/constants";
 import * as C from "@/lib/hr/constants";
 import { collectHrDeadlines, pendingNextVisit } from "@/lib/hr/deadlines";
+import { teamOf } from "@/lib/hr/team";
 import { hrMessages } from "@/lib/i18n/hr-messages";
 import { translate } from "@/lib/i18n/messages";
 import { hasModuleActionAccess } from "@/lib/module-access";
@@ -35,6 +36,8 @@ describe("HR permissions", () => {
 
   it("open the working hours to the managers too, without the employee files", () => {
     for (const role of APP_ROLES) expect(hasModuleActionAccess({ role, moduleKey: "hrTime", action: "manage" }), role).toBe(["administrator", "super_admin", "manager"].includes(role));
+    // Everyone's hours: administrators only; the others follow their own team.
+    for (const role of APP_ROLES) expect(hasModuleActionAccess({ role, moduleKey: "hrTimeAll", action: "view" }), role).toBe(["administrator", "super_admin"].includes(role));
     expect(canAccessCrmPath("/hr/time", "manager", null, { businessCenter: true })).toBe(true);
     expect(canAccessCrmPath("/hr/employees", "manager", null, { businessCenter: true })).toBe(false);
     expect(canAccessCrmPath("/hr/time", "technician", null, { businessCenter: true })).toBe(false);
@@ -92,6 +95,20 @@ describe("dates to follow", () => {
     expect(nextBirthday("1990-01-03", TODAY)).toBe("2027-01-03");
     expect(nextBirthday("1992-02-29", TODAY)).toBe("2027-02-28");
     expect(nextBirthday("1992-02-29", "2028-01-15")).toBe("2028-02-29");
+  });
+});
+
+describe("the team of a manager", () => {
+  const person = (_id: string, managerId: string | null = null) => ({ _id, userId: `u-${_id}`, managerId });
+  const people = [person("boss"), person("lead", "boss"), person("worker", "lead"), person("mate"), { _id: "noAccount", userId: null, managerId: "lead" }, person("loopA", "loopB"), person("loopB", "loopA")];
+
+  it("is everyone below them and the crew they lead, never themselves", () => {
+    expect(teamOf("u-boss", people, []).sort()).toEqual(["lead", "noAccount", "worker"]);
+    expect(teamOf("u-lead", people, [{ leaderUserId: "u-lead", memberUserIds: ["u-lead", "u-mate"] }, { leaderUserId: "u-boss", memberUserIds: ["u-boss"] }]).sort()).toEqual(["mate", "noAccount", "worker"]);
+    expect(teamOf("u-mate", people, [])).toEqual([]);
+    expect(teamOf("stranger", people, [])).toEqual([]);
+    // Two people set as each other's manager by mistake: no endless loop.
+    expect(teamOf("u-loopA", people, [])).toEqual(["loopB"]);
   });
 });
 

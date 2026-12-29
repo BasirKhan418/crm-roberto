@@ -9,7 +9,7 @@ export async function GET() {
   try {
     const auth = await authorizeHr("view");
     if (!auth.success) return auth.response;
-    return NextResponse.json({ success: true, item: await getHrDashboard({ companyId: auth.companyObjectId, confidential: auth.confidential.view, time: auth.time.view }) });
+    return NextResponse.json({ success: true, item: await getHrDashboard({ companyId: auth.companyObjectId, confidential: auth.confidential.view, time: auth.time.view ? { scope: auth.time.scope } : undefined }) });
   } catch (error) {
     return internalError("GET /api/hr/dashboard", error);
   }

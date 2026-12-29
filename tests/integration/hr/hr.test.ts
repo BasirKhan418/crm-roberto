@@ -36,6 +36,7 @@ vi.mock("@/utils/middlewares/useMe", () => {
 import { GET as absencesRoute } from "@/app/api/absences/route";
 import { GET as dashboardRoute } from "@/app/api/hr/dashboard/route";
 import { GET as listRoute, POST as createRoute } from "@/app/api/hr/employees/route";
+import { POST as departureRoute } from "@/app/api/hr/employees/[id]/departure/route";
 import { GET as fileRoute, PATCH as patchRoute } from "@/app/api/hr/employees/[id]/route";
 import { DELETE as cancelAbsenceRoute } from "@/app/api/hr/employees/[id]/absences/[absenceId]/route";
 import { POST as absenceRoute } from "@/app/api/hr/employees/[id]/absences/route";
@@ -154,11 +155,12 @@ describe("employee files", () => {
 
   it("keep people who left out of the list, and close their own page", async () => {
     const id = await create(A.admin, { firstName: "Ana", lastName: "Costa", userId: A.technician.id });
-    await ok(await patch(A.admin, id, { leftAt: businessToday() }));
+    const departure = (body: Record<string, unknown>) => as(A.admin, () => departureRoute(request("/x", "POST", body), params({ id })));
+    await ok(await departure({ action: "record", lastDay: addDays(-1) }));
     const list = async (query: string) => (await ok(await as(A.admin, () => listRoute(get(`/api/hr/employees${query}`))))).items.length;
     expect([await list(""), await list("?left=true")]).toEqual([0, 1]);
     expect((await as(A.technician, () => ownRoute())).status).toBe(404);
-    await ok(await patch(A.admin, id, { leftAt: null }));
+    await ok(await departure({ action: "cancel" }));
     expect((await own(A.technician)).employee._id).toBe(id);
   });
 

@@ -74,6 +74,13 @@ export const absenceListQuerySchema = z
   });
 export type AbsenceListQuery = z.infer<typeof absenceListQuerySchema>;
 
+const flag = z.preprocess((value) => value === "true", z.boolean());
+/** GET /api/absences/days: the period being typed in the form. */
+export const absenceDaysQuerySchema = z
+  .object({ startDate: day, endDate: day, halfDayStart: flag, halfDayEnd: flag, userId: z.preprocess(emptyToUndefined, objectId.optional()) })
+  .strip()
+  .refine((value) => value.endDate >= value.startDate && daySpan(value.startDate, value.endDate) <= ABSENCE_MAX_DAYS, { message: i18nKey("absences.validation.endBeforeStart"), path: ["endDate"] });
+
 export const absencePresignSchema = z
   .object({
     fileName: z.string().trim().min(1).max(200),

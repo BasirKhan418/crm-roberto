@@ -19,6 +19,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { apiMessageText } from '@/hooks/business-query';
 import { useEmployees, useHrMembers } from '@/hooks/useHr';
 import { usePlanningSettings } from '@/hooks/usePlanningSettings';
+import { businessToday } from '@/lib/calendar/view';
 import { cn } from '@/lib/utils';
 
 const SHOW = ['away', 'due', 'overdue'] as const;
@@ -30,6 +31,7 @@ function EmployeesContent() {
   const params = useSearchParams();
   const { locale } = useLocale();
   const t = hrText(locale);
+  const today = businessToday();
   const { loading, allowed, can } = useHrAccess('/hr');
   const enabled = allowed && !loading;
   const [left, setLeft] = useState(false);
@@ -106,14 +108,14 @@ function EmployeesContent() {
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="hr-employee-list">
             {visible.map((row) => (
               <li key={row._id}>
-                <Link href={`/hr/employees/${row._id}`} className={cn('flex h-full gap-3 rounded-xl border bg-background p-3 transition-colors hover:border-primary/40 hover:bg-muted/30', row.leftAt && 'opacity-60')} data-testid={`hr-employee-${row._id}`}>
+                <Link href={`/hr/employees/${row._id}`} className={cn('flex h-full gap-3 rounded-xl border bg-background p-3 transition-colors hover:border-primary/40 hover:bg-muted/30', row.leftAt && row.leftAt < today && 'opacity-60')} data-testid={`hr-employee-${row._id}`}>
                   <Initials name={row.name} />
                   <span className="min-w-0 flex-1 space-y-1">
                     <span className="block truncate font-semibold">{row.name}</span>
                     <span className="block truncate text-xs text-muted-foreground">{[row.employeeNumber, row.jobTitle, departments.find((item) => item.key === row.departmentKey)?.label].filter(Boolean).join(' · ')}</span>
                     {row.phone ? <span className="block text-xs">{row.phone}</span> : null}
                     <span className="flex flex-wrap gap-1.5 empty:hidden">
-                      {row.leftAt ? <Pill>{t('list.left', { date: formatDay(locale, row.leftAt) })}</Pill> : null}
+                      {row.leftAt ? <Pill>{t(row.leftAt < today ? 'list.left' : 'list.leaving', { date: formatDay(locale, row.leftAt) })}</Pill> : null}
                       {row.onLeave ? <Pill tone="blue">{t('list.away')}</Pill> : null}
                       {row.credentials !== 'ok' ? <Pill tone={dueTone(row.credentials)}>{t(`dueStates.${row.credentials}`)}</Pill> : null}
                       {row.hasAccount ? null : <Pill>{t('list.noAccount')}</Pill>}
@@ -131,7 +133,7 @@ function EmployeesContent() {
           onOpenChange={setCreating}
           employee={null}
           members={members}
-          managers={(employees ?? []).filter((row) => !row.leftAt)}
+          managers={(employees ?? []).filter((row) => !row.leftAt || row.leftAt >= today)}
           departments={departments}
           confidential={can('hrConfidential', 'edit')}
           locale={locale}

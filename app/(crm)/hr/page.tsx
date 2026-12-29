@@ -145,6 +145,24 @@ function HrDashboardContent() {
             <KpiCards cards={cards} locale={locale} />
             <div className={CARD_COLUMNS}>
               <Deadlines dashboard={dashboard} locale={locale} />
+                {dashboard.departures.length > 0 ? (
+                  <Section title={t('departure.inProgress')} testId="hr-departures">
+                    <ul className="divide-y rounded-xl border text-sm">
+                      {dashboard.departures.map((row) => (
+                        <li key={row.employeeId}>
+                          <Link href={`/hr/employees/${row.employeeId}`} className="flex min-h-12 flex-wrap items-center gap-2 px-3 py-2 hover:bg-muted/40">
+                            <span className="min-w-0 flex-1 basis-40">
+                              <span className="block truncate font-medium">{row.name}</span>
+                              <span className="block text-xs text-muted-foreground">{t('departure.lastDayShort', { date: formatDay(locale, row.lastDay) })}</span>
+                            </span>
+                            {row.toReturn > 0 ? <Pill tone="amber">{hrCount(locale, 'departure.toReturn', row.toReturn)}</Pill> : null}
+                            {row.access === 'open' || row.access === 'blocked' ? <Pill tone="red">{t('departure.accessStates.open')}</Pill> : null}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </Section>
+                ) : null}
                 <Section title={t('dashboard.awayTitle')} testId="hr-away">
                   {dashboard.onLeave.length === 0 ? (
                     <Empty>{t('dashboard.awayEmpty')}</Empty>

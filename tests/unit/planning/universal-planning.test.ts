@@ -32,7 +32,7 @@ describe("conflicts (P05)", () => {
 
   it("an assignment without hours takes the company working day, on working days only (first and last day kept)", () => {
     // Fri 18 → Tue 22 Dec 2026: Fri, Mon, Tue (the weekend is skipped).
-    expect(occupiedDays("2026-12-18", "2026-12-22", settings.workingDays)).toEqual(["2026-12-18", "2026-12-21", "2026-12-22"]);
+    expect(occupiedDays("2026-12-18", "2026-12-22", settings)).toEqual(["2026-12-18", "2026-12-21", "2026-12-22"]);
     const [first] = assignmentIntervals({ startDay: "2026-12-21", endDay: "2026-12-21" }, settings);
     expect(first.start.toISOString()).toBe(at("2026-12-21", "07:30").toISOString());
     expect(first.end.toISOString()).toBe(at("2026-12-21", "16:00").toISOString());

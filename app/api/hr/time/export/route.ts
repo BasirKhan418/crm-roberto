@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
     const range = timeRangeSchema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
     if (!range.success) return NextResponse.json(buildValidationError(range.error), { status: 400 });
     const locale = auth.user.locale === "en" ? "en" : "fr";
-    const { headers, rows } = timesheetTable(await getStaffTime(auth.companyObjectId, range.data), locale);
+    const { headers, rows } = timesheetTable(await getStaffTime(auth.companyObjectId, range.data, auth.staff), locale);
     const buffer = buildTableCsvBuffer(headers, rows, locale === "fr" ? FRENCH_CSV_OPTIONS : undefined);
     await recordAuditLog({ entityType: "report", entityId: auth.companyId, companyId: auth.companyId, action: "exported", performedBy: auth.user.id, newValue: { report: "timesheets", ...range.data }, ipAddress: getClientIp(request) });
     const name = `${locale === "fr" ? "heures" : "timesheets"}-${range.data.from}-${range.data.to}.csv`;

@@ -411,6 +411,8 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/hr/employees/[id]/visits/[visitId]": "company",
   "/api/hr/employees/[id]/admin": "company",
   "/api/hr/employees/[id]/schedule": "company",
+  "/api/hr/employees/[id]/cost-rate": "company",
+  "/api/hr/employees/[id]/departure": "company",
   "/api/hr/employees/[id]/leave": "company",
   "/api/hr/employees/[id]/pay": "company",
   "/api/hr/employees/[id]/pay/[payId]": "company",
@@ -433,6 +435,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/projects/[id]/assignments/[assignmentId]": "company",
   // M05/B2: absence requests (feature construction; the attachment is private to its owner and absences:manage)
   "/api/absences": "company",
+  "/api/absences/days": "company",
   "/api/absences/upload-presign": "company",
   "/api/absences/[id]/approve": "company",
   "/api/absences/[id]/reject": "company",

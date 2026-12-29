@@ -36,6 +36,9 @@ type RoleMatrixRow = {
 /** Rows that only exist with the construction module; hidden rows keep their saved permissions. */
 const CONSTRUCTION_ROWS = new Set<PermissionModuleKey>(['tenders', 'checklists', 'materials', 'purchaseOrders', 'projectMedia', 'projectChat', 'progress', 'amendments', 'completion', 'constructionDashboard']);
 
+/** Rows that only say who is visible: their single box is « View ». */
+const VIEW_ONLY_ROWS = new Set<PermissionModuleKey>(['hrTimeAll']);
+
 const editableRoles = COMPANY_ASSIGNABLE_ROLES;
 const permissionKeys = ['canView', 'canCreate', 'canEdit', 'canDelete', 'canExport', 'canManage'] as const;
 
@@ -105,7 +108,8 @@ const texts = {
     constructionDashboard: 'Construction dashboard',
     hr: 'Human resources',
     hrConfidential: 'HR: pay, health and confidential data',
-    hrTime: 'HR: working hours',
+    hrTime: 'HR: working hours (own team)',
+    hrTimeAll: 'HR: working hours of the whole company',
     canView: 'View',
     canCreate: 'Create',
     canEdit: 'Edit',
@@ -157,7 +161,8 @@ const texts = {
     constructionDashboard: 'Pilotage chantiers',
     hr: 'Ressources humaines',
     hrConfidential: 'RH : salaires, santé et données confidentielles',
-    hrTime: 'RH : heures de travail',
+    hrTime: 'RH : heures de travail (son équipe)',
+    hrTimeAll: 'RH : heures de travail de toute l’entreprise',
     canView: 'Voir',
     canCreate: 'Créer',
     canEdit: 'Modifier',
@@ -304,7 +309,8 @@ export default function SettingsRolesPage() {
                       {permissionKeys.map((key) => (
                         <td key={key} className="px-3 py-3 text-center">
                           <div className="flex justify-center">
-                            <Checkbox
+                            {VIEW_ONLY_ROWS.has(row.moduleKey) && key !== 'canView' ? null : <Checkbox
+                              aria-label={`${t[row.moduleKey]} – ${t[key]}`}
                               checked={row.permissions[key]}
                               onCheckedChange={(checked) =>
                                 setRows((current) =>
@@ -315,7 +321,7 @@ export default function SettingsRolesPage() {
                                   )
                                 )
                               }
-                            />
+                            />}
                           </div>
                         </td>
                       ))}

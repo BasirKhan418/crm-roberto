@@ -2,10 +2,13 @@
  * Human resources (29 Dec 2026): working time (pure, client-safe). A shift is one clock-in to clock-out with its breaks;
  * the hours expected come from the person's weekly schedule (else the company's), without absences and public holidays.
  * Overtime is counted per day: what was worked beyond the hours expected that day.
+ *
+ * `scheduledDay` is the only rule that decides whether a person works on a day. The hours expected, the leave days of
+ * the Absences page, the HR file and the balances all go through it, so they always agree.
  */
-import { workingDays } from "@/lib/absences/rules";
 import { addDays, weekdayIndex } from "@/lib/calendar/view";
 import { DEFAULT_BREAK_MINUTES } from "@/lib/hr/constants";
+import type { Holidays } from "@/lib/hr/public-holidays";
 import { minutesOf, type PlanningSettings } from "@/lib/planning/resources";
 
 /** ISO weekday (1 = Monday … 7 = Sunday). */
@@ -39,15 +42,25 @@ export function scheduledMinutes(row: ScheduleDay): number {
 
 export const weeklyMinutes = (schedule: readonly ScheduleDay[]) => schedule.reduce((sum, row) => sum + scheduledMinutes(row), 0);
 
+/** The week of a person, the public holidays, and the days they belong to the company (null = no limit). */
+export type WorkCalendar = { schedule: readonly ScheduleDay[]; holidays: Holidays; activeFrom?: string | null; activeTo?: string | null };
+
+/** The working time of the person that day, or null: a day off in their week, a public holiday, or not (or no longer) employed. */
+export function scheduledDay(calendar: WorkCalendar, day: string): ScheduleDay | null {
+  if (calendar.holidays.has(day) || (calendar.activeFrom && day < calendar.activeFrom) || (calendar.activeTo && day > calendar.activeTo)) return null;
+  return calendar.schedule.find((item) => item.day === weekdayIndex(day) + 1) ?? null;
+}
+
+const isHalfDay = (absence: AbsenceSpan, day: string) => Boolean((day === absence.startDate && absence.halfDayStart) || (day === absence.endDate && absence.halfDayEnd));
+
 /** Hours expected on one day: the schedule, less an approved absence (a half day halves it) or a public holiday. */
-export function expectedMinutes(schedule: readonly ScheduleDay[], day: string, absences: readonly AbsenceSpan[], holidays: ReadonlySet<string>): number {
-  const row = schedule.find((item) => item.day === weekdayIndex(day) + 1);
-  if (!row || holidays.has(day)) return 0;
+export function expectedMinutes(calendar: WorkCalendar, day: string, absences: readonly AbsenceSpan[]): number {
+  const row = scheduledDay(calendar, day);
+  if (!row) return 0;
   const absence = absences.find((item) => item.startDate <= day && item.endDate >= day);
   const planned = scheduledMinutes(row);
   if (!absence) return planned;
-  const half = (day === absence.startDate && absence.halfDayStart) || (day === absence.endDate && absence.halfDayEnd);
-  return half ? Math.round(planned / 2) : 0;
+  return isHalfDay(absence, day) ? Math.round(planned / 2) : 0;
 }
 
 export type DayTotal = { day: string; worked: number; expected: number; overtime: number };
@@ -60,7 +73,7 @@ export type TimeTotals = { worked: number; expected: number; overtime: number; d
  * figure all day. The difference and the overtime only count finished days: a day in progress has hours left to work,
  * never missing hours (report of 29 Dec 2026, RH-02 and RH-05).
  */
-export function timeTotals(params: { from: string; to: string; today: string; now: Date; schedule: readonly ScheduleDay[]; shifts: ReadonlyArray<ShiftTimes & { day: string }>; absences: readonly AbsenceSpan[]; holidays: ReadonlySet<string>; /** Days before the person started or after they left expect nothing. */ activeFrom?: string | null; activeTo?: string | null }): TimeTotals {
+export function timeTotals(params: WorkCalendar & { from: string; to: string; today: string; now: Date; shifts: ReadonlyArray<ShiftTimes & { day: string }>; absences: readonly AbsenceSpan[] }): TimeTotals {
   const byDay = new Map<string, Array<ShiftTimes & { day: string }>>();
   for (const shift of params.shifts) byDay.set(shift.day, [...(byDay.get(shift.day) ?? []), shift]);
   const days: DayTotal[] = [];
@@ -69,8 +82,7 @@ export function timeTotals(params: { from: string; to: string; today: string; no
   for (let day = params.from; day <= params.to; day = addDays(day, 1)) {
     const shifts = byDay.get(day) ?? [];
     const worked = shifts.reduce((sum, shift) => sum + workedMinutes(shift, params.now), 0);
-    const employed = (!params.activeFrom || day >= params.activeFrom) && (!params.activeTo || day <= params.activeTo);
-    const expected = day <= params.today && employed ? expectedMinutes(params.schedule, day, params.absences, params.holidays) : 0;
+    const expected = day <= params.today ? expectedMinutes(params, day, params.absences) : 0;
     const finished = shifts.every((shift) => shift.clockOut) && (day < params.today || (day === params.today && shifts.length > 0));
     if (finished) difference += worked - expected;
     else if (day === params.today && expected > 0) remaining = Math.max(0, expected - worked);
@@ -88,16 +100,12 @@ export function finishedDay(shifts: ReadonlyArray<{ day: string; clockIn: string
   return { start: own[0].start, end: last.end, worked: own.reduce((sum, shift) => sum + shift.workedMinutes, 0) };
 }
 
-/** Days of leave used by an absence inside [from, to]: working days, public holidays not counted. */
-export function leaveDays(absence: AbsenceSpan, from: string, to: string, holidays: ReadonlySet<string>): number {
-  if (absence.startDate > to || absence.endDate < from) return 0;
-  const start = absence.startDate < from ? from : absence.startDate;
-  const end = absence.endDate > to ? to : absence.endDate;
+/** Days an absence uses, all of it or its part inside `within`: the days the person would have worked, a half day for 0.5. */
+export function leaveDays(absence: AbsenceSpan, calendar: WorkCalendar, within?: { from: string; to: string }): number {
+  const start = within && absence.startDate < within.from ? within.from : absence.startDate;
+  const end = within && absence.endDate > within.to ? within.to : absence.endDate;
   let total = 0;
-  for (let day = start; day <= end; day = addDays(day, 1)) {
-    if (holidays.has(day)) continue;
-    total += workingDays({ startDate: day, endDate: day, halfDayStart: (day === absence.startDate && absence.halfDayStart) || (day === absence.endDate && absence.halfDayEnd) });
-  }
+  for (let day = start; day <= end; day = addDays(day, 1)) if (scheduledDay(calendar, day)) total += isHalfDay(absence, day) ? 0.5 : 1;
   return total;
 }
 
@@ -108,5 +116,3 @@ export function formatMinutes(minutes: number): string {
   return `${sign}${Math.floor(value / 60)} h ${String(value % 60).padStart(2, "0")}`;
 }
 
-/** Minutes → hours of a project time entry: quarters of an hour, at least one. */
-export const quarterHours = (minutes: number) => Math.max(0.25, Math.round(minutes / 15) / 4);

@@ -54,7 +54,7 @@ export function withinEditWindow(createdAt: Date | null | undefined, now: Date):
   return now.getTime() - new Date(createdAt).getTime() <= TIME_ENTRY_EDIT_WINDOW_MS;
 }
 
-/** Hours of other entries on the same day + the new hours must stay ≤ 24. */
+/** Hours of other entries on the same day + the new hours must stay ≤ 24 (to the minute: clock-ins are not rounded). */
 export function exceedsDayLimit(existingHours: number, newHours: number): boolean {
-  return Math.round((existingHours + newHours) * 4) > MAX_DAY_HOURS * 4;
+  return Math.round((existingHours + newHours) * 60) > MAX_DAY_HOURS * 60;
 }

@@ -11,19 +11,22 @@ import Employee from "@/db/models/Employee";
 import EmployeeCredential from "@/db/models/EmployeeCredential";
 import Project from "@/db/models/Project";
 import ProjectAssignment from "@/db/models/ProjectAssignment";
+import TimeEntry from "@/db/models/TimeEntry";
 import User from "@/db/models/User";
 import WorkshopResource from "@/db/models/WorkshopResource";
 import { createAbsence, reviewAbsence } from "@/db/repository/absence";
 import { recordAuditLog } from "@/db/repository/audit";
+import { departureView } from "@/db/repository/hr-departure";
 import { listHrDocuments } from "@/db/repository/hr-documents";
 import { listClaims } from "@/db/repository/hr-expenses";
 import { listAccidents, listCredentials, listPay, listVisits } from "@/db/repository/hr-records";
-import { companyTime, scheduleOf } from "@/db/repository/hr-time";
 import { plannableUserFilter } from "@/db/repository/planning";
+import { setUserHourlyCostRate } from "@/db/repository/profitability";
+import { calendarOf, companyTime, hereOn, scheduleOf, type CompanyTime } from "@/db/repository/work-calendar";
 import { businessToday } from "@/lib/calendar/view";
 import type { CompanyFeatureFlags } from "@/lib/company-features";
+import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { DEFAULT_LEAVE_DAYS, dueState, fullName, splitName, type ContractType, type DueState } from "@/lib/hr/constants";
-import { holidaySet } from "@/lib/hr/public-holidays";
 import { leaveDays, type ScheduleDay } from "@/lib/hr/time";
 import type { EmergencyContact, EmployeeAbsence, EmployeeAddress, EmployeeAdmin, EmployeeFile, EmployeeLanguage, EmployeeListItem, EmployeeView, LeaveBalance, LinkedAccount } from "@/lib/hr/types";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
@@ -72,9 +75,10 @@ type EmployeeRow = {
   leftAt?: Date | null;
   admin?: (Omit<Partial<EmployeeAdmin>, "ademUntil" | "permitExpiresOn"> & { ademUntil?: Date | null; permitExpiresOn?: Date | null }) | null;
   schedule?: ScheduleDay[] | null;
+  hourlyCostRate?: number | null;
   leaveRights?: Array<{ year: number; days: number; carryOver?: number }>;
 };
-type UserRow = { _id: ObjectIdT; name?: string; email?: string | null; role: string; phone?: string | null; jobTitle?: string | null; departmentKey?: string | null; birthDate?: Date | null; account_status?: string; accessRevokedAt?: Date | null; invitationStatus?: string };
+type UserRow = { _id: ObjectIdT; name?: string; email?: string | null; role: string; phone?: string | null; jobTitle?: string | null; departmentKey?: string | null; birthDate?: Date | null; account_status?: string; accessRevokedAt?: Date | null; invitationStatus?: string; hourlyCostRate?: number | null };
 
 /** One audit entry per change of a file: the fields only, no personal value. */
 export async function auditEmployee(actor: HrActor, employeeId: string, action: Parameters<typeof recordAuditLog>[0]["action"], what: Record<string, unknown>): Promise<void> {
@@ -130,7 +134,7 @@ export async function listEmployees(params: { companyId: ObjectIdT; includeLeft?
   await ConnectDb();
   const { companyId } = params;
   const today = businessToday();
-  const rows = await Employee.find({ companyId, ...(params.includeLeft ? {} : { leftAt: null }) })
+  const rows = await Employee.find({ companyId, ...(params.includeLeft ? {} : { leftAt: hereOn(today) }) })
     .select("_id userId employeeNumber firstName lastName jobTitle departmentKey phone email contractType startDate leftAt")
     .sort({ lastName: 1, firstName: 1, _id: 1 })
     .limit(LIST_LIMIT)
@@ -177,7 +181,7 @@ export async function absentToday(companyId: ObjectIdT, employees: Array<{ _id: 
 }
 
 /** The absences of an employee (those of the linked account, and those recorded in the file) and this year's leave. */
-async function absencesOf(companyId: ObjectIdT, row: EmployeeRow, luxembourg: boolean): Promise<{ absences: EmployeeAbsence[]; leave: LeaveBalance }> {
+async function absencesOf(companyId: ObjectIdT, row: EmployeeRow, company: CompanyTime): Promise<{ absences: EmployeeAbsence[]; leave: LeaveBalance }> {
   const year = Number(businessToday().slice(0, 4));
   const [first, last] = [`${year}-01-01`, `${year}-12-31`];
   const rows = await AbsenceRequest.find({ companyId, status: { $in: ["pending", "approved"] }, $or: [{ employeeId: row._id }, ...(row.userId ? [{ userId: row.userId }] : [])], endDate: { $gte: dayToDate(first) } })
@@ -186,16 +190,15 @@ async function absencesOf(companyId: ObjectIdT, row: EmployeeRow, luxembourg: bo
     .limit(200)
     .lean<Array<{ _id: ObjectIdT; type: string; status: string; startDate: Date; endDate: Date; halfDayStart?: boolean; halfDayEnd?: boolean }>>();
   const spans = rows.map((item) => ({ ...item, startDate: dateToDay(item.startDate), endDate: dateToDay(item.endDate) }));
-  // Up to the last absence, which may end next year: each line and the balance count the same days.
-  const holidays = holidaySet(spans.reduce((day, item) => (item.startDate < day ? item.startDate : day), first), spans.reduce((day, item) => (item.endDate > day ? item.endDate : day), last), luxembourg);
+  const calendar = calendarOf(row, company);
   // Only the days inside the year count (a holiday over New Year is cut at 1 January / 31 December).
-  const used = (status: string) => spans.filter((item) => item.type === "holiday" && item.status === status).reduce((sum, item) => sum + leaveDays(item, first, last, holidays), 0);
+  const used = (status: string) => spans.filter((item) => item.type === "holiday" && item.status === status).reduce((sum, item) => sum + leaveDays(item, calendar, { from: first, to: last }), 0);
   const right = row.leaveRights?.find((item) => item.year === year);
   const days = right?.days ?? DEFAULT_LEAVE_DAYS;
   const carryOver = right?.carryOver ?? 0;
   const taken = used("approved");
   return {
-    absences: spans.map((item) => ({ _id: String(item._id), type: item.type, status: item.status, startDate: item.startDate, endDate: item.endDate, workingDays: leaveDays(item, item.startDate, item.endDate, holidays) })),
+    absences: spans.map((item) => ({ _id: String(item._id), type: item.type, status: item.status, startDate: item.startDate, endDate: item.endDate, workingDays: leaveDays(item, calendar) })),
     leave: { year, days, carryOver, taken, pending: used("pending"), left: days + carryOver - taken, isDefault: !right },
   };
 }
@@ -248,8 +251,9 @@ async function buildFile(row: EmployeeRow, access: { confidential: boolean; self
   const { companyId } = row;
   const id = String(row._id);
   const company = await companyTime(companyId);
-  const [user, manager, credentials, visits, accidents, pay, claims, documents, absences, work] = await Promise.all([
-    row.userId ? User.findOne({ _id: row.userId, companyId }).select("_id name email role account_status accessRevokedAt invitationStatus").lean<UserRow | null>() : null,
+  const [user, manager, credentials, visits, accidents, pay, claims, documents, absences, work, departure] = await Promise.all([
+   
+    row.userId ? User.findOne({ _id: row.userId, companyId }).select("_id name email role account_status accessRevokedAt invitationStatus hourlyCostRate").lean<UserRow | null>() : null,
     row.managerId ? Employee.findOne({ _id: row.managerId, companyId }).select("_id firstName lastName").lean<EmployeeRow | null>() : null,
     listCredentials(companyId, id, !access.self),
     access.confidential ? listVisits(companyId, id, !access.self) : null,
@@ -257,8 +261,9 @@ async function buildFile(row: EmployeeRow, access: { confidential: boolean; self
     access.confidential ? listPay(companyId, id, !access.self) : null,
     access.expenses ? listClaims(companyId, id) : null,
     listHrDocuments({ companyId, employeeId: id, confidential: access.confidential, self: access.self }),
-    absencesOf(companyId, row, company.luxembourg),
+    absencesOf(companyId, row, company),
     workOf(companyId, row.userId),
+    access.self ? null : departureView(row),
   ]);
   return {
     employee: employeeView(row, { account: accountView(user), manager: manager ? { _id: String(manager._id), name: fullName(manager) } : null, confidential: access.confidential, notes: !access.self }),
@@ -267,11 +272,14 @@ async function buildFile(row: EmployeeRow, access: { confidential: boolean; self
     accidents,
     pay,
     admin: access.confidential ? adminView(row.admin) : null,
+    // What an hour costs the company is for HR only, never on the employee's own page.
+    ...(access.confidential && !access.self ? { hourlyCostRate: (user ? user.hourlyCostRate : row.hourlyCostRate) ?? null } : {}),
     schedule: scheduleOf(row.schedule, company.schedule),
     claims,
     documents,
     ...absences,
     ...work,
+    ...(access.self ? {} : { departure }),
   };
 }
 
@@ -326,24 +334,33 @@ async function checkReferences(companyId: ObjectIdT, input: { userId?: string | 
 
 /**
  * What a link changes elsewhere: the job title and the department shown in the planning follow the file, and the
- * absences recorded before the link join the account. The birth date is NOT copied: the agenda would show it.
+ * absences and project hours recorded before the link join the account, with the cost of an hour when the account has
+ * none. The birth date is NOT copied: the agenda would show it.
  */
 async function syncAccount(actor: HrActor, employeeId: string, userId: ObjectIdT, change: { jobTitle?: string | null; departmentKey?: string | null; linked: boolean }): Promise<void> {
   const set: Record<string, unknown> = {};
   if (change.jobTitle !== undefined) set.jobTitle = change.jobTitle;
   if (change.departmentKey !== undefined) set.departmentKey = change.departmentKey;
   if (Object.keys(set).length > 0) await User.updateOne({ _id: userId, companyId: actor.companyId }, { $set: set });
-  if (change.linked) await AbsenceRequest.updateMany({ companyId: actor.companyId, employeeId: toId(employeeId), userId: null }, { $set: { userId } });
+  if (change.linked) {
+    const recorded = { companyId: actor.companyId, employeeId: toId(employeeId), userId: null };
+    await AbsenceRequest.updateMany(recorded, { $set: { userId } });
+    await TimeEntry.updateMany(recorded, { $set: { userId } });
+    const file = await Employee.findOne({ _id: toId(employeeId), companyId: actor.companyId }).select("hourlyCostRate").lean<{ hourlyCostRate?: number | null } | null>();
+    if (typeof file?.hourlyCostRate === "number") await User.updateOne({ _id: userId, companyId: actor.companyId, hourlyCostRate: null }, { $set: { hourlyCostRate: file.hourlyCostRate } });
+  }
   if (change.linked || Object.keys(set).length > 0) await invalidatePlanningCache(actor.companyId);
 }
 
-/** Unlinked (or linked to another account): the absences recorded in the file leave the former account's planning. */
+/** Unlinked (or linked to another account): what was recorded in the file (absences, clock-ins) leaves the former account. */
 async function releaseAccount(actor: HrActor, employeeId: string, userId: ObjectIdT): Promise<void> {
-  await AbsenceRequest.updateMany({ companyId: actor.companyId, employeeId: toId(employeeId), userId }, { $set: { userId: null } });
+  const recorded = { companyId: actor.companyId, employeeId: toId(employeeId), userId };
+  await AbsenceRequest.updateMany(recorded, { $set: { userId: null } });
+  await TimeEntry.updateMany(recorded, { $set: { userId: null } });
   await invalidatePlanningCache(actor.companyId);
 }
 
-const DATE_FIELDS = ["birthDate", "startDate", "trialEndDate", "contractEndDate", "leftAt"] as const;
+const DATE_FIELDS = ["birthDate", "startDate", "trialEndDate", "contractEndDate"] as const;
 const ID_FIELDS = ["userId", "managerId"] as const;
 
 function toDocument(input: UpdateEmployeeInput): Record<string, unknown> {
@@ -392,7 +409,7 @@ export async function updateEmployee(actor: HrActor, id: string, input: UpdateEm
     return (error as { keyPattern?: Record<string, unknown> }).keyPattern?.userId ? hrFail(409, "accountTaken", "userId") : hrFail(409, "numberTaken", "employeeNumber");
   }
   const linked = newUserId !== currentUserId;
-  const action = linked ? (newUserId ? "linked" : "unlinked") : input.leftAt !== undefined ? (input.leftAt ? "archived" : "restored") : "updated";
+  const action = linked ? (newUserId ? "linked" : "unlinked") : "updated";
   await auditEmployee(actor, id, action, { fields: Object.keys(input) });
   if (linked && current.userId) await releaseAccount(actor, id, current.userId);
   if (newUserId) {
@@ -422,6 +439,23 @@ export async function updateSchedule(actor: HrActor, id: string, schedule: Sched
   if (!(await employeeExists(actor.companyId, id))) return hrFail(404, "notFound");
   await Employee.updateOne({ _id: toId(id), companyId: actor.companyId }, { $set: { schedule: schedule?.length ? [...schedule].sort((a, b) => a.day - b.day) : null, updatedBy: toId(actor.userId) } });
   await auditEmployee(actor, id, "updated", { record: "schedule", custom: Boolean(schedule?.length) });
+  return { success: true, data: { _id: id } };
+}
+
+/** What an hour of work costs on the projects: kept on the account when there is one, else in the file. */
+export async function updateCostRate(actor: HrActor, id: string, hourlyCostRate: number | null): Promise<HrResult<{ _id: string }>> {
+  await ConnectDb();
+  const current = await employeeExists(actor.companyId, id);
+  if (!current) return hrFail(404, "notFound");
+  if (current.userId) {
+    const saved = await setUserHourlyCostRate({ companyId: actor.companyId, actorId: actor.userId, userId: String(current.userId), hourlyCostRate, ipAddress: actor.ipAddress });
+    return saved.success ? { success: true, data: { _id: id } } : saved;
+  }
+  await Employee.updateOne({ _id: current._id, companyId: actor.companyId }, { $set: { hourlyCostRate, updatedBy: toId(actor.userId) } }, { runValidators: true });
+  // Like the rate of an account: hours that never had a rate take it, the others keep theirs.
+  if (hourlyCostRate !== null) await TimeEntry.updateMany({ companyId: actor.companyId, employeeId: current._id, userId: null, deletedAt: null, costRateSnapshot: null }, { $set: { costRateSnapshot: hourlyCostRate } });
+  await invalidateConstructionDashboard(actor.companyId);
+  await auditEmployee(actor, id, "updated", { record: "costRate" });
   return { success: true, data: { _id: id } };
 }
 
@@ -504,11 +538,11 @@ export async function cancelEmployeeAbsence(actor: HrActor, id: string, absenceI
 
 export type OwnEmployee = { _id: string; name: string };
 
-/** The file linked to this account (null: none, or the person left). */
+/** The file linked to this account (null: none, or their last day has passed). */
 export async function findOwnEmployee(companyId: ObjectIdT, userId: string): Promise<OwnEmployee | null> {
   if (!isId(userId)) return null;
   await ConnectDb();
-  const row = await Employee.findOne({ companyId, userId: toId(userId), leftAt: null }).select("_id firstName lastName").lean<EmployeeRow | null>();
+  const row = await Employee.findOne({ companyId, userId: toId(userId), leftAt: hereOn(businessToday()) }).select("_id firstName lastName").lean<EmployeeRow | null>();
   return row ? { _id: String(row._id), name: fullName(row) } : null;
 }
 

@@ -7,12 +7,13 @@ import AbsenceRequest from "@/db/models/AbsenceRequest";
 import EmployeeCredential from "@/db/models/EmployeeCredential";
 import EmployeeHealthVisit from "@/db/models/EmployeeHealthVisit";
 import WorkplaceAccident from "@/db/models/WorkplaceAccident";
+import { departuresInProgress } from "@/db/repository/hr-departure";
 import { absentToday, dayOrNull, membersWithoutFile } from "@/db/repository/hr-employee";
-import { companyTime, countShiftsToApprove } from "@/db/repository/hr-time";
+import { countShiftsToApprove, type StaffScope } from "@/db/repository/hr-time";
+import { hereOn, memberCalendars } from "@/db/repository/work-calendar";
 import { businessToday } from "@/lib/calendar/view";
 import { CONTRACT_TYPES, daysBetween, fullName, type AccidentStatus, type ContractType, type CredentialKind, type CredentialStatus, type VisitStatus } from "@/lib/hr/constants";
 import { collectHrDeadlines } from "@/lib/hr/deadlines";
-import { holidaySet } from "@/lib/hr/public-holidays";
 import { leaveDays } from "@/lib/hr/time";
 import type { HrDashboard } from "@/lib/hr/types";
 import { dateToDay } from "@/lib/planning/constants";
@@ -32,23 +33,23 @@ export function nextBirthday(birthDate: string, today: string): string {
   return inYear(year) >= today ? inYear(year) : inYear(year + 1);
 }
 
-export async function getHrDashboard(params: { companyId: ObjectIdT; confidential: boolean; /** hrTime:view: how many shifts wait for approval. */ time?: boolean; today?: string }): Promise<HrDashboard> {
+export async function getHrDashboard(params: { companyId: ObjectIdT; confidential: boolean; /** hrTime:view: how many shifts of those employees wait for approval (null = everyone). */ time?: { scope: StaffScope }; today?: string }): Promise<HrDashboard> {
   await ConnectDb();
   const { companyId, confidential } = params;
   const today = params.today ?? businessToday();
   type Row = { _id: ObjectIdT; userId?: ObjectIdT | null; firstName: string; lastName?: string; departmentKey?: string | null; contractType: ContractType; birthDate?: Date | null; trialEndDate?: Date | null; contractEndDate?: Date | null; admin?: { permitExpiresOn?: Date | null; ademUntil?: Date | null } | null };
   const [rows, credentials, visits, accidents, members, leaveRequests, hoursToApprove] = await Promise.all([
-    Employee.find({ companyId, leftAt: null }).select("_id userId firstName lastName departmentKey contractType birthDate trialEndDate contractEndDate admin.permitExpiresOn admin.ademUntil").limit(LIMIT).lean<Row[]>(),
+    Employee.find({ companyId, leftAt: hereOn(today) }).select("_id userId firstName lastName departmentKey contractType birthDate trialEndDate contractEndDate admin.permitExpiresOn admin.ademUntil").limit(LIMIT).lean<Row[]>(),
     EmployeeCredential.find({ companyId }).select("_id employeeId kind status title obtainedOn expiresOn leadDays").limit(LIMIT * 4).lean<Array<{ _id: ObjectIdT; employeeId: ObjectIdT; kind: CredentialKind; status: CredentialStatus; title: string; obtainedOn?: Date | null; expiresOn?: Date | null; leadDays: number }>>(),
     confidential ? EmployeeHealthVisit.find({ companyId, status: { $in: ["planned", "done"] } }).select("_id employeeId status visitDate nextDueDate").limit(LIMIT * 4).lean<Array<{ _id: ObjectIdT; employeeId: ObjectIdT; status: VisitStatus; visitDate: Date; nextDueDate?: Date | null }>>() : [],
     confidential ? WorkplaceAccident.find({ companyId, status: "reported" }).select("_id employeeId status occurredOn").limit(LIMIT).lean<Array<{ _id: ObjectIdT; employeeId: ObjectIdT; status: AccidentStatus; occurredOn: Date }>>() : [],
     membersWithoutFile(companyId),
-    AbsenceRequest.find({ companyId, userId: { $ne: null }, status: "pending" }).select("startDate endDate halfDayStart halfDayEnd").limit(LIMIT).lean<Array<{ startDate: Date; endDate: Date; halfDayStart?: boolean; halfDayEnd?: boolean }>>(),
-    params.time ? countShiftsToApprove(companyId) : null,
+    AbsenceRequest.find({ companyId, userId: { $ne: null }, status: "pending" }).select("userId startDate endDate halfDayStart halfDayEnd").limit(LIMIT).lean<Array<{ userId: ObjectIdT; startDate: Date; endDate: Date; halfDayStart?: boolean; halfDayEnd?: boolean }>>(),
+    params.time ? countShiftsToApprove(companyId, params.time.scope) : null,
   ]);
   const requested = leaveRequests.map((row) => ({ ...row, startDate: dateToDay(row.startDate), endDate: dateToDay(row.endDate) }));
-  const luxembourg = requested.length > 0 && (await companyTime(companyId)).luxembourg;
-  const away = await absentToday(companyId, rows, today);
+  const calendarFor = requested.length ? await memberCalendars(companyId, requested.map((row) => row.userId)) : null;
+  const [away, departures] = await Promise.all([absentToday(companyId, rows, today), departuresInProgress(companyId, today)]);
   const names = new Map(rows.map((row) => [String(row._id), fullName(row)]));
 
   const deadlines = collectHrDeadlines({
@@ -75,10 +76,11 @@ export async function getHrDashboard(params: { companyId: ObjectIdT; confidentia
       accidentsToDeclare: confidential ? count((row) => row.kind === "accident") : null,
       membersWithoutFile: members.length,
       leaveRequests: leaveRequests.length,
-      leaveRequestDays: requested.reduce((sum, row) => sum + leaveDays(row, row.startDate, row.endDate, holidaySet(row.startDate, row.endDate, luxembourg)), 0),
+      leaveRequestDays: calendarFor ? requested.reduce((sum, row) => sum + leaveDays(row, calendarFor(row.userId)), 0) : 0,
       hoursToApprove,
     },
     deadlines: deadlines.slice(0, 200),
+    departures,
     onLeave: [...away].map(([employeeId, absence]) => ({ employeeId, name: names.get(employeeId) ?? "", ...absence })).sort((a, b) => a.name.localeCompare(b.name)),
     // Day and month only: the year of birth is not on the dashboard.
     birthdays: rows

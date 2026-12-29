@@ -75,7 +75,9 @@ export type PermissionModuleKey =
   | "hr"
   | "hrConfidential"
   // Working hours of the staff (clock-ins, timesheets): names and hours, no personal data.
-  | "hrTime";
+  | "hrTime"
+  // Whose hours: « view » = the whole company, without it only the caller's own team.
+  | "hrTimeAll";
 
 export type ModulePermissionSet = {
   canView: boolean;
@@ -309,6 +311,11 @@ export function getDefaultModulePermissions(
   if (moduleKey === "hrTime") {
     const full = canAdministerCompany || normalizedRole === "manager";
     return { canView: full, canCreate: full, canEdit: full, canDelete: full, canExport: full, canManage: full };
+  }
+
+  // Client request 29 Dec 2026: a manager sees the hours of their own team only, unless the role matrix opens the rest.
+  if (moduleKey === "hrTimeAll") {
+    return { canView: canAdministerCompany, canCreate: false, canEdit: false, canDelete: false, canExport: false, canManage: false };
   }
 
   if (moduleKey === "settings" || moduleKey === "auditTrail") {

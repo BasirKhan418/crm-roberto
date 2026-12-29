@@ -4,9 +4,10 @@ import { useState, type CSSProperties, type DragEvent, type ReactNode } from 're
 
 import { BlockCard, type CardContext } from '@/components/planning/planner/BlockCard';
 import { paletteOf } from '@/components/planning/planner/palette';
+import { isLuxembourgHoliday } from '@/lib/hr/public-holidays';
 import { translate } from '@/lib/i18n/messages';
 import { toMinutes, type BoardBlock } from '@/lib/planning/board';
-import { blockInRow, cardsOf, ganttRuns, laneBlocks, timelineHours, type CellCard, type PlannerRow } from '@/lib/planning/planner-view';
+import { blockInRow, cardsOf, ganttRuns, laneBlocks, rowWorksOn, timelineHours, type CellCard, type PlannerRow } from '@/lib/planning/planner-view';
 import type { BoardResult } from '@/lib/planning/board';
 import type { PlanningGrouping } from '@/lib/planning/resources';
 import { cn } from '@/lib/utils';
@@ -31,7 +32,6 @@ export type ViewProps = {
   moving: boolean;
   onDropAt: (target: { rowId: string; day: string; minute?: number }) => void;
   onShowDay: (day: string) => void;
-  workingDays: readonly number[];
 };
 
 const LABEL_WIDTH = 'var(--planner-label-w, 13rem)';
@@ -186,6 +186,7 @@ export function WeekBoard(props: ViewProps) {
               <span className="inline-block first-letter:uppercase">{weekdayLabel(context.locale, day, { weekday: 'short' })}</span> <b className="text-[13px]">{weekdayLabel(context.locale, day, { day: 'numeric' })}</b>{' '}
               {/* Mockup: « Lun. 14 »; the month stays for screen readers. */}
               <span className="sr-only">{weekdayLabel(context.locale, day, { month: 'short' })}</span>
+              {board.settings.publicHolidays && isLuxembourgHoliday(day) ? <span className="block text-[11px] font-medium">{translate(context.locale, 'planner.cells.holiday')}</span> : null}
             </button>
           </div>
         ))}
@@ -196,7 +197,7 @@ export function WeekBoard(props: ViewProps) {
           {days.map((day) => {
             const cellBlocks = blocks.filter((block) => block.day === day && blockInRow(block, grouping, row.id, board));
             const cards = cardsOf(cellBlocks, grouping);
-            const working = props.workingDays.includes(isoWeekday(day));
+            const working = rowWorksOn(board, grouping, row.id, day);
             const absent = cellBlocks.some((block) => (block.kind === 'absence' && !block.pending) || block.kind === 'internal');
             const state = absent ? 'absent' : cards.some((card) => card.block.kind !== 'absence') ? 'assigned' : working ? 'available' : 'off';
             return (
@@ -264,7 +265,8 @@ export function DayTimeline(props: ViewProps & { dayStart: string; dayEnd: strin
         const lanes = Math.max(1, ...laid.map((row) => row.lane + 1));
         const height = Math.max(rowHeight, 10 + lanes * (laneHeight + 4));
         const absent = rowBlocks.some((block) => (block.kind === 'absence' && !block.pending) || block.kind === 'internal');
-        const state = absent ? 'absent' : cards.some((card) => card.block.kind !== 'absence') ? 'assigned' : props.workingDays.includes(isoWeekday(day)) ? 'available' : 'off';
+        const working = rowWorksOn(board, grouping, row.id, day);
+        const state = absent ? 'absent' : cards.some((card) => card.block.kind !== 'absence') ? 'assigned' : working ? 'available' : 'off';
         return (
           <div key={row.id} className="contents" role="row">
             <RowHeader row={row} height={height} onOpen={props.onOpenRow} selected={props.selectedRowId === row.id} />
@@ -283,7 +285,7 @@ export function DayTimeline(props: ViewProps & { dayStart: string; dayEnd: strin
                 props.onDropAt({ rowId: row.id, day, minute });
               }}
             >
-              {laid.length === 0 && grouping === 'person' ? (
+              {laid.length === 0 && grouping === 'person' && working ? (
                 <span className="absolute inset-0 grid place-items-center text-xs text-slate-600 dark:text-slate-300">{translate(context.locale, 'planner.cells.available')}</span>
               ) : null}
               {laid.map(({ item, lane }) => {
