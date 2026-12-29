@@ -116,7 +116,7 @@ test.describe("technician field journey (phone)", () => {
           const complete = sheet.getByTestId("checklist-complete");
           await expect(complete).toBeEnabled();
           await complete.click();
-          await expectToast(page, "Checklist completed. The supervisor and managers are notified.");
+          await expectToast(page, "Checklist completed. The site lead and managers are notified.");
           await expect(sheet.getByTestId("checklist-completed")).toContainText(TECHNICIAN.name);
         }
 
