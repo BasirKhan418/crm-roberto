@@ -3,7 +3,7 @@
 import useSWR from 'swr';
 
 import { fetchJson, type ApiError } from '@/hooks/useCustomFields';
-import type { EmployeeFile, EmployeeListItem, HrDashboard } from '@/lib/hr/types';
+import type { EmployeeFile, EmployeeListItem, HrDashboard, OwnTime, StaffTime } from '@/lib/hr/types';
 
 /** Human resources (client request 29 Dec 2026). Personal data: nothing is kept in the browser beyond the page's cache. */
 export const employeesKey = (left = false) => (left ? '/api/hr/employees?left=true' : '/api/hr/employees');
@@ -32,4 +32,19 @@ export type HrMember = { _id: string; name: string; email: string | null; phone:
 export function useHrMembers(enabled = true) {
   const { data, mutate } = useSWR<{ items: HrMember[] }>(enabled ? '/api/hr/members' : null, fetchJson, { revalidateOnFocus: false });
   return { members: data?.items ?? [], mutate };
+}
+
+export function useOwnTime(range: { from: string; to: string }, enabled = true) {
+  const { data, error, mutate } = useSWR<{ item: OwnTime }>(enabled ? `/api/hr/me/time?from=${range.from}&to=${range.to}` : null, fetchJson, { revalidateOnFocus: true, shouldRetryOnError: false });
+  return { time: data?.item ?? null, error: error as ApiError | undefined, mutate };
+}
+
+export function useStaffTime(range: { from: string; to: string }, enabled = true) {
+  const { data, error, mutate } = useSWR<{ item: StaffTime }>(enabled ? `/api/hr/time?from=${range.from}&to=${range.to}` : null, fetchJson, { revalidateOnFocus: true, keepPreviousData: true });
+  return { time: data?.item ?? null, error: error as ApiError | undefined, mutate };
+}
+
+export function useClaimCategories(enabled = true) {
+  const { data } = useSWR<{ items: Array<{ _id: string; en: string; fr: string }> }>(enabled ? '/api/hr/me/expenses' : null, fetchJson, { revalidateOnFocus: false, shouldRetryOnError: false });
+  return data?.items ?? [];
 }

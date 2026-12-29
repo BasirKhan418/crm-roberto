@@ -33,6 +33,8 @@ import Employee from "@/db/models/Employee";
 import EmployeeCredential from "@/db/models/EmployeeCredential";
 import EmployeeDocument from "@/db/models/EmployeeDocument";
 import EmployeeHealthVisit from "@/db/models/EmployeeHealthVisit";
+import EmployeePay from "@/db/models/EmployeePay";
+import WorkShift from "@/db/models/WorkShift";
 import WorkplaceAccident from "@/db/models/WorkplaceAccident";
 import PriceRequest from "@/db/models/PriceRequest";
 import SupplierCatalogueItem from "@/db/models/SupplierCatalogueItem";
@@ -206,6 +208,8 @@ export type SeedCompany = {
     employeeCredential: string;
     employeeDocument: string;
     employeeVisit: string;
+    employeePay: string;
+    employeeShift: string;
   };
   /**
    * M04/B2: tenders. review: "Seed DPGF" in status review, a CSV original (bytes written when STORAGE_DRIVER=local)
@@ -447,7 +451,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     share: { active: "", activeToken: "", expired: "", expiredToken: "" },
     timeEntries: { technician: "", manager: "", noRate: "" },
     vehicles: { car: "", reminder: "" },
-    isolation: { team: "", fleetResource: "", fleetDocument: "", claim: "", claimDocument: "", claimPortalAccess: "", customerPortalAccess: "", tyreSet: "", reception: "", dailyReportDay: "", employee: "", employeeAbsence: "", employeeAccident: "", employeeCredential: "", employeeDocument: "", employeeVisit: "" },
+    isolation: { team: "", fleetResource: "", fleetDocument: "", claim: "", claimDocument: "", claimPortalAccess: "", customerPortalAccess: "", tyreSet: "", reception: "", dailyReportDay: "", employee: "", employeeAbsence: "", employeeAccident: "", employeeCredential: "", employeeDocument: "", employeeVisit: "", employeePay: "", employeeShift: "" },
     tenders: { review: "" },
     quoteProject: { quote: "", project: "", workItems: [] },
     planning: { technicianToday: "" },
@@ -1054,6 +1058,8 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
   const employeeAccident = await upsert(WorkplaceAccident, isolationId("employee-accident"), { ...employeeRecord, status: "closed", occurredOn: dayDate(dayOf(-300)), description: "Seed accident" });
   const employeeAbsence = await upsert(AbsenceRequest, isolationId("employee-absence"), { ...employeeRecord, userId: null, type: "holiday", status: "approved", startDate: dayDate(dayOf(-300)), endDate: dayDate(dayOf(-300)) });
   const employeeDocument = await upsert(EmployeeDocument, isolationId("employee-document"), { ...employeeRecord, name: "Seed contract", category: "contract", confidential: true, storageKey: seedStorageKey(companyId, "hr", "contract", "contract.pdf"), fileName: "contract.pdf", mimeType: "application/pdf", size: 1024 });
+  const employeePay = await upsert(EmployeePay, isolationId("employee-pay"), { ...employeeRecord, kind: "salary", amountCents: 300000, period: "month", startsOn: dayDate(dayOf(-600)) });
+  const employeeShift = await upsert(WorkShift, isolationId("employee-shift"), { ...employeeRecord, date: dayDate(dayOf(-300)), clockIn: lux(-300), clockOut: new Date(lux(-300).getTime() + 4 * 3_600_000), source: "hr", status: "approved" });
   result.isolation = {
     employee: String(employee._id),
     employeeAbsence: String(employeeAbsence._id),
@@ -1061,6 +1067,8 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     employeeCredential: String(employeeCredential._id),
     employeeDocument: String(employeeDocument._id),
     employeeVisit: String(employeeVisit._id),
+    employeePay: String(employeePay._id),
+    employeeShift: String(employeeShift._id),
     team: String(team._id),
     fleetResource: String(fleetResource._id),
     fleetDocument: String(fleetDocument),

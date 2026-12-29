@@ -95,6 +95,8 @@ import Employee from "@/db/models/Employee";
 import EmployeeCredential from "@/db/models/EmployeeCredential";
 import EmployeeDocument from "@/db/models/EmployeeDocument";
 import EmployeeHealthVisit from "@/db/models/EmployeeHealthVisit";
+import EmployeePay from "@/db/models/EmployeePay";
+import WorkShift from "@/db/models/WorkShift";
 import WorkplaceAccident from "@/db/models/WorkplaceAccident";
 import TrialUsage from "@/db/models/TrialUsage";
 import UsageCounter from "@/db/models/UsageCounter";
@@ -126,6 +128,8 @@ export const TENANT_COLLECTIONS: TenantCollectionEntry[] = [
   entry(EmployeeDocument),
   entry(EmployeeHealthVisit),
   entry(WorkplaceAccident),
+  entry(EmployeePay),
+  entry(WorkShift),
   entry(ActivityLog),
   entry(Amendment),
   entry(AuditLog),

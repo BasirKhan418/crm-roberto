@@ -19,7 +19,7 @@ import {
 import { useOpenFeedback } from "@/components/feedback/feedback-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { WorkspaceSwitcher } from "@/components/workspace-switcher"
-import { ActivityIcon, ForkliftIcon, BadgeCheckIcon, BellRingIcon, ClipboardPenIcon, FileQuestionIcon, ScaleIcon, ScanSearchIcon, BoxesIcon, Building2Icon, CarFrontIcon, ChevronRightIcon, LifeBuoyIcon, CalendarIcon, CalendarClockIcon, CalendarOffIcon, ClipboardCheckIcon, CalendarRangeIcon, ClipboardListIcon, CompassIcon, DiscIcon, DraftingCompassIcon, HandshakeIcon, HardHatIcon, IdCardIcon, CircleUserRoundIcon, KeyRoundIcon, SearchCheckIcon, ShieldCheckIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FileMinusIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LandmarkIcon, LayoutDashboardIcon, LayoutGridIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, ShieldAlertIcon, SunriseIcon, TruckIcon, UserPlusIcon, UsersIcon, WalletCardsIcon, WrenchIcon } from "lucide-react"
+import { ActivityIcon, ForkliftIcon, BadgeCheckIcon, BellRingIcon, ClipboardPenIcon, FileQuestionIcon, ScaleIcon, ScanSearchIcon, BoxesIcon, Building2Icon, CarFrontIcon, ChevronRightIcon, LifeBuoyIcon, CalendarIcon, CalendarClockIcon, CalendarOffIcon, ClipboardCheckIcon, CalendarRangeIcon, ClipboardListIcon, CompassIcon, DiscIcon, DraftingCompassIcon, HandshakeIcon, HardHatIcon, IdCardIcon, CircleUserRoundIcon, ClockIcon, KeyRoundIcon, SearchCheckIcon, ShieldCheckIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FileMinusIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LandmarkIcon, LayoutDashboardIcon, LayoutGridIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, ShieldAlertIcon, SunriseIcon, TruckIcon, UserPlusIcon, UsersIcon, WalletCardsIcon, WrenchIcon } from "lucide-react"
 import { useLocale } from "@/components/providers/locale-provider"
 import { useAuthMe } from "@/hooks/useAuthMe"
 import { canAccessCrmPath, getSettingsLandingPath, isNavPathHidden } from "@/lib/route-access"
@@ -82,6 +82,7 @@ const ICONS: Record<NavEntryKey, React.ReactNode> = {
   absences: <CalendarOffIcon />,
   fleet: <ForkliftIcon />,
   hr: <IdCardIcon />,
+  hrTime: <ClockIcon />,
   myHr: <CircleUserRoundIcon />,
   notes: <NotebookPenIcon />,
   exports: <FileDownIcon />,
@@ -118,6 +119,7 @@ const PATH_ENTRIES: ReadonlyArray<{ key: NavEntryKey; url: string }> = [
   { key: "fleet", url: "/fleet" },
   // Human resources (29 Dec 2026): every sector; « My HR space » once an employee file is linked to the account.
   { key: "hr", url: "/hr" },
+  { key: "hrTime", url: "/hr/time" },
   { key: "myHr", url: "/my-hr" },
   { key: "quotes", url: "/quotes" },
   { key: "invoices", url: "/invoices" },
@@ -201,6 +203,7 @@ const sidebarMessages = {
       absences: "Absences",
       fleet: "Fleet & equipment",
       hr: "Human resources",
+      hrTime: "Working hours",
       myHr: "My HR space",
       quotes: "Quotes",
       notes: "Notes",
@@ -242,6 +245,7 @@ const sidebarMessages = {
       absences: "Absences",
       fleet: "Flotte & matériel",
       hr: "Ressources humaines",
+      hrTime: "Heures de travail",
       myHr: "Mon espace RH",
       quotes: "Devis",
       notes: "Notes",

@@ -67,6 +67,8 @@ export const NOTIFICATION_TYPES = [
   'hr_profile_updated',
   'hr_document_submitted',
   'hr_accident_reported',
+  'hr_document_shared',
+  'hr_expense_submitted',
 ] as const;
 
 const NotificationSchema = new mongoose.Schema(

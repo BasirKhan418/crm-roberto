@@ -16,7 +16,9 @@ import { HrDocuments } from '@/components/hr/HrDocuments';
 import { HrFormPanel } from '@/components/hr/HrFormPanel';
 import { AbsenceRows, JobSection, PersonalSection, WorkSections } from '@/components/hr/HrOverview';
 import { EmergencySection, LanguageSection, PeoplePanel } from '@/components/hr/HrPeople';
+import { AdminSection, ClaimsSection, LeaveSection, PaySection } from '@/components/hr/HrPay';
 import { AccidentSection, CredentialSection, VisitSection } from '@/components/hr/HrRecords';
+import { SchedulePanel, ScheduleSection } from '@/components/hr/HrTime';
 import { formatDay, hrText, Initials, Pill, Section } from '@/components/hr/shared';
 import { useHrAccess } from '@/components/hr/useHrAccess';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -30,7 +32,7 @@ import { ABSENCE_TYPES } from '@/lib/absences/constants';
 import { businessToday } from '@/lib/calendar/view';
 import { translate } from '@/lib/i18n/messages';
 
-type PanelName = 'edit' | 'leave' | 'languages' | 'contacts' | 'absence' | null;
+type PanelName = 'edit' | 'leave' | 'languages' | 'contacts' | 'absence' | 'schedule' | 'leave-right' | null;
 
 function EmployeeContent({ id }: { id: string }) {
   const { locale } = useLocale();
@@ -95,36 +97,70 @@ function EmployeeContent({ id }: { id: string }) {
       });
     }
     const own = employee.account?._id === user?.id;
+    if (file.pay && file.admin) {
+      tabs.push({
+        value: 'pay',
+        label: t('detail.tabs.pay'),
+        content: (
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+            <PaySection base={url} pay={file.pay} can={{ create: can('hrConfidential', 'create'), edit: confidentialEdit, delete: can('hrConfidential', 'delete') }} locale={locale} onChanged={refresh} />
+            <AdminSection base={url} admin={file.admin} canEdit={confidentialEdit} locale={locale} onChanged={refresh} />
+          </div>
+        ),
+      });
+    }
+    tabs.push({
+      value: 'time',
+      label: t('detail.tabs.time'),
+      content: (
+        <ScheduleSection
+          schedule={file.schedule}
+          locale={locale}
+          onEdit={can('hrTime', 'edit') ? () => setPanel('schedule') : undefined}
+          action={
+            can('hrTime', 'view') ? (
+              <Button asChild variant="outline" className="min-h-11 sm:min-h-9">
+                <Link href={`/hr/time?employee=${id}`}>{t('nav.time')}</Link>
+              </Button>
+            ) : null
+          }
+        />
+      ),
+    });
     tabs.push(
       {
         value: 'absences',
         label: t('detail.tabs.absences'),
         count: file.absences.length,
         content: (
-          <Section
-            title={t('absences.title')}
-            hint={employee.account ? t('absences.holidayDays', { count: file.holidayDaysThisYear }) : `${t('absences.holidayDays', { count: file.holidayDaysThisYear })}. ${t('absences.withoutAccount')}`}
-            action={
-              <div className="flex flex-wrap gap-2">
-                {employee.account ? (
-                  <Button asChild variant="outline" className="min-h-11 sm:min-h-9">
-                    <Link href="/team/absences">{t('absences.openTeam')}</Link>
-                  </Button>
-                ) : null}
-                {canEdit && !own ? (
-                  <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => setPanel('absence')} data-testid="hr-absence-add">
-                    <PlusIcon className="size-4" aria-hidden />
-                    {t('absences.new')}
-                  </Button>
-                ) : null}
-              </div>
-            }
-            testId="hr-absences"
-          >
-            <AbsenceRows absences={file.absences} locale={locale} action={canEdit && !employee.account ? (row) => <DeleteButton url={`${url}/absences/${row._id}`} label={t('absences.cancel')} locale={locale} onDeleted={refresh} /> : undefined} />
-          </Section>
+          <div className="space-y-4">
+            <LeaveSection leave={file.leave} locale={locale} onEdit={canEdit ? () => setPanel('leave-right') : undefined} />
+            <Section
+              title={t('absences.title')}
+              hint={employee.account ? undefined : t('absences.withoutAccount')}
+              action={
+                <div className="flex flex-wrap gap-2">
+                  {employee.account ? (
+                    <Button asChild variant="outline" className="min-h-11 sm:min-h-9">
+                      <Link href="/team/absences">{t('absences.openTeam')}</Link>
+                    </Button>
+                  ) : null}
+                  {canEdit && !own ? (
+                    <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => setPanel('absence')} data-testid="hr-absence-add">
+                      <PlusIcon className="size-4" aria-hidden />
+                      {t('absences.new')}
+                    </Button>
+                  ) : null}
+                </div>
+              }
+              testId="hr-absences"
+            >
+              <AbsenceRows absences={file.absences} locale={locale} action={canEdit && !employee.account ? (row) => <DeleteButton url={`${url}/absences/${row._id}`} label={t('absences.cancel')} locale={locale} onDeleted={refresh} /> : undefined} />
+            </Section>
+          </div>
         ),
       },
+      ...(file.claims ? [{ value: 'expenses', label: t('detail.tabs.expenses'), count: file.claims.length, content: <ClaimsSection claims={file.claims} locale={locale} links /> }] : []),
       { value: 'documents', label: t('detail.tabs.documents'), count: file.documents.length, content: <HrDocuments base={`${url}/documents`} documents={file.documents} can={{ edit: canEdit, delete: can('hr', 'delete') }} confidential={confidentialEdit} locale={locale} onChanged={refresh} /> }
     );
   }
@@ -185,6 +221,24 @@ function EmployeeContent({ id }: { id: string }) {
       </div>
       {employee && panel === 'edit' && employees ? <EmployeeForm open onOpenChange={close} employee={employee} members={members} managers={employees} departments={departments} confidential={confidentialEdit} locale={locale} onSaved={refresh} /> : null}
       {employee && (panel === 'languages' || panel === 'contacts') ? <PeoplePanel mode={panel} employee={employee} url={url} locale={locale} onOpenChange={close} onSaved={refresh} /> : null}
+      {file && panel === 'schedule' ? <SchedulePanel url={`${url}/schedule`} schedule={file.schedule} locale={locale} onOpenChange={close} onSaved={refresh} /> : null}
+      {file && panel === 'leave-right' ? (
+        <HrFormPanel
+          open
+          onOpenChange={close}
+          title={t('leave.title', { year: file.leave.year })}
+          description={t('leave.isDefault')}
+          fields={[
+            { name: 'days', label: t('leave.days', { year: file.leave.year }), type: 'number', required: true },
+            { name: 'carryOver', label: t('leave.carryOver'), type: 'number' },
+          ]}
+          initial={{ days: String(file.leave.days), carryOver: String(file.leave.carryOver) }}
+          submit={(values) => sendBusinessRequest(`${url}/leave`, 'PUT', { year: file.leave.year, days: String(values.days).replace(',', '.'), carryOver: String(values.carryOver).replace(',', '.') })}
+          onSaved={refresh}
+          locale={locale}
+          testId="hr-leave-right-form"
+        />
+      ) : null}
       {employee && panel === 'leave' ? (
         <HrFormPanel open onOpenChange={close} title={t('detail.leaveTitle')} description={t('detail.leaveDescription')} fields={[{ name: 'leftAt', label: t('detail.leaveDate'), type: 'date', required: true, wide: true }]} initial={{ leftAt: businessToday() }} submit={(values) => sendBusinessRequest(url, 'PATCH', values)} onSaved={refresh} locale={locale} testId="hr-leave-form" />
       ) : null}

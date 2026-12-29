@@ -15,11 +15,12 @@ type Granted = Extract<CompanyRouteAccess, { success: true }>;
 type Denied = Extract<CompanyRouteAccess, { success: false }>;
 type SelfGranted = Extract<SelfRouteAccess, { success: true }>;
 
-export async function authorizeHr(action: PermissionModuleAction): Promise<Denied | (Granted & { confidential: { view: boolean; edit: boolean } })> {
+export async function authorizeHr(action: PermissionModuleAction): Promise<Denied | (Granted & { confidential: { view: boolean; edit: boolean }; time: { view: boolean } })> {
   const auth = await authorizeCompanyRoute({ moduleKey: "hr", action, feature: "businessCenter" });
   if (!auth.success) return auth;
   const confidential = await getEffectiveModulePermissions({ companyId: auth.companyId, role: auth.user.role, moduleKey: "hrConfidential", featureFlags: auth.company.featureFlags });
-  return { ...auth, confidential: { view: confidential.canView, edit: confidential.canEdit } };
+  const time = await getEffectiveModulePermissions({ companyId: auth.companyId, role: auth.user.role, moduleKey: "hrTime", featureFlags: auth.company.featureFlags });
+  return { ...auth, confidential: { view: confidential.canView, edit: confidential.canEdit }, time: { view: time.canView } };
 }
 
 /** Health and accidents: hr:view AND hrConfidential:<action>. */
@@ -27,6 +28,9 @@ export async function authorizeHrConfidential(action: PermissionModuleAction): P
   const base = await authorizeCompanyRoute({ moduleKey: "hr", action: "view", feature: "businessCenter" });
   return base.success ? authorizeCompanyRoute({ moduleKey: "hrConfidential", action, feature: "businessCenter" }) : base;
 }
+
+/** Working hours of the staff (clock-ins, timesheets): administrators and managers by default. */
+export const authorizeHrTime = (action: PermissionModuleAction): Promise<CompanyRouteAccess> => authorizeCompanyRoute({ moduleKey: "hrTime", action, feature: "businessCenter" });
 
 export async function authorizeOwnFile(): Promise<Denied | (SelfGranted & { employee: OwnEmployee })> {
   const auth = await authorizeSelfRoute();

@@ -13,7 +13,7 @@ import EmployeeCredential from "@/db/models/EmployeeCredential";
 import EmployeeHealthVisit from "@/db/models/EmployeeHealthVisit";
 import { hrManagerIds } from "@/db/repository/hr-employee";
 import { businessToday } from "@/lib/calendar/view";
-import { CONTRACT_LEAD_DAYS, daysBetween, fullName, LEAD_DAYS_MAX, NEXT_VISIT_LEAD_DAYS, TRIAL_LEAD_DAYS, VISIT_LEAD_DAYS } from "@/lib/hr/constants";
+import { ADEM_LEAD_DAYS, CONTRACT_LEAD_DAYS, daysBetween, fullName, LEAD_DAYS_MAX, NEXT_VISIT_LEAD_DAYS, PERMIT_LEAD_DAYS, TRIAL_LEAD_DAYS, VISIT_LEAD_DAYS } from "@/lib/hr/constants";
 import { translate } from "@/lib/i18n/messages";
 import { notifyUsers, type NotifyLocale } from "@/lib/notifications/notify";
 import { dateToDay, dayToDate } from "@/lib/planning/constants";
@@ -36,6 +36,8 @@ const PASSES: Pass[] = [
   { model: EmployeeHealthVisit, dateField: "nextDueDate", mark: "nextNotifiedAt", kind: "next_visit", leadDays: () => NEXT_VISIT_LEAD_DAYS, maxLead: NEXT_VISIT_LEAD_DAYS, filter: { status: "done" }, toEmployee: false, confidential: true },
   { model: Employee, dateField: "trialEndDate", mark: "trialNotifiedAt", kind: "trial_end", leadDays: () => TRIAL_LEAD_DAYS, maxLead: TRIAL_LEAD_DAYS, filter: { leftAt: null }, toEmployee: false },
   { model: Employee, dateField: "contractEndDate", mark: "contractNotifiedAt", kind: "contract_end", leadDays: () => CONTRACT_LEAD_DAYS, maxLead: CONTRACT_LEAD_DAYS, filter: { leftAt: null }, toEmployee: false },
+  { model: Employee, dateField: "admin.permitExpiresOn", mark: "permitNotifiedAt", kind: "permit", leadDays: () => PERMIT_LEAD_DAYS, maxLead: PERMIT_LEAD_DAYS, filter: { leftAt: null }, toEmployee: true, confidential: true },
+  { model: Employee, dateField: "admin.ademUntil", mark: "ademNotifiedAt", kind: "adem_end", leadDays: () => ADEM_LEAD_DAYS, maxLead: ADEM_LEAD_DAYS, filter: { leftAt: null }, toEmployee: false, confidential: true },
 ];
 
 const formatDay = (day: string, locale: NotifyLocale) => new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "fr-FR", { dateStyle: "long", timeZone: "UTC" }).format(dayToDate(day));
@@ -70,7 +72,7 @@ export async function runHrDeadlinePass(now: Date = new Date()): Promise<{ notif
 
     for (const row of rows) {
       const employee = employees.get(String(pass.model === Employee ? row._id : row.employeeId));
-      const date = row[pass.dateField] as Date;
+      const date = pass.dateField.split(".").reduce<unknown>((value, key) => (value as Record<string, unknown> | null)?.[key], row) as Date;
       const day = dateToDay(date);
       if (!employee || !companies.has(String(row.companyId)) || String(employee.companyId) !== String(row.companyId) || daysBetween(today, day) > pass.leadDays(row)) continue;
       // A next check-up already booked needs no reminder of its own.

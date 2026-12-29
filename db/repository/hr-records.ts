@@ -8,13 +8,14 @@ import ConnectDb from "@/db/connectDb";
 import EmployeeCredential from "@/db/models/EmployeeCredential";
 import EmployeeDocument from "@/db/models/EmployeeDocument";
 import EmployeeHealthVisit from "@/db/models/EmployeeHealthVisit";
+import EmployeePay from "@/db/models/EmployeePay";
 import Project from "@/db/models/Project";
 import WorkplaceAccident from "@/db/models/WorkplaceAccident";
 import { auditEmployee, dateOrNull, dayOrNull, employeeExists, hrFail, isId, notifyHr, recordEmployeeAbsence, toId, type HrActor, type HrResult, type OwnEmployee } from "@/db/repository/hr-employee";
 import type { CompanyFeatureFlags } from "@/lib/company-features";
 import { RECORDS_MAX, type HrRelatedType } from "@/lib/hr/constants";
-import type { AccidentView, CredentialView, VisitView } from "@/lib/hr/types";
-import type { AccidentInput, CredentialInput, OwnAccidentInput, VisitInput } from "@/validators/hr.schema";
+import type { AccidentView, CredentialView, PayView, VisitView } from "@/lib/hr/types";
+import type { AccidentInput, CredentialInput, OwnAccidentInput, PayInput, VisitInput } from "@/validators/hr.schema";
 
 type ObjectIdT = mongoose.Types.ObjectId;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -101,12 +102,29 @@ export async function listAccidents(companyId: ObjectIdT, employeeId: string, no
   return rows.map((row) => accidentView(row, labels, notes));
 }
 
+/** The latest first: the salaries, read top down, are the salary history. */
+export async function listPay(companyId: ObjectIdT, employeeId: string, notes: boolean): Promise<PayView[]> {
+  return (await rowsOf(EmployeePay, companyId, employeeId, { startsOn: -1, _id: -1 })).map((row) => ({
+    _id: String(row._id),
+    employeeId: String(row.employeeId),
+    kind: row.kind,
+    label: row.label ?? null,
+    amountCents: row.amountCents,
+    period: row.period,
+    startsOn: dayOrNull(row.startsOn) as string,
+    endsOn: dayOrNull(row.endsOn),
+    ...notesOf(row, notes),
+  }));
+}
+
 // ── shared create / update / delete ──────────────────────────────────────────
 
-type RecordKind = { model: AnyModel; type: HrRelatedType; dates: readonly string[]; /** date field → the « reminded » mark it clears when it changes */ marks: Record<string, string> };
+type RecordKind = { model: AnyModel; type: HrRelatedType | "pay"; dates: readonly string[]; /** date field → the « reminded » mark it clears when it changes */ marks: Record<string, string> };
 const CREDENTIAL: RecordKind = { model: EmployeeCredential, type: "credential", dates: ["obtainedOn", "expiresOn"], marks: { expiresOn: "notifiedAt" } };
 const VISIT: RecordKind = { model: EmployeeHealthVisit, type: "visit", dates: ["visitDate", "nextDueDate"], marks: { visitDate: "visitNotifiedAt", nextDueDate: "nextNotifiedAt" } };
 const ACCIDENT: RecordKind = { model: WorkplaceAccident, type: "accident", dates: ["occurredOn", "stoppageFrom", "stoppageTo", "declaredOn"], marks: {} };
+
+const PAY: RecordKind = { model: EmployeePay, type: "pay", dates: ["startsOn", "endsOn"], marks: {} };
 
 function toDocument(kind: RecordKind, input: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined).map(([key, value]) => [key, kind.dates.includes(key) ? dateOrNull(value as string | null) : key === "projectId" ? (value ? toId(value as string) : null) : value]));
@@ -153,6 +171,11 @@ const credentialFields = (input: CredentialInput) => ({ ...input, categories: in
 export const createCredential = (actor: HrActor, employeeId: string, input: CredentialInput) => createRecord(CREDENTIAL, actor, employeeId, credentialFields(input));
 export const updateCredential = (actor: HrActor, employeeId: string, recordId: string, input: CredentialInput) => updateRecord(CREDENTIAL, actor, employeeId, recordId, credentialFields(input));
 export const deleteCredential = (actor: HrActor, employeeId: string, recordId: string) => deleteRecord(CREDENTIAL, actor, employeeId, recordId);
+
+const payFields = ({ amount, ...input }: PayInput) => ({ ...input, amountCents: amount });
+export const createPay = (actor: HrActor, employeeId: string, input: PayInput) => createRecord(PAY, actor, employeeId, payFields(input));
+export const updatePay = (actor: HrActor, employeeId: string, recordId: string, input: PayInput) => updateRecord(PAY, actor, employeeId, recordId, payFields(input));
+export const deletePay = (actor: HrActor, employeeId: string, recordId: string) => deleteRecord(PAY, actor, employeeId, recordId);
 
 /** The result only exists once the appointment took place. */
 const visitFields = (input: VisitInput) => (input.status === "done" ? input : { ...input, outcome: null, restrictions: null, nextDueDate: null });

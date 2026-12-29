@@ -3,10 +3,12 @@ import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
 import Employee from "@/db/models/Employee";
+import AbsenceRequest from "@/db/models/AbsenceRequest";
 import EmployeeCredential from "@/db/models/EmployeeCredential";
 import EmployeeHealthVisit from "@/db/models/EmployeeHealthVisit";
 import WorkplaceAccident from "@/db/models/WorkplaceAccident";
 import { absentToday, dayOrNull, membersWithoutFile } from "@/db/repository/hr-employee";
+import { countShiftsToApprove } from "@/db/repository/hr-time";
 import { businessToday } from "@/lib/calendar/view";
 import { CONTRACT_TYPES, daysBetween, fullName, type AccidentStatus, type ContractType, type CredentialKind, type CredentialStatus, type VisitStatus } from "@/lib/hr/constants";
 import { collectHrDeadlines } from "@/lib/hr/deadlines";
@@ -27,24 +29,26 @@ export function nextBirthday(birthDate: string, today: string): string {
   return inYear(year) >= today ? inYear(year) : inYear(year + 1);
 }
 
-export async function getHrDashboard(params: { companyId: ObjectIdT; confidential: boolean; today?: string }): Promise<HrDashboard> {
+export async function getHrDashboard(params: { companyId: ObjectIdT; confidential: boolean; /** hrTime:view: how many shifts wait for approval. */ time?: boolean; today?: string }): Promise<HrDashboard> {
   await ConnectDb();
   const { companyId, confidential } = params;
   const today = params.today ?? businessToday();
-  type Row = { _id: ObjectIdT; userId?: ObjectIdT | null; firstName: string; lastName?: string; departmentKey?: string | null; contractType: ContractType; birthDate?: Date | null; trialEndDate?: Date | null; contractEndDate?: Date | null };
-  const [rows, credentials, visits, accidents, members] = await Promise.all([
-    Employee.find({ companyId, leftAt: null }).select("_id userId firstName lastName departmentKey contractType birthDate trialEndDate contractEndDate").limit(LIMIT).lean<Row[]>(),
+  type Row = { _id: ObjectIdT; userId?: ObjectIdT | null; firstName: string; lastName?: string; departmentKey?: string | null; contractType: ContractType; birthDate?: Date | null; trialEndDate?: Date | null; contractEndDate?: Date | null; admin?: { permitExpiresOn?: Date | null; ademUntil?: Date | null } | null };
+  const [rows, credentials, visits, accidents, members, leaveRequests, hoursToApprove] = await Promise.all([
+    Employee.find({ companyId, leftAt: null }).select("_id userId firstName lastName departmentKey contractType birthDate trialEndDate contractEndDate admin.permitExpiresOn admin.ademUntil").limit(LIMIT).lean<Row[]>(),
     EmployeeCredential.find({ companyId }).select("_id employeeId kind status title obtainedOn expiresOn leadDays").limit(LIMIT * 4).lean<Array<{ _id: ObjectIdT; employeeId: ObjectIdT; kind: CredentialKind; status: CredentialStatus; title: string; obtainedOn?: Date | null; expiresOn?: Date | null; leadDays: number }>>(),
     confidential ? EmployeeHealthVisit.find({ companyId, status: { $in: ["planned", "done"] } }).select("_id employeeId status visitDate nextDueDate").limit(LIMIT * 4).lean<Array<{ _id: ObjectIdT; employeeId: ObjectIdT; status: VisitStatus; visitDate: Date; nextDueDate?: Date | null }>>() : [],
     confidential ? WorkplaceAccident.find({ companyId, status: "reported" }).select("_id employeeId status occurredOn").limit(LIMIT).lean<Array<{ _id: ObjectIdT; employeeId: ObjectIdT; status: AccidentStatus; occurredOn: Date }>>() : [],
     membersWithoutFile(companyId),
+    AbsenceRequest.countDocuments({ companyId, userId: { $ne: null }, status: "pending" }),
+    params.time ? countShiftsToApprove(companyId) : null,
   ]);
   const away = await absentToday(companyId, rows, today);
   const names = new Map(rows.map((row) => [String(row._id), fullName(row)]));
 
   const deadlines = collectHrDeadlines({
     today,
-    employees: rows.map((row) => ({ _id: String(row._id), trialEndDate: dayOrNull(row.trialEndDate), contractEndDate: dayOrNull(row.contractEndDate) })),
+    employees: rows.map((row) => ({ _id: String(row._id), trialEndDate: dayOrNull(row.trialEndDate), contractEndDate: dayOrNull(row.contractEndDate), ...(confidential ? { permitExpiresOn: dayOrNull(row.admin?.permitExpiresOn), ademUntil: dayOrNull(row.admin?.ademUntil) } : {}) })),
     credentials: credentials.map((row) => ({ ...row, _id: String(row._id), employeeId: String(row.employeeId), obtainedOn: dayOrNull(row.obtainedOn), expiresOn: dayOrNull(row.expiresOn) })),
     visits: visits.map((row) => ({ ...row, _id: String(row._id), employeeId: String(row.employeeId), visitDate: dayOrNull(row.visitDate) as string, nextDueDate: dayOrNull(row.nextDueDate) })),
     accidents: accidents.map((row) => ({ ...row, _id: String(row._id), employeeId: String(row.employeeId), occurredOn: dayOrNull(row.occurredOn) as string })),
@@ -65,6 +69,8 @@ export async function getHrDashboard(params: { companyId: ObjectIdT; confidentia
       visits: confidential ? count((row) => row.kind === "visit" || row.kind === "next_visit") : null,
       accidentsToDeclare: confidential ? count((row) => row.kind === "accident") : null,
       membersWithoutFile: members.length,
+      leaveRequests,
+      hoursToApprove,
     },
     deadlines: deadlines.slice(0, 200),
     onLeave: [...away].map(([employeeId, absence]) => ({ employeeId, name: names.get(employeeId) ?? "", ...absence })).sort((a, b) => a.name.localeCompare(b.name)),

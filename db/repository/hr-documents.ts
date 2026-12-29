@@ -6,12 +6,15 @@
 import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
+import Employee from "@/db/models/Employee";
 import EmployeeDocument from "@/db/models/EmployeeDocument";
 import { inspectUploadedObject } from "@/db/repository/document";
 import { auditEmployee, employeeExists, hrFail, isId, notifyHr, toId, type HrActor, type HrResult, type OwnEmployee } from "@/db/repository/hr-employee";
 import { recordBelongsTo } from "@/db/repository/hr-records";
 import { HR_DOCUMENTS_MAX, type HrDocumentCategory, type HrRelatedType } from "@/lib/hr/constants";
 import type { HrDocumentView } from "@/lib/hr/types";
+import { translate } from "@/lib/i18n/messages";
+import { notifyUsers, type NotifyLocale } from "@/lib/notifications/notify";
 import { DEFAULT_PRESIGN_EXPIRES_SECONDS, getStorageDriver } from "@/lib/storage/driver";
 import { buildCompanyStorageKey } from "@/lib/storage/keys";
 import { validateUpload } from "@/lib/storage/limits";
@@ -24,6 +27,7 @@ export type HrDocumentRow = {
   employeeId: ObjectIdT;
   name: string;
   category: HrDocumentCategory;
+  period?: string | null;
   confidential: boolean;
   visibleToEmployee: boolean;
   submittedByEmployee: boolean;
@@ -49,6 +53,7 @@ function documentView(row: HrDocumentRow): HrDocumentView {
     mimeType: row.mimeType,
     size: row.size,
     category: row.category,
+    period: row.period ?? null,
     confidential: row.confidential,
     visibleToEmployee: row.visibleToEmployee,
     submittedByEmployee: row.submittedByEmployee,
@@ -107,6 +112,7 @@ export async function addHrDocument(actor: HrActor, employeeId: string, input: H
       employeeId: toId(employeeId),
       name: (input.name || stored.version.fileName).slice(0, 200),
       category: input.category,
+      period: input.category === "payslip" ? (input.period ?? null) : null,
       confidential,
       visibleToEmployee: access.byEmployee ? true : Boolean(input.visibleToEmployee),
       submittedByEmployee: Boolean(access.byEmployee),
@@ -123,7 +129,29 @@ export async function addHrDocument(actor: HrActor, employeeId: string, input: H
   }
   await auditEmployee(actor, employeeId, "created", { record: "document", recordId: String(row._id), confidential, byEmployee: Boolean(access.byEmployee) });
   if (access.byEmployee) await notifyHr({ actor, employee: access.byEmployee, type: "hr_document_submitted", titleKey: "documentTitle", messageKey: "documentMessage", confidential: true });
+  else if (row.visibleToEmployee) await notifyEmployee(actor, row);
   return { success: true, data: documentView(row) };
+}
+
+/** Tells the employee that HR shared a file (a payslip with its month), when an account is linked. */
+async function notifyEmployee(actor: HrActor, row: HrDocumentRow): Promise<void> {
+  const employee = await Employee.findOne({ _id: row.employeeId, companyId: actor.companyId, leftAt: null, userId: { $ne: null } }).select("userId").lean<{ userId: ObjectIdT } | null>();
+  if (!employee) return;
+  const month = (locale: NotifyLocale) => new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "fr-FR", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${row.period}-01T00:00:00Z`));
+  await notifyUsers({
+    companyId: actor.companyId,
+    userIds: [employee.userId],
+    excludeUserId: actor.userId,
+    type: "hr_document_shared",
+    entityType: "employee",
+    entityId: row.employeeId,
+    entityName: row.name,
+    metadata: { link: "/my-hr" },
+    link: "/my-hr",
+    title: (locale) => (row.category === "payslip" ? (row.period ? translate(locale, "hr.notification.payslipMonthTitle", { month: month(locale) }) : translate(locale, "hr.notification.payslipTitle")) : translate(locale, "hr.notification.sharedTitle")),
+    message: (locale) => translate(locale, "hr.notification.sharedMessage"),
+    push: true,
+  });
 }
 
 export async function updateHrDocument(actor: HrActor, employeeId: string, documentId: string, input: HrDocumentUpdate, access: { confidential: boolean }): Promise<HrResult<HrDocumentView>> {
@@ -134,6 +162,7 @@ export async function updateHrDocument(actor: HrActor, employeeId: string, docum
   if (next.confidential && !access.confidential) return hrFail(403, "confidentialOnly", "confidential");
   await EmployeeDocument.updateOne({ _id: current._id, companyId: actor.companyId }, { $set: { name: next.name, category: next.category, confidential: next.confidential, visibleToEmployee: next.visibleToEmployee } });
   await auditEmployee(actor, employeeId, "updated", { record: "document", recordId: documentId, confidential: next.confidential, visibleToEmployee: next.visibleToEmployee });
+  if (next.visibleToEmployee && !current.visibleToEmployee) await notifyEmployee(actor, next);
   return { success: true, data: documentView(next) };
 }
 

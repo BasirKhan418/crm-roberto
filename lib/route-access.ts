@@ -152,6 +152,9 @@ export function canAccessCrmPath(
   }
 
   // Human resources (29 Dec 2026), every sector: Business Center AND hr:view; /my-hr is the person's own file (self API).
+  if (matchesRoutePrefix(pathname, "/hr/time")) {
+    return isFeatureEnabled(featureFlags, "businessCenter") && hasModuleActionAccess({ role, modulePermissions, moduleKey: "hrTime", action: "view" });
+  }
   if (matchesRoutePrefix(pathname, "/hr")) {
     return isFeatureEnabled(featureFlags, "businessCenter") && hasModuleActionAccess({ role, modulePermissions, moduleKey: "hr", action: "view" });
   }

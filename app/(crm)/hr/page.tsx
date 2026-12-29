@@ -24,7 +24,7 @@ import type { HrDashboard } from '@/lib/hr/types';
 import { translate } from '@/lib/i18n/messages';
 
 const FIRST = 12;
-const TAB: Record<HrDeadlineKind, string> = { qualification: 'credentials', training: 'credentials', driving_licence: 'credentials', planned_training: 'credentials', visit: 'health', next_visit: 'health', accident: 'health', trial_end: 'overview', contract_end: 'overview' };
+const TAB: Record<HrDeadlineKind, string> = { qualification: 'credentials', training: 'credentials', driving_licence: 'credentials', planned_training: 'credentials', visit: 'health', next_visit: 'health', accident: 'health', trial_end: 'overview', contract_end: 'overview', permit: 'pay', adem_end: 'pay' };
 
 /** Headcount per group: the label, the number, and a bar for the share (one colour: the length carries the value). */
 function Distribution({ rows }: { rows: Array<{ label: string; count: number }> }) {
@@ -98,6 +98,8 @@ function HrDashboardContent() {
         { key: 'onLeave', label: t('dashboard.onLeave'), count: counts.onLeave, variant: 'blue', onClick: open('?show=away') },
         { key: 'toRenew', label: t('dashboard.toRenew'), count: counts.toRenew, variant: counts.toRenew ? 'orange' : 'default', icon: 'clock', onClick: open('?show=due') },
         { key: 'expired', label: t('dashboard.expired'), count: counts.expired, variant: counts.expired ? 'red' : 'default', icon: 'alert-triangle', onClick: open('?show=overdue') },
+        { key: 'leaveRequests', label: t('dashboard.leaveRequests'), count: counts.leaveRequests, variant: counts.leaveRequests ? 'orange' : 'default', icon: 'clock', onClick: () => router.push('/team/absences') },
+        ...(counts.hoursToApprove === null ? [] : [{ key: 'hoursToApprove', label: t('dashboard.hoursToApprove'), count: counts.hoursToApprove, variant: counts.hoursToApprove ? ('orange' as const) : ('default' as const), icon: 'clock' as const, onClick: () => router.push('/hr/time?show=submitted') }]),
         ...(counts.visits === null ? [] : [{ key: 'visits', label: t('dashboard.visits'), count: counts.visits, variant: 'default' as const, icon: 'check-circle' as const }]),
         ...(counts.accidentsToDeclare === null ? [] : [{ key: 'accidents', label: t('dashboard.accidents'), count: counts.accidentsToDeclare, variant: counts.accidentsToDeclare ? ('red' as const) : ('default' as const), icon: 'alert-triangle' as const }]),
       ]
@@ -123,7 +125,7 @@ function HrDashboardContent() {
             <h1 className="font-heading text-2xl font-bold tracking-tight">{t('title')}</h1>
             <p className="max-w-3xl text-sm text-muted-foreground">{t('subtitle')}</p>
           </div>
-          <HrNav current="dashboard" t={t} />
+          <HrNav current="dashboard" t={t} can={can} />
         </div>
         {error ? (
           <ErrorMessage message={apiMessageText(locale, error.message)} />

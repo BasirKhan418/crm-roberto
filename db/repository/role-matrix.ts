@@ -46,6 +46,7 @@ export const ROLE_MATRIX_MODULES = [
   // Human resources (29 Dec 2026): employee files, and their confidential part
   "hr",
   "hrConfidential",
+  "hrTime",
 ] as const;
 export type RoleMatrixModuleKey = (typeof ROLE_MATRIX_MODULES)[number];
 

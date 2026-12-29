@@ -12,7 +12,7 @@ export async function GET() {
   try {
     const auth = await authorizeOwnFile();
     if (!auth.success) return auth.response;
-    const result = await getOwnFile(auth.companyObjectId, auth.employee._id);
+    const result = await getOwnFile(auth.companyObjectId, auth.employee._id, auth.company.featureFlags.expenses);
     if (!result.success) return failureResponse(result);
     return NextResponse.json({ success: true, item: result.data });
   } catch (error) {

@@ -16,6 +16,7 @@ import { GoodsReceiptButton } from '@/components/purchasing/GoodsReceiptButton';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { materialsUiAccess } from '@/lib/materials/ui-access';
 import { formatPlanningDay } from '@/components/planning/planning-shared';
+import { ClockCard } from '@/components/hr/HrTime';
 import { InstallPrompt } from '@/components/pwa/install-prompt';
 import { PushEnableCard } from '@/components/pwa/push-enable';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -31,6 +32,7 @@ import { zonedTime } from '@/lib/calendar/view';
 import { getActivityHeadline, translate } from '@/lib/i18n/messages';
 import type { MyWorkAssignment, MyWorkChecklist } from '@/lib/me/work';
 import { greetingKey, mapsSearchUrl, telHref } from '@/lib/pwa/client';
+import { canAccessCrmPath } from '@/lib/route-access';
 
 export type FieldPermissions = { canCreateChecklist: boolean; canViewTasks: boolean; canRequestAbsence: boolean };
 
@@ -210,6 +212,9 @@ export function FieldWorkspace({ userName, permissions }: { userName: string; pe
           {t('offline')}
         </div>
       ) : null}
+
+      {/* Human resources (29 Dec 2026): clock in and out, once an employee file is linked to the account. */}
+      {me?.hasEmployeeFile ? <ClockCard locale={locale} canPickProject={canAccessCrmPath('/projects', me.role, me.modulePermissions, me.featureFlags)} /> : null}
 
       <InstallPrompt />
       <PushEnableCard />

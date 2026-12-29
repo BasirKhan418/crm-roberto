@@ -7,6 +7,8 @@ import { z } from "zod";
 import {
   ACCIDENT_SEVERITIES,
   ACCIDENT_STATUSES,
+  ADEM_MEASURES,
+  CLOCK_ACTIONS,
   CONTRACT_TYPES,
   CREDENTIAL_KINDS,
   CREDENTIAL_LEAD_DAYS,
@@ -19,13 +21,20 @@ import {
   LANGUAGES_MAX,
   LEAD_DAYS_MAX,
   LICENCE_CATEGORIES,
+  MARITAL_STATUSES,
+  PAY_KINDS,
+  PAY_PERIODS,
+  TAX_CLASSES,
+  TIME_RANGE_MAX_DAYS,
   VISIT_KINDS,
   VISIT_OUTCOMES,
   VISIT_STATUSES,
 } from "@/lib/hr/constants";
 import { ABSENCE_TYPES } from "@/lib/absences/constants";
 import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
-import { isDayString } from "@/lib/planning/constants";
+import { EXPENSE_VAT_RATES } from "@/lib/expenses/constants";
+import { daySpan, isDayString } from "@/lib/planning/constants";
+import { minutesOf } from "@/lib/planning/resources";
 
 const v = (key: string) => i18nKey(`hr.validation.${key}`);
 const blankToNull = (value: unknown) => (typeof value === "string" && value.trim() === "" ? null : value);
@@ -34,6 +43,7 @@ const required = (max: number) => z.string({ message: v("required") }).trim().mi
 const requiredDay = z.string({ message: v("dateRequired") }).trim().refine(isDayString, { message: v("dateRequired") });
 const day = z.preprocess(blankToNull, z.string().trim().refine(isDayString, { message: v("date") }).nullable());
 const time = z.preprocess(blankToNull, z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, v("time")).nullable());
+const month = z.preprocess(blankToNull, z.string().trim().regex(/^20\d{2}-(0[1-9]|1[0-2])$/, v("month")).nullable());
 const id = z.preprocess(blankToNull, z.string().trim().regex(/^[0-9a-fA-F]{24}$/, v("invalid")).nullable());
 const oneOf = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { message: v("invalid") });
 
@@ -177,6 +187,8 @@ export const hrDocumentSchema = z
     mimeType: z.string().trim().max(255).optional(),
     name: text(200).optional(),
     category: oneOf(HR_DOCUMENT_CATEGORIES).default("other"),
+    /** Payslips: the month (YYYY-MM). */
+    period: month.optional(),
     confidential: z.boolean().optional(),
     visibleToEmployee: z.boolean().optional(),
     relatedType: oneOf(HR_RELATED_TYPES).nullable().optional(),
@@ -187,3 +199,90 @@ export type HrDocumentInput = z.infer<typeof hrDocumentSchema>;
 export const ownDocumentSchema = hrDocumentSchema.pick({ storageKey: true, fileName: true, mimeType: true, name: true });
 export const hrDocumentUpdateSchema = z.object({ name: required(200).optional(), category: oneOf(HR_DOCUMENT_CATEGORIES).optional(), confidential: z.boolean().optional(), visibleToEmployee: z.boolean().optional() }).strip();
 export type HrDocumentUpdate = z.infer<typeof hrDocumentUpdateSchema>;
+
+// ── second part: pay, administrative data, working time, leave rights, expense claims ──
+
+const optionalNumber = (min: number, max: number) => z.preprocess(blankToNull, z.coerce.number({ message: v("invalid") }).min(min, v("invalid")).max(max, v("invalid")).nullable());
+/** Euros (« 3 250,50 » or 3250.5) → cents. */
+const euros = z.preprocess(
+  (value) => (typeof value === "string" ? Number(value.replace(/[\s\u00a0\u202f']/g, "").replace(",", ".") || Number.NaN) : value),
+  z.number({ message: v("amount") }).positive(v("amount")).max(10_000_000, v("amount")).transform((value) => Math.round(value * 100))
+);
+
+export const employeeAdminSchema = z
+  .object({
+    taxClass: z.preprocess(blankToNull, oneOf(TAX_CLASSES).nullable()).optional(),
+    taxCardNumber: text(60).optional(),
+    taxRate: optionalNumber(0, 100).optional(),
+    maritalStatus: z.preprocess(blankToNull, oneOf(MARITAL_STATUSES).nullable()).optional(),
+    dependentChildren: optionalNumber(0, 30).optional(),
+    iban: z.preprocess((value) => (typeof value === "string" ? value.replace(/\s+/g, "").toUpperCase() || null : value), z.string().regex(/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/, v("iban")).nullable()).optional(),
+    ademRegistered: z.boolean().optional(),
+    ademMeasure: z.preprocess(blankToNull, oneOf(ADEM_MEASURES).nullable()).optional(),
+    ademReference: text(80).optional(),
+    ademUntil: day.optional(),
+    permitType: text(120).optional(),
+    permitNumber: text(80).optional(),
+    permitExpiresOn: day.optional(),
+  })
+  .strip();
+export type EmployeeAdminInput = z.infer<typeof employeeAdminSchema>;
+
+export const paySchema = z
+  .object({ kind: oneOf(PAY_KINDS), label: text(160).optional(), amount: euros, period: oneOf(PAY_PERIODS), startsOn: requiredDay, endsOn: day.optional(), notes: text(1000).optional() })
+  .strip()
+  .superRefine((value, context) => {
+    if (value.endsOn && value.endsOn < value.startsOn) context.addIssue({ code: "custom", path: ["endsOn"], message: v("beforeStart") });
+    if (value.kind === "salary" && value.period === "once") context.addIssue({ code: "custom", path: ["period"], message: v("invalid") });
+    if (value.kind !== "salary" && !value.label) context.addIssue({ code: "custom", path: ["label"], message: v("required") });
+  });
+export type PayInput = z.infer<typeof paySchema>;
+
+const requiredTime = z.string({ message: v("time") }).trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, v("time"));
+const breakLength = z.coerce.number({ message: v("invalid") }).int(v("invalid")).min(0, v("invalid")).max(600, v("invalid"));
+/** `null` = the company's working time. */
+export const scheduleSchema = z.object({
+  schedule: z
+    .array(
+      z
+        .object({ day: z.number().int().min(1).max(7), start: requiredTime, end: requiredTime, breakMinutes: breakLength.default(0) })
+        .strip()
+        .refine((row) => minutesOf(row.end) - minutesOf(row.start) > row.breakMinutes, { message: v("scheduleEnd"), path: ["end"] })
+    )
+    .max(7)
+    .refine((rows) => new Set(rows.map((row) => row.day)).size === rows.length, { message: v("invalid") })
+    .nullable(),
+});
+export const leaveRightSchema = z.object({ year: z.coerce.number().int().min(2000).max(2100), days: z.coerce.number({ message: v("invalid") }).min(0, v("invalid")).max(366, v("invalid")), carryOver: z.preprocess((value) => (value === "" ? 0 : value), z.coerce.number({ message: v("invalid") }).min(0, v("invalid")).max(366, v("invalid"))).default(0) }).strip();
+export type LeaveRightInput = z.infer<typeof leaveRightSchema>;
+
+export const clockSchema = z.object({ action: oneOf(CLOCK_ACTIONS), projectId: id.optional(), note: text(500).optional() }).strip();
+export type ClockInput = z.infer<typeof clockSchema>;
+export const shiftSchema = z
+  .object({ employeeId: z.string({ message: v("required") }).trim().regex(/^[0-9a-fA-F]{24}$/, v("required")), date: requiredDay, start: requiredTime, end: requiredTime, breakMinutes: z.preprocess((value) => (value === "" ? 0 : value), breakLength).default(0), projectId: id.optional(), note: text(500).optional() })
+  .strip()
+  .superRefine((value, context) => {
+    // An end before the start is a night shift, over midnight.
+    const span = (minutesOf(value.end) - minutesOf(value.start) + 24 * 60) % (24 * 60);
+    if (span <= value.breakMinutes) context.addIssue({ code: "custom", path: ["end"], message: v("scheduleEnd") });
+  });
+export type ShiftInput = z.infer<typeof shiftSchema>;
+export const timeRangeSchema = z
+  .object({ from: requiredDay, to: requiredDay })
+  .strip()
+  .refine((value) => value.from <= value.to && daySpan(value.from, value.to) <= TIME_RANGE_MAX_DAYS, { message: v("range"), path: ["to"] });
+export const approveShiftsSchema = z.object({ ids: z.array(z.string().regex(/^[0-9a-fA-F]{24}$/, v("invalid"))).min(1, v("required")).max(500, v("tooMany")) }).strip();
+
+export const expenseClaimSchema = z
+  .object({
+    date: requiredDay,
+    /** What is on the receipt, VAT included. */
+    amount: euros,
+    vatRate: z.coerce.number({ message: v("invalid") }).refine((value) => (EXPENSE_VAT_RATES as readonly number[]).includes(value), { message: v("invalid") }),
+    categoryId: z.string({ message: v("required") }).trim().regex(/^[0-9a-fA-F]{24}$/, v("required")),
+    description: required(500),
+    projectId: id.optional(),
+    receipt: z.object({ storageKey: required(500), fileName: required(255), mimeType: required(255) }, { message: v("receipt") }).strip(),
+  })
+  .strip();
+export type ExpenseClaimInput = z.infer<typeof expenseClaimSchema>;

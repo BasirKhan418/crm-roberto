@@ -327,6 +327,13 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/hr/employees/[id]/visits": { id: (c) => c.isolation.employee },
   "/api/hr/employees/[id]/visits/[visitId]": { id: (c) => c.isolation.employee, visitId: (c) => c.isolation.employeeVisit },
   "/api/hr/me/documents/[documentId]/download": { documentId: (c) => c.isolation.employeeDocument },
+  "/api/hr/employees/[id]/admin": { id: (c) => c.isolation.employee },
+  "/api/hr/employees/[id]/schedule": { id: (c) => c.isolation.employee },
+  "/api/hr/employees/[id]/leave": { id: (c) => c.isolation.employee },
+  "/api/hr/employees/[id]/pay": { id: (c) => c.isolation.employee },
+  "/api/hr/employees/[id]/pay/[payId]": { id: (c) => c.isolation.employee, payId: (c) => c.isolation.employeePay },
+  "/api/hr/time/[shiftId]": { shiftId: (c) => c.isolation.employeeShift },
+  "/api/hr/time/[shiftId]/reopen": { shiftId: (c) => c.isolation.employeeShift },
   // end Universal Planning
 };
 

@@ -120,6 +120,8 @@ const ActivityLogSchema = new mongoose.Schema(
         "hr_profile_updated",
         "hr_document_submitted",
         "hr_accident_reported",
+        "hr_document_shared",
+        "hr_expense_submitted",
       ],
     },
 

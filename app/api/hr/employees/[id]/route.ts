@@ -15,7 +15,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeHr("view");
     if (!auth.success) return auth.response;
     const { id } = await params;
-    const result = await getEmployeeFile({ companyId: auth.companyObjectId, id, confidential: auth.confidential.view });
+    const result = await getEmployeeFile({ companyId: auth.companyObjectId, id, confidential: auth.confidential.view, expenses: auth.company.featureFlags.expenses });
     if (!result.success) return failureResponse(result);
     return NextResponse.json({ success: true, item: result.data });
   } catch (error) {

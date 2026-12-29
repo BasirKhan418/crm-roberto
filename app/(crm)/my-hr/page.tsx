@@ -11,7 +11,9 @@ import { HrDocuments } from '@/components/hr/HrDocuments';
 import { HrFormPanel } from '@/components/hr/HrFormPanel';
 import { AbsenceRows, JobSection, PersonalSection, WorkSections } from '@/components/hr/HrOverview';
 import { EmergencySection, LanguageSection, PeoplePanel } from '@/components/hr/HrPeople';
+import { AdminSection, ClaimForm, ClaimsSection, LeaveSection, PaySection } from '@/components/hr/HrPay';
 import { AccidentSection, CredentialSection, VisitSection } from '@/components/hr/HrRecords';
+import { ClockCard, ScheduleSection } from '@/components/hr/HrTime';
 import { hrText, Section } from '@/components/hr/shared';
 import { useHrAccess } from '@/components/hr/useHrAccess';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -35,7 +37,7 @@ function OwnFileContent() {
   const { file, error, mutate } = useOwnFile(enabled);
   const planning = canAccessCrmPath('/planning', user?.role, user?.modulePermissions, user?.featureFlags);
   const { settings } = usePlanningSettings(enabled && planning);
-  const [panel, setPanel] = useState<'contact' | 'accident' | null>(null);
+  const [panel, setPanel] = useState<'contact' | 'accident' | 'claim' | null>(null);
   if (!loading && !allowed) return null;
   const refresh = () => mutate();
   const close = () => setPanel(null);
@@ -72,15 +74,11 @@ function OwnFileContent() {
         ) : !file || !shared ? (
           <Skeleton className="h-96 w-full rounded-2xl" />
         ) : (
-          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-            <PersonalSection file={file} locale={locale} />
-            <JobSection file={file} departments={settings?.planning.departments ?? []} locale={locale} links={false} />
-            <EmergencySection employee={file.employee} locale={locale} />
-            <LanguageSection employee={file.employee} locale={locale} />
-            <CredentialSection credentials={file.credentials} {...shared} />
-            <Section
-              title={t('self.absences')}
-              hint={t('absences.holidayDays', { count: file.holidayDaysThisYear })}
+          <>
+            <ClockCard locale={locale} canPickProject={canAccessCrmPath('/projects', user?.role, user?.modulePermissions, user?.featureFlags)} showWeek />
+            <LeaveSection
+              leave={file.leave}
+              locale={locale}
               action={
                 canAbsences ? (
                   <Button asChild variant="outline" className="min-h-11 sm:min-h-9">
@@ -88,17 +86,30 @@ function OwnFileContent() {
                   </Button>
                 ) : null
               }
-            >
-              <AbsenceRows absences={file.absences} locale={locale} />
-            </Section>
-            {file.visits?.length ? <VisitSection visits={file.visits} self {...shared} /> : null}
-            {file.accidents?.length ? <AccidentSection accidents={file.accidents} self {...shared} /> : null}
-            <WorkSections file={file} locale={locale} links={false} />
-            <HrDocuments base="/api/hr/me/documents" documents={file.documents} can={{ edit: false, delete: false }} confidential={false} self locale={locale} onChanged={refresh} />
-          </div>
+            />
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+              <HrDocuments base="/api/hr/me/documents" documents={file.documents} can={{ edit: false, delete: false }} confidential={false} self locale={locale} onChanged={refresh} />
+              {file.claims ? <ClaimsSection claims={file.claims} locale={locale} onNew={() => setPanel('claim')} /> : null}
+              <PersonalSection file={file} locale={locale} />
+              <JobSection file={file} departments={settings?.planning.departments ?? []} locale={locale} links={false} />
+              <EmergencySection employee={file.employee} locale={locale} />
+              <LanguageSection employee={file.employee} locale={locale} />
+              <CredentialSection credentials={file.credentials} {...shared} />
+              {file.pay?.length ? <PaySection base="/api/hr/me" pay={file.pay} can={READ_ONLY} self locale={locale} onChanged={refresh} /> : null}
+              {file.admin ? <AdminSection base="/api/hr/me" admin={file.admin} canEdit={false} locale={locale} onChanged={refresh} /> : null}
+              <ScheduleSection schedule={file.schedule} locale={locale} />
+              <Section title={t('self.absences')}>
+                <AbsenceRows absences={file.absences} locale={locale} />
+              </Section>
+              {file.visits?.length ? <VisitSection visits={file.visits} self {...shared} /> : null}
+              {file.accidents?.length ? <AccidentSection accidents={file.accidents} self {...shared} /> : null}
+              <WorkSections file={file} locale={locale} links={false} />
+            </div>
+          </>
         )}
       </div>
       {file && panel === 'contact' ? <PeoplePanel mode="own" employee={file.employee} url="/api/hr/me" savedMessage={t('self.contactSaved')} locale={locale} onOpenChange={close} onSaved={refresh} /> : null}
+      {file && panel === 'claim' ? <ClaimForm locale={locale} onOpenChange={close} onSaved={refresh} /> : null}
       {file && panel === 'accident' ? (
         <HrFormPanel
           open

@@ -73,7 +73,9 @@ export type PermissionModuleKey =
   | "constructionDashboard"
   // Human resources (29 Dec 2026): employee files; hrConfidential = health, accidents, ID numbers, private files.
   | "hr"
-  | "hrConfidential";
+  | "hrConfidential"
+  // Working hours of the staff (clock-ins, timesheets): names and hours, no personal data.
+  | "hrTime";
 
 export type ModulePermissionSet = {
   canView: boolean;
@@ -301,6 +303,12 @@ export function getDefaultModulePermissions(
   // A person's own file needs no permission (/my-hr, self routes).
   if (moduleKey === "hr" || moduleKey === "hrConfidential") {
     return { canView: canAdministerCompany, canCreate: canAdministerCompany, canEdit: canAdministerCompany, canDelete: canAdministerCompany, canExport: canAdministerCompany, canManage: canAdministerCompany };
+  }
+
+  // Working hours are followed by the managers too, like the absences.
+  if (moduleKey === "hrTime") {
+    const full = canAdministerCompany || normalizedRole === "manager";
+    return { canView: full, canCreate: full, canEdit: full, canDelete: full, canExport: full, canManage: full };
   }
 
   if (moduleKey === "settings" || moduleKey === "auditTrail") {

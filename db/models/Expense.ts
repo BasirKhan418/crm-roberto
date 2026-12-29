@@ -135,6 +135,12 @@ const ExpenseSchema = new mongoose.Schema(
       ref: "Invoice",
       default: null,
     },
+    // Human resources (29 Dec 2026): the employee to reimburse (an expense claim). Null: any other expense.
+    employeeId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Employee",
+      default: null,
+    },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

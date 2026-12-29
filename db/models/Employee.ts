@@ -1,6 +1,6 @@
 import mongoose, { type Model } from "mongoose";
 
-import { CONTRACT_TYPES, LANGUAGE_CODES, LANGUAGE_LEVELS } from "@/lib/hr/constants";
+import { ADEM_MEASURES, CONTRACT_TYPES, LANGUAGE_CODES, LANGUAGE_LEVELS, MARITAL_STATUSES, TAX_CLASSES } from "@/lib/hr/constants";
 
 /**
  * Human resources (client request 29 Dec 2026): the file of an employee. It exists without a user account; `userId`
@@ -44,7 +44,41 @@ const EmployeeSchema = new mongoose.Schema(
       type: [new mongoose.Schema({ name: { type: String, required: true, trim: true, maxlength: 120 }, relation: text(60), phone: { type: String, required: true, trim: true, maxlength: 40 }, secondPhone: text(40) }, { _id: false })],
       default: [],
     },
+    /** Tax, ADEM and work permit (Luxembourg). CONFIDENTIAL: hrConfidential:view, and the employee for their own. */
+    admin: {
+      type: new mongoose.Schema(
+        {
+          taxClass: { type: String, enum: [...TAX_CLASSES, null], default: null },
+          taxCardNumber: text(60),
+          taxRate: { type: Number, default: null, min: 0, max: 100 },
+          maritalStatus: { type: String, enum: [...MARITAL_STATUSES, null], default: null },
+          dependentChildren: { type: Number, default: null, min: 0, max: 30 },
+          iban: text(42),
+          ademRegistered: { type: Boolean, default: false },
+          ademMeasure: { type: String, enum: [...ADEM_MEASURES, null], default: null },
+          ademReference: text(80),
+          ademUntil: { type: Date, default: null },
+          permitType: text(120),
+          permitNumber: text(80),
+          permitExpiresOn: { type: Date, default: null },
+        },
+        { _id: false }
+      ),
+      default: () => ({}),
+    },
+    /** Weekly working hours of the person; null = the company's working time (Settings → Planning). */
+    schedule: {
+      type: [new mongoose.Schema({ day: { type: Number, required: true, min: 1, max: 7 }, start: { type: String, required: true }, end: { type: String, required: true }, breakMinutes: { type: Number, default: 0, min: 0, max: 600 } }, { _id: false })],
+      default: null,
+    },
+    /** Days of leave per year, with what was carried over from the year before. */
+    leaveRights: {
+      type: [new mongoose.Schema({ year: { type: Number, required: true }, days: { type: Number, required: true, min: 0, max: 366 }, carryOver: { type: Number, default: 0, min: 0, max: 366 } }, { _id: false })],
+      default: [],
+    },
     /** Reminders already sent for the current dates (cleared when the date changes). */
+    permitNotifiedAt: { type: Date, default: null },
+    ademNotifiedAt: { type: Date, default: null },
     trialNotifiedAt: { type: Date, default: null },
     contractNotifiedAt: { type: Date, default: null },
     leftAt: { type: Date, default: null },

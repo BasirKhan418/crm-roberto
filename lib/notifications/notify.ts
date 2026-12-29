@@ -37,7 +37,7 @@ export type ConstructionNotificationType = Extract<
   | "tender_deadline" | "company_document_expiry" | "client_report_due" | "progress_overrun" | "retention_release_due" | "bank_guarantee_expiry"
   | "stock_below_threshold" | "materials_arrived"
   // Human resources
-  | "hr_deadline" | "hr_profile_updated" | "hr_document_submitted" | "hr_accident_reported"
+  | "hr_deadline" | "hr_profile_updated" | "hr_document_submitted" | "hr_accident_reported" | "hr_document_shared" | "hr_expense_submitted"
 >;
 
 export type NotifyRecipient = { _id: ObjectIdT; name?: string | null; email?: string | null; locale?: string | null; notificationPrefs?: { push?: boolean; email?: boolean; sms?: boolean } | null };

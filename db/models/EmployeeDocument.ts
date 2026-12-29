@@ -16,6 +16,8 @@ const EmployeeDocumentSchema = new mongoose.Schema(
     employeeId: { type: ObjectId, ref: "Employee", required: true },
     name: { type: String, required: true, trim: true, maxlength: 200 },
     category: { type: String, enum: HR_DOCUMENT_CATEGORIES, default: "other" },
+    /** Payslips: the month it is for (YYYY-MM). */
+    period: { type: String, default: null, maxlength: 7 },
     confidential: { type: Boolean, default: false },
     visibleToEmployee: { type: Boolean, default: false },
     submittedByEmployee: { type: Boolean, default: false },

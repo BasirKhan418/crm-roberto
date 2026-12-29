@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { fileMimeType, putWithProgress } from '@/components/documents/DocumentUploadPanel';
 import { DeleteButton } from '@/components/hr/DeleteButton';
 import { HrFormPanel } from '@/components/hr/HrFormPanel';
-import { Empty, hrText, Pill, Section, type Locale } from '@/components/hr/shared';
+import { Empty, formatMonth, hrText, Pill, Section, type Locale } from '@/components/hr/shared';
 import { Button } from '@/components/ui/button';
 import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { formatFileSize } from '@/lib/documents/format';
@@ -106,7 +106,7 @@ export function HrDocuments({ base, documents, can, confidential, self = false, 
               <div className="min-w-0 flex-1 space-y-1">
                 <p className="truncate font-medium">{doc.name}</p>
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                  <span>{t(`documentCategories.${doc.category}`)}</span>
+                  <span>{doc.period ? t('payslips.period', { month: formatMonth(locale, doc.period) }) : t(`documentCategories.${doc.category}`)}</span>
                   <span>{formatFileSize(locale, doc.size)}</span>
                   {!self && doc.confidential ? <Pill tone="amber">{t('documents.confidential')}</Pill> : null}
                   {!self && doc.visibleToEmployee ? <Pill tone="blue">{t('documents.visible')}</Pill> : null}

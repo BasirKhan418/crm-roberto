@@ -197,6 +197,7 @@ export async function GET(request: NextRequest) {
             "checklists",
             "hr",
             "hrConfidential",
+            "hrTime",
         ];
 
         const [modulePermissionEntries, terminology] = await Promise.all([

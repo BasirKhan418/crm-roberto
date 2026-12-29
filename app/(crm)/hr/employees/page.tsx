@@ -59,7 +59,7 @@ function EmployeesContent() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h1 className="font-heading text-2xl font-bold tracking-tight">{title}</h1>
           <div className="flex flex-wrap items-center gap-2">
-            <HrNav current="employees" t={t} />
+            <HrNav current="employees" t={t} can={can} />
             {can('hr', 'create') ? (
               <Button className="min-h-11 sm:min-h-9" onClick={() => setCreating(true)} data-testid="hr-employee-add">
                 <PlusIcon className="size-4" aria-hidden />

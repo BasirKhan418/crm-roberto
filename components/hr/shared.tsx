@@ -83,11 +83,18 @@ export function Initials({ name, className }: { name: string; className?: string
   );
 }
 
-/** Dashboard | Employees. */
-export function HrNav({ current, t }: { current: 'dashboard' | 'employees'; t: HrText }) {
+type HrPage = 'dashboard' | 'employees' | 'time' | 'payslips';
+/** The HR pages this person may open; nothing when there is only one. */
+export function HrNav({ current, t, can }: { current: HrPage; t: HrText; can: (moduleKey: 'hr' | 'hrConfidential' | 'hrTime', action: 'view' | 'edit') => boolean }) {
+  const pages: Array<[HrPage, string]> = [
+    ...(can('hr', 'view') ? ([['dashboard', '/hr'], ['employees', '/hr/employees']] as Array<[HrPage, string]>) : []),
+    ...(can('hrTime', 'view') ? ([['time', '/hr/time']] as Array<[HrPage, string]>) : []),
+    ...(can('hr', 'edit') && can('hrConfidential', 'edit') ? ([['payslips', '/hr/payslips']] as Array<[HrPage, string]>) : []),
+  ];
+  if (pages.length < 2) return null;
   return (
-    <nav className="flex gap-1.5" aria-label={t('title')}>
-      {([['dashboard', '/hr'], ['employees', '/hr/employees']] as const).map(([key, href]) => (
+    <nav className="flex flex-wrap gap-1.5" aria-label={t('title')}>
+      {pages.map(([key, href]) => (
         <Link
           key={key}
           href={href}
@@ -99,5 +106,20 @@ export function HrNav({ current, t }: { current: 'dashboard' | 'employees'; t: H
         </Link>
       ))}
     </nav>
+  );
+}
+
+export const formatEuros = (locale: Locale, cents: number) => new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { style: 'currency', currency: 'EUR' }).format(cents / 100);
+/** « 2026-12 » → « December 2026 ». */
+export const formatMonth = (locale: Locale, month: string) => new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`));
+export const formatDays = (locale: Locale, days: number) => new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { maximumFractionDigits: 1 }).format(days);
+
+/** A figure with its label (hours, days of leave). */
+export function Figure({ label, value, tone, testId }: { label: string; value: string; tone?: 'amber' | 'red'; testId?: string }) {
+  return (
+    <div className="min-w-0 rounded-xl border bg-background px-3 py-2" data-testid={testId}>
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className={cn('text-lg font-semibold tabular-nums', tone === 'amber' && 'text-amber-700 dark:text-amber-400', tone === 'red' && 'text-red-700 dark:text-red-400')}>{value}</p>
+    </div>
   );
 }

@@ -6,6 +6,7 @@ import { Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
+import { RecordPicker } from '@/components/contacts/RecordPicker';
 import { hrText, type Locale } from '@/components/hr/shared';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -21,7 +22,9 @@ export type FormValues = Record<string, FormValue>;
 export type HrField = {
   name: string;
   label: string;
-  type?: 'text' | 'date' | 'time' | 'number' | 'email' | 'tel' | 'textarea' | 'select' | 'checkbox' | 'multi';
+  type?: 'text' | 'date' | 'time' | 'number' | 'email' | 'tel' | 'textarea' | 'select' | 'checkbox' | 'multi' | 'project';
+  /** `project`: the chosen project, already named on the screen. */
+  current?: { _id: string; name: string } | null;
   options?: ReadonlyArray<{ value: string; label: string }>;
   required?: boolean;
   hint?: string;
@@ -120,6 +123,7 @@ export function HrFormPanel<T>({
         </select>
       );
     }
+    if (field.type === 'project') return <RecordPicker id={id} source="project" value={String(value ?? '')} onChange={(next) => set(field.name, next)} current={field.current} noneLabel={field.placeholder} invalid={Boolean(errors[field.name])} testId={id} />;
     if (field.type === 'multi') {
       const chosen = Array.isArray(value) ? value : [];
       return (
@@ -135,7 +139,7 @@ export function HrFormPanel<T>({
         </div>
       );
     }
-    return <Input {...shared} type={field.type ?? 'text'} inputMode={field.type === 'number' ? 'decimal' : undefined} value={String(value ?? '')} maxLength={field.maxLength} placeholder={field.placeholder} autoComplete="off" onChange={(event) => set(field.name, event.target.value)} />;
+    return <Input {...shared} type={field.type === 'number' ? 'text' : (field.type ?? 'text')} inputMode={field.type === 'number' ? 'decimal' : undefined} value={String(value ?? '')} maxLength={field.maxLength} placeholder={field.placeholder} autoComplete="off" onChange={(event) => set(field.name, event.target.value)} />;
   };
 
   return (

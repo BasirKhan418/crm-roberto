@@ -67,3 +67,35 @@ export function splitName(name: string): { firstName: string; lastName: string }
   if (parts.length <= 1) return { firstName: parts[0] ?? "", lastName: "" };
   return { firstName: parts[0], lastName: parts.slice(1).join(" ") };
 }
+
+// ── second part (Roberto's full list of 29 Dec 2026): pay, administrative data, working time, leave rights ──
+
+/** Luxembourg tax classes. */
+export const TAX_CLASSES = ["1", "1a", "2"] as const;
+export const MARITAL_STATUSES = ["single", "married", "partnership", "divorced", "widowed"] as const;
+/** ADEM: employment measures and aids a contract can depend on (CAE, CIE, hiring aid, redeployment). */
+export const ADEM_MEASURES = ["cae", "cie", "hiring_aid", "redeployment", "other"] as const;
+
+export const PAY_KINDS = ["salary", "bonus", "benefit"] as const;
+export type PayKind = (typeof PAY_KINDS)[number];
+export const PAY_PERIODS = ["hour", "month", "year", "once"] as const;
+export type PayPeriod = (typeof PAY_PERIODS)[number];
+
+export const SHIFT_STATUSES = ["open", "submitted", "approved"] as const;
+export type ShiftStatus = (typeof SHIFT_STATUSES)[number];
+export const CLOCK_ACTIONS = ["in", "break_start", "break_end", "out"] as const;
+export type ClockAction = (typeof CLOCK_ACTIONS)[number];
+
+/** Legal yearly minimum in Luxembourg for a full year, used until HR sets the person's own right. */
+export const DEFAULT_LEAVE_DAYS = 26;
+export const DEFAULT_BREAK_MINUTES = 30;
+/** A longer working time is probably a forgotten clock-out: shown « to check ». */
+export const SHIFT_CHECK_MINUTES = 12 * 60;
+export const TIME_RANGE_MAX_DAYS = 62;
+export const PERMIT_LEAD_DAYS = 60;
+export const ADEM_LEAD_DAYS = 45;
+
+/** The pay in force on `today`: the latest salary that has started (and has not ended). */
+export function currentSalary<T extends { kind: string; startsOn: string; endsOn: string | null }>(rows: readonly T[], today: string): T | null {
+  return rows.filter((row) => row.kind === "salary" && row.startsOn <= today && (!row.endsOn || row.endsOn >= today)).sort((a, b) => b.startsOn.localeCompare(a.startsOn))[0] ?? null;
+}

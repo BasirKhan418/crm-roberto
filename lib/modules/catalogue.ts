@@ -53,7 +53,7 @@ const CATALOGUE_ROWS: Array<Omit<CatalogueModule, "sortOrder">> = [
   { key: "advancedRoles", category: "addon", moduleKeys: [], dependsOn: [], name: { en: "Advanced roles", fr: "Rôles avancés" }, description: { en: "Custom role matrix per company.", fr: "Matrice des rôles personnalisée." } },
   { key: "customFields", category: "addon", moduleKeys: ["customFields"], dependsOn: [], name: { en: "Custom fields", fr: "Champs personnalisés" }, description: { en: "Your own fields on records.", fr: "Vos propres champs sur les fiches." } },
   { key: "workflows", category: "addon", moduleKeys: ["workflows"], dependsOn: [], name: { en: "Workflows", fr: "Workflows" }, description: { en: "Steps, transitions and automations.", fr: "Étapes, transitions et automatisations." } },
-  { key: "businessCenter", category: "addon", moduleKeys: ["projects", "tasks", "calendar", "documents", "projectFinancials", "planning", "absences", "hr", "hrConfidential"], dependsOn: [], name: { en: "Business Center", fr: "Business Center" }, description: { en: "Projects, tasks, calendar, planning, absences, human resources and documents.", fr: "Projets, tâches, calendrier, planning, absences, ressources humaines et documents." } },
+  { key: "businessCenter", category: "addon", moduleKeys: ["projects", "tasks", "calendar", "documents", "projectFinancials", "planning", "absences", "hr", "hrConfidential", "hrTime"], dependsOn: [], name: { en: "Business Center", fr: "Business Center" }, description: { en: "Projects, tasks, calendar, planning, absences, human resources and documents.", fr: "Projets, tâches, calendrier, planning, absences, ressources humaines et documents." } },
   {
     key: "construction",
     category: "premium",

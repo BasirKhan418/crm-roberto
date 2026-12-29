@@ -32,6 +32,13 @@ describe("HR permissions", () => {
     }
   });
 
+  it("open the working hours to the managers too, without the employee files", () => {
+    for (const role of APP_ROLES) expect(hasModuleActionAccess({ role, moduleKey: "hrTime", action: "manage" }), role).toBe(["administrator", "super_admin", "manager"].includes(role));
+    expect(canAccessCrmPath("/hr/time", "manager", null, { businessCenter: true })).toBe(true);
+    expect(canAccessCrmPath("/hr/employees", "manager", null, { businessCenter: true })).toBe(false);
+    expect(canAccessCrmPath("/hr/time", "technician", null, { businessCenter: true })).toBe(false);
+  });
+
   it("open /hr with hr:view and /my-hr to every member, in every sector", () => {
     expect(canAccessCrmPath("/hr/employees", "administrator", null, { businessCenter: true, construction: false })).toBe(true);
     expect(canAccessCrmPath("/hr", "manager", null, { businessCenter: true })).toBe(false);
@@ -121,10 +128,10 @@ describe("HR texts", () => {
   });
 
   it("cover every value of the lists, and use a namespace of their own", () => {
-    const groups: Record<string, readonly string[]> = { contractTypes: C.CONTRACT_TYPES, credentialKinds: C.CREDENTIAL_KINDS, credentialStatuses: C.CREDENTIAL_STATUSES, visitKinds: C.VISIT_KINDS, visitStatuses: C.VISIT_STATUSES, outcomes: C.VISIT_OUTCOMES, severities: C.ACCIDENT_SEVERITIES, accidentStatuses: C.ACCIDENT_STATUSES, documentCategories: C.HR_DOCUMENT_CATEGORIES, languages: C.LANGUAGE_CODES, levels: C.LANGUAGE_LEVELS };
+    const groups: Record<string, readonly string[]> = { contractTypes: C.CONTRACT_TYPES, credentialKinds: C.CREDENTIAL_KINDS, credentialStatuses: C.CREDENTIAL_STATUSES, visitKinds: C.VISIT_KINDS, visitStatuses: C.VISIT_STATUSES, outcomes: C.VISIT_OUTCOMES, severities: C.ACCIDENT_SEVERITIES, accidentStatuses: C.ACCIDENT_STATUSES, documentCategories: C.HR_DOCUMENT_CATEGORIES, languages: C.LANGUAGE_CODES, levels: C.LANGUAGE_LEVELS, payKinds: C.PAY_KINDS, payPeriods: C.PAY_PERIODS, taxClasses: C.TAX_CLASSES, maritalStatuses: C.MARITAL_STATUSES, ademMeasures: C.ADEM_MEASURES, shiftStatuses: C.SHIFT_STATUSES, claimStatuses: ["submitted", "approved", "reimbursed", "closed"] };
     for (const [group, values] of Object.entries(groups)) for (const value of values) expect(en.has(`hr.${group}.${value}`), `${group}.${value}`).toBe(true);
-    for (const kind of ["credential", "visit", "next_visit", "trial_end", "contract_end"]) expect(en.has(`hr.notification.${kind}Title`), kind).toBe(true);
-    for (const type of ["hr_deadline", "hr_profile_updated", "hr_document_submitted", "hr_accident_reported"]) {
+    for (const kind of ["credential", "visit", "next_visit", "trial_end", "contract_end", "permit", "adem_end"]) expect(en.has(`hr.notification.${kind}Title`), kind).toBe(true);
+    for (const type of ["hr_deadline", "hr_profile_updated", "hr_document_submitted", "hr_accident_reported", "hr_document_shared", "hr_expense_submitted"]) {
       for (const locale of ["en", "fr"] as const) expect(JSON.stringify(readFileSync(path.join(process.cwd(), "lib/i18n/messages.ts"), "utf8").match(new RegExp(`${type}: `, "g"))), locale).toBe(JSON.stringify([`${type}: `, `${type}: `]));
     }
     expect(translate("fr", "hr.title")).toBe("Ressources humaines");
@@ -132,14 +139,14 @@ describe("HR texts", () => {
   });
 
   it("every text used by the code exists", () => {
-    const files = ["components/hr/EmployeeForm.tsx", "components/hr/HrDocuments.tsx", "components/hr/HrFormPanel.tsx", "components/hr/HrOverview.tsx", "components/hr/HrPeople.tsx", "components/hr/HrRecords.tsx", "components/hr/DeleteButton.tsx", "components/hr/shared.tsx", "app/(crm)/hr/page.tsx", "app/(crm)/hr/employees/page.tsx", "app/(crm)/hr/employees/[id]/page.tsx", "app/(crm)/my-hr/page.tsx"];
+    const files = ["components/hr/EmployeeForm.tsx", "components/hr/HrDocuments.tsx", "components/hr/HrFormPanel.tsx", "components/hr/HrOverview.tsx", "components/hr/HrPeople.tsx", "components/hr/HrRecords.tsx", "components/hr/DeleteButton.tsx", "components/hr/shared.tsx", "app/(crm)/hr/page.tsx", "app/(crm)/hr/employees/page.tsx", "app/(crm)/hr/employees/[id]/page.tsx", "app/(crm)/my-hr/page.tsx", "components/hr/HrTime.tsx", "components/hr/HrPay.tsx", "app/(crm)/hr/time/page.tsx", "app/(crm)/hr/payslips/page.tsx"];
     const missing: string[] = [];
     for (const file of files) {
       const source = readFileSync(path.join(process.cwd(), file), "utf8");
       for (const match of source.matchAll(/\bt\('([\w.]+)'/g)) if (!en.has(`hr.${match[1]}`)) missing.push(`${file}: ${match[1]}`);
       for (const match of source.matchAll(/\bf\('(\w+)'\)/g)) if (!en.has(`hr.form.${match[1]}`)) missing.push(`${file}: form.${match[1]}`);
     }
-    for (const file of ["hr-employee", "hr-records", "hr-documents"]) {
+    for (const file of ["hr-employee", "hr-records", "hr-documents", "hr-time", "hr-expenses"]) {
       const source = readFileSync(path.join(process.cwd(), `db/repository/${file}.ts`), "utf8");
       for (const match of source.matchAll(/hrFail\(\d+, "(\w+)"/g)) if (!en.has(`hr.errors.${match[1]}`)) missing.push(`${file}: errors.${match[1]}`);
     }
