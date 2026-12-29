@@ -555,6 +555,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/send/prefill": "company",
   "/api/public/mail-open/[token]": "public-token",
   "/api/public/amendment/[token]": "public-token",
+  "/api/public/amendment/[token]/pdf": "public-token",
   "/api/public/amendment/[token]/accept": "public-token",
   "/api/public/amendment/[token]/refuse": "public-token",
   // end M07/B4

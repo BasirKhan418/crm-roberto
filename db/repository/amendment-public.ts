@@ -71,6 +71,8 @@ const notFound = (): PublicFailure => ({ success: false, status: 404, message: c
 
 type ProjectRow = { _id: ObjectIdT; companyId: ObjectIdT; number?: string | null; name?: string | null; clientId?: ObjectIdT | null; supervisorId?: ObjectIdT | null };
 export type PublicContext = {
+  /** The raw token of the link (never stored): the address of the PDF route. */
+  token: string;
   amendment: AmendmentRow;
   tokenHash: string;
   company: { _id: ObjectIdT; name: string; featureFlags: CompanyFeatureFlags };
@@ -105,7 +107,7 @@ export async function resolvePublicAmendment(token: string): Promise<PublicConte
     .select("_id companyId number name clientId supervisorId")
     .lean<ProjectRow | null>();
   if (!project) return null;
-  return { amendment, tokenHash, company: { _id: company._id, name: company.name ?? "", featureFlags }, project };
+  return { token, amendment, tokenHash, company: { _id: company._id, name: company.name ?? "", featureFlags }, project };
 }
 
 function stateFailure(state: Exclude<PublicAmendmentState, "open">, companyName: string): PublicFailure {
@@ -153,13 +155,14 @@ async function companyBranding(companyId: ObjectIdT, userId: ObjectIdT, fallback
   };
 }
 
-async function publicPayload(context: PublicContext, amendment: AmendmentRow): Promise<PublicAmendmentPayload> {
-  const accepted = amendment.status === "accepted";
-  const pdfKey = accepted && amendment.signedPdfStorageKey ? amendment.signedPdfStorageKey : amendment.pdfStorageKey;
+/** The PDF the customer reads: the signed copy once accepted, else the one that was sent. */
+function pdfFileOf(amendment: AmendmentRow): { key: string; fileName: string } | null {
   const base = amendment.number || "amendment";
-  const pdfUrl = pdfKey
-    ? await getStorageDriver().presignGet({ key: pdfKey, expiresIn: PUBLIC_PDF_URL_SECONDS, disposition: "inline", downloadFileName: accepted && amendment.signedPdfStorageKey ? `${base}-signed.pdf` : `${base}.pdf`, contentType: "application/pdf" })
-    : null;
+  if (amendment.status === "accepted" && amendment.signedPdfStorageKey) return { key: amendment.signedPdfStorageKey, fileName: `${base}-signed.pdf` };
+  return amendment.pdfStorageKey ? { key: amendment.pdfStorageKey, fileName: `${base}.pdf` } : null;
+}
+
+async function publicPayload(context: PublicContext, amendment: AmendmentRow): Promise<PublicAmendmentPayload> {
   return {
     state: amendment.status === "accepted" ? "accepted" : amendment.status === "refused" ? "refused" : "open",
     garage: await usesVehiclesCompany(context.company._id),
@@ -190,7 +193,8 @@ async function publicPayload(context: PublicContext, amendment: AmendmentRow): P
       contractTotalsAfter: { exclTax: amendment.contractTotalsAfter?.exclTax ?? null, inclTax: amendment.contractTotalsAfter?.inclTax ?? null },
       decision: { decision: amendment.signing?.decision ?? null, signerName: amendment.signing?.signerName ?? null, signedAt: amendment.signing?.signedAt ? new Date(amendment.signing.signedAt).toISOString() : null },
     },
-    pdfUrl,
+    // A route of ours, signed when it is opened: a storage link in the page stopped working after 5 minutes.
+    pdfUrl: pdfFileOf(amendment) ? `/api/public/amendment/${encodeURIComponent(context.token)}/pdf` : null,
     photoUrls: await Promise.all(
       (await reportPhotoKeys(amendment.companyId, amendment.projectId, amendment.reportMediaIds)).slice(0, 6).map((key) => getStorageDriver().presignGet({ key, expiresIn: PUBLIC_PDF_URL_SECONDS, disposition: "inline", downloadFileName: "photo.jpg", contentType: "image/jpeg" }))
     ),
@@ -206,6 +210,17 @@ export async function getPublicAmendment(token: string, now: Date = new Date()):
   // Client spec 21 Dec 2026 §1.3 (G3): the main recipient opened the signing link (send history).
   await recordMainRecipientOpen(context.amendment.companyId, "amendment", context.amendment._id).catch(() => undefined);
   return { success: true, data: await publicPayload(context, context.amendment) };
+}
+
+/** A fresh storage link (≤ 300 s) to the PDF, made when the customer opens it. Client report 29 Dec 2026. */
+export async function getPublicAmendmentPdfUrl(token: string, now: Date = new Date()): Promise<{ success: true; url: string } | PublicFailure> {
+  const context = await resolvePublicAmendment(token);
+  if (!context) return notFound();
+  const state = publicAmendmentState(context.amendment, now);
+  if (state === "expired" || state === "cancelled") return stateFailure(state, context.company.name);
+  const file = pdfFileOf(context.amendment);
+  if (!file) return notFound();
+  return { success: true, url: await getStorageDriver().presignGet({ key: file.key, expiresIn: PUBLIC_PDF_URL_SECONDS, disposition: "inline", downloadFileName: file.fileName, contentType: "application/pdf" }) };
 }
 
 // ── decisions ────────────────────────────────────────────────────────────────

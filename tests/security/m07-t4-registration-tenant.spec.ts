@@ -52,6 +52,7 @@ const M07_ROUTES: Record<string, Declared> = {
   "/api/projects/[id]/amendments/[amendmentId]/invoice": { kind: "company", gate: AMEND, handlers: { POST: g("invoices", "create", false) } },
   "/api/projects/[id]/amendments/[amendmentId]/pdf": { kind: "company", gate: AMEND, handlers: { GET: g("amendments", "view") } },
   "/api/public/amendment/[token]": { kind: "public-token", limiter: "amendmentTokenRateLimited", methods: ["GET"] },
+  "/api/public/amendment/[token]/pdf": { kind: "public-token", limiter: "amendmentTokenRateLimited", methods: ["GET"] },
   "/api/public/amendment/[token]/accept": { kind: "public-token", limiter: "amendmentTokenRateLimited", methods: ["POST"] },
   "/api/public/amendment/[token]/refuse": { kind: "public-token", limiter: "amendmentTokenRateLimited", methods: ["POST"] },
   // B5 billing + F3 credit-note preview

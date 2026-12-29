@@ -13,6 +13,7 @@
 import { createHash } from "crypto";
 
 import mongoose from "mongoose";
+import { NextRequest } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Amendment from "@/db/models/Amendment";
@@ -56,6 +57,7 @@ import { POST as cancelRoute } from "@/app/api/projects/[id]/amendments/[amendme
 import { POST as reopenRoute } from "@/app/api/projects/[id]/amendments/[amendmentId]/reopen/route";
 import { GET as pdfRoute } from "@/app/api/projects/[id]/amendments/[amendmentId]/pdf/route";
 import { GET as publicGetRoute } from "@/app/api/public/amendment/[token]/route";
+import { GET as publicPdfRoute } from "@/app/api/public/amendment/[token]/pdf/route";
 import { POST as publicAcceptRoute } from "@/app/api/public/amendment/[token]/accept/route";
 import { POST as publicRefuseRoute } from "@/app/api/public/amendment/[token]/refuse/route";
 import { GET as timelineRoute } from "@/app/api/projects/[id]/timeline/route";
@@ -345,14 +347,19 @@ describe("public link and acceptance", () => {
     expect(response.status, response.text).toBe(200);
     expect(response.body).toMatchObject({ state: "open", project: { number: "PRJ-A-1", name: "Résidence Test" }, amendment: { number: `AVN-${year}-001`, title: "Extra drainage", status: "sent", totals: { netExclTax: 120000, vat: 20400, netInclTax: 140400 } } });
     expect(response.body.company.name).toBe("Alpha Construction SARL");
-    expect(response.body.pdfUrl).toMatch(/expires=(\d+)/);
-    const expires = Number(/expires=(\d+)/.exec(response.body.pdfUrl)![1]);
+    // Client report 29 Dec 2026: the page holds an address of ours; the storage link is made at the click, each time.
+    expect(response.body.pdfUrl).toBe(`/api/public/amendment/${token}/pdf`);
+    const openPdf = async (value: string) => publicPdfRoute(new NextRequest(`http://localhost/api/public/amendment/${value}/pdf`), { params: Promise.resolve({ token: value }) });
+    const opened = await openPdf(token);
+    expect(opened.status).toBe(302);
+    expect((await openPdf("x".repeat(43))).status).toBe(404);
+    const expires = Number(/expires=(\d+)/.exec(opened.headers.get("location") ?? "")![1]);
     expect(expires - Math.floor(Date.now() / 1000)).toBeLessThanOrEqual(300);
     const keys = allKeys(response.body);
     for (const key of ["companyId", "createdBy", "reportedBy", "suggestedLines", "workItemId", "sentTo", "tokenHash", "pdfStorageKey", "signatureStorageKey", "_id", "ip", "userAgent"]) expect(keys.has(key), key).toBe(false);
     expect(response.text).not.toContain(W.manager.email);
-    // Only the presigned URL itself names the object (like every presigned S3 URL); nothing else carries a key.
-    expect(JSON.stringify({ ...response.body, pdfUrl: null })).not.toContain("companies/");
+    // No storage key anywhere in the page.
+    expect(response.text).not.toContain("companies/");
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
