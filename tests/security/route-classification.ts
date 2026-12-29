@@ -388,6 +388,10 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/fleet/[id]/documents/[documentId]": "company",
   "/api/fleet/[id]/documents/[documentId]/download": "company",
   "/api/fleet/[id]/documents/upload-url": "company",
+  // Client report 29 Dec 2026: files missing from the storage.
+  "/api/settings/files": "company",
+  "/api/settings/files/upload-url": "company",
+  "/api/settings/files/restore": "company",
   // Human resources (client request 29 Dec 2026).
   "/api/hr/dashboard": "company",
   "/api/hr/members": "company",

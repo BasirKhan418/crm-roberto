@@ -1123,9 +1123,17 @@ export async function emailOrder(params: {
 }
 
 /** GET …/pdf: the stored PDF key of a visible order (never returned to the client), or null → 404. */
-export async function findPurchaseOrderPdf(companyId: IdLike, actor: Pick<PurchaseOrderActor, "projectIds">, id: string): Promise<{ companyId: ObjectIdT; key: string; fileName: string } | null> {
+export async function findPurchaseOrderPdf(companyId: IdLike, actor: PurchaseOrderActor, id: string, scope: TenantScope): Promise<{ companyId: ObjectIdT; key: string; fileName: string } | null> {
   const row = await findPurchaseOrder(companyId, actor, id);
   if (!row?.pdfStorageKey) return null;
+  // Client report 29 Dec 2026: the PDF is drawn from the order, so a missing one is drawn again under the same key.
+  if (!(await getStorageDriver().exists(row.pdfStorageKey))) {
+    const supplier = await Supplier.findOne(scopedFilter(scope, "user", { _id: row.supplierId }))
+      .select("_id fullName companyName contactName email phone streetNumber streetName address postalCode city country vatNumber")
+      .lean<SupplierRow | null>();
+    const pdf = await renderOrderPdf({ companyId: row.companyId, scope, actorId: actor.userId, order: row, supplier, locale: await companyLocale(row.companyId) });
+    await getStorageDriver().putObject({ key: row.pdfStorageKey, body: pdf, contentType: "application/pdf" });
+  }
   return { companyId: row.companyId, key: row.pdfStorageKey, fileName: `${row.number}.pdf` };
 }
 

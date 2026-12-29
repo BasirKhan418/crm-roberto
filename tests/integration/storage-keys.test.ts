@@ -5,7 +5,7 @@ import mongoose from "mongoose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { authorizeFileDownload, MAX_DOWNLOAD_URL_SECONDS } from "@/lib/storage/authorize-file";
-import { buildContentDisposition } from "@/lib/storage/driver";
+import { buildContentDisposition, getStorageDriver } from "@/lib/storage/driver";
 import {
   buildCompanyStorageKey,
   isCompanyStorageKey,
@@ -153,7 +153,14 @@ describe("authorizeFileDownload", () => {
     }
   });
 
+  it("answers 404 « file_missing » when the storage does not have the file (never a dead link)", async () => {
+    const result = await authorizeFileDownload({ companyId: companyA, fileRecord: { companyId: companyA }, key: storageKey.replace(".pdf", "-lost.pdf") });
+    expect([result.ok, result.response.status]).toEqual([false, 404]);
+    expect(await result.response.json()).toMatchObject({ code: "file_missing" });
+  });
+
   it("redirects to a presigned URL that expires in at most 300 s", async () => {
+    await getStorageDriver().putObject({ key: storageKey, body: "%PDF-1.4", contentType: "application/pdf" });
     const before = Math.floor(Date.now() / 1000);
     const result = await authorizeFileDownload({
       companyId: companyA,
@@ -172,6 +179,7 @@ describe("authorizeFileDownload", () => {
     expect(expires - before).toBeLessThanOrEqual(300);
     expect(expires - before).toBeGreaterThan(0);
     expect(decodeURIComponent(location.pathname)).toContain(storageKey);
+    await getStorageDriver().deleteObject(storageKey);
   });
 });
 

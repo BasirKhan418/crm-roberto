@@ -64,6 +64,9 @@ export const UPLOAD_LIMITS: Record<StorageArea, UploadLimit> = {
   garage: { allowedContentTypes: ["application/pdf", "image/png"], maxBytes: 40 * 1024 * 1024 },
   // Human resources (29 Dec 2026): employee files (private; downloads through /api/hr/… only, never the documents module).
   hr: { allowedContentTypes: [...IMAGE_TYPES, "application/pdf", ...OFFICE_TYPES], maxBytes: DEFAULT_MAX_UPLOAD_BYTES },
+  // Client report 29 Dec 2026: originals put back in Settings → Files, any type a module accepts. Working copies: deleted
+  // once recognised, never served from here.
+  restore: { allowedContentTypes: [...new Set<string>([...IMAGE_TYPES, "image/svg+xml", "image/heif", "application/pdf", ...OFFICE_TYPES, "application/zip", "image/vnd.dwg", "application/acad", "application/dxf", "message/rfc822", "application/vnd.ms-outlook", ...TENDER_ALLOWED_MIME_TYPES, ...MEDIA_ALLOWED_MIME_TYPES, ...CHAT_ALLOWED_MIME_TYPES])], maxBytes: MEDIA_MAX_UPLOAD_BYTES },
   // Support requests: screenshots attached to the email sent to FEEDBACK_NOTIFY_EMAILS (private).
   feedback: { allowedContentTypes: ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"], maxBytes: 10 * 1024 * 1024 },
 };

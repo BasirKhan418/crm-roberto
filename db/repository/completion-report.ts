@@ -52,6 +52,7 @@ import { recordSecurityEvent } from "@/lib/security/security-event";
 import { resolveVehicleLink } from "@/db/repository/vehicle";
 import { parseSignatureDataUrl } from "@/lib/signing/signature-image";
 import { getStorageDriver } from "@/lib/storage/driver";
+import { StoredFileMissingError } from "@/lib/storage/missing-file";
 import { scopedFilter } from "@/lib/tenant";
 import { withDisplayNumbers } from "@/lib/work-items/display-numbers";
 import { advanceProjectStep } from "@/db/repository/project-auto-step";
@@ -980,6 +981,8 @@ export async function verifiedSignedPdf(params: { companyId: ObjectIdT; projectI
   if (!row) return NOT_FOUND();
   if (row.status !== "signed" && !(row.status === "superseded" && row.pdfSha256)) return fail(409, "completion.notSigned");
   if (!row.pdfStorageKey || !row.pdfSha256) return fail(409, "completion.pdfPending");
+  // Client report 29 Dec 2026: absent is not altered — no security event, a clear message.
+  if (!(await getStorageDriver().exists(row.pdfStorageKey))) throw new StoredFileMissingError(row.pdfStorageKey);
   let actual: string | null = null;
   try {
     const stream = await getStorageDriver().getObjectStream(row.pdfStorageKey);
@@ -1093,8 +1096,10 @@ export async function publicCompletionView(ctx: PublicCompletionContext, token: 
 /** Presigned GET (300 s) of the unsigned preview the customer reads (the caller checked the link is usable). */
 export async function publicPreviewUrl(ctx: PublicCompletionContext): Promise<string> {
   const { report } = ctx;
+  const key = completionStorageKey({ companyId: report.companyId, projectId: report.projectId, reportId: report._id, file: "preview.pdf" });
+  if (!(await getStorageDriver().exists(key))) throw new StoredFileMissingError(key);
   return getStorageDriver().presignGet({
-    key: completionStorageKey({ companyId: report.companyId, projectId: report.projectId, reportId: report._id, file: "preview.pdf" }),
+    key,
     expiresIn: 300,
     downloadFileName: await completionFileName(report.companyId, report.version),
     disposition: "inline",

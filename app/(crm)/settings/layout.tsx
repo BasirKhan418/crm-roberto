@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BellIcon, BellRingIcon, CalendarRangeIcon, CarFrontIcon, ChevronLeftIcon, ChevronRightIcon, BlocksIcon, ClipboardCheckIcon, CreditCardIcon, FileTextIcon, HashIcon, LayoutGridIcon, ListPlusIcon, ReceiptTextIcon, ShieldCheckIcon, SparklesIcon, UsersIcon, WorkflowIcon, WrenchIcon } from 'lucide-react';
+import { BellIcon, BellRingIcon, CalendarRangeIcon, CarFrontIcon, ChevronLeftIcon, ChevronRightIcon, BlocksIcon, ClipboardCheckIcon, CreditCardIcon, FileCheckIcon, FileTextIcon, HashIcon, LayoutGridIcon, ListPlusIcon, ReceiptTextIcon, ShieldCheckIcon, SparklesIcon, UsersIcon, WorkflowIcon, WrenchIcon } from 'lucide-react';
 
 import CrmShell from '@/components/crm-shell';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -16,7 +16,7 @@ import { canAccessCrmPath, canManageRoleMatrix, getDefaultCrmLandingPath, getSet
 import { cn } from '@/lib/utils';
 
 type SettingsNavItem = {
-  key: 'overview' | 'planning' | 'reminders' | 'stripe' | 'users' | 'expenses' | 'roles' | 'customFields' | 'numbering' | 'workflows' | 'companyDefaults' | 'siteReminders' | 'checklists' | 'maintenance' | 'workshop' | 'modules' | 'subscription';
+  key: 'overview' | 'planning' | 'reminders' | 'stripe' | 'users' | 'expenses' | 'roles' | 'customFields' | 'numbering' | 'workflows' | 'companyDefaults' | 'siteReminders' | 'checklists' | 'maintenance' | 'workshop' | 'modules' | 'subscription' | 'files';
   href: string;
   icon: ReactNode;
   testId?: string;
@@ -115,6 +115,13 @@ const settingsNavItems: SettingsNavItem[] = [
     testId: 'settings-nav-workshop',
   },
   // M09/F2: modules, licence and industry template (administrators only).
+  // Client report 29 Dec 2026: files missing from the storage, and the originals put back (settings:manage).
+  {
+    key: 'files',
+    href: '/settings/files',
+    icon: <FileCheckIcon className="size-4" />,
+    testId: 'settings-nav-files',
+  },
   {
     key: 'modules',
     href: '/settings/modules',
@@ -139,6 +146,7 @@ const settingsMessages = {
     scrollRight: 'Show more settings',
     nav: {
       overview: 'Overview',
+      files: 'Files',
       reminders: 'Reminders',
       stripe: 'Payments',
       expenses: 'Expenses',
@@ -166,6 +174,7 @@ const settingsMessages = {
     scrollRight: 'Afficher plus de paramètres',
     nav: {
       overview: 'Vue d\'ensemble',
+      files: 'Fichiers',
       reminders: 'Relances',
       stripe: 'Paiements',
       expenses: 'Dépenses',
@@ -273,6 +282,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
     if (item.key === 'users') return canViewUsers;
     if (item.key === 'expenses') return canViewExpenses;
     if (item.key === 'roles') return canManageRoles;
+    if (item.key === 'files') return canAccessCrmPath(item.href, user?.role, user?.modulePermissions, user?.featureFlags);
     if (item.key === 'modules') return isAdministrator;
     if (item.key === 'subscription') return isAdministrator || Boolean(user?.trial);
     if (CONFIGURATION_KEYS.has(item.key)) return canAccessCrmPath(item.href, user?.role, user?.modulePermissions, user?.featureFlags);

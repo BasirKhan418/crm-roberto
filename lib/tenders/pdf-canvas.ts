@@ -12,7 +12,10 @@ export async function loadPdf(url: string): Promise<{ pdf: PdfDocument; sizes: P
   const pdfjs = await import('pdfjs-dist');
   pdfjs.GlobalWorkerOptions.workerSrc = PDF_WORKER_SRC;
   const response = await fetch(url, { cache: 'no-store' });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { code?: string } | null;
+    throw new Error(body?.code === 'file_missing' ? 'file_missing' : `HTTP ${response.status}`);
+  }
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(await response.arrayBuffer()), isEvalSupported: false }).promise;
   const sizes: PageSize[] = [];
   for (let page = 1; page <= pdf.numPages; page += 1) {

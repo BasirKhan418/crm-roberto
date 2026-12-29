@@ -12,6 +12,7 @@ import { v3Messages } from './v3-messages';
 import { vehicleMessages } from './vehicle-messages';
 import { garageMessages } from './garage-messages';
 import { agendaPlanningMessages } from './agenda-planning-messages';
+import { fileMessages } from './file-messages';
 import { fleetMessages } from './fleet-messages';
 import { hrMessages } from './hr-messages';
 import { etancheiteMessages } from './etancheite-messages';
@@ -896,6 +897,7 @@ const messages = {
     ...agendaPlanningMessages.en,
     ...fleetMessages.en,
     ...hrMessages.en,
+    ...fileMessages.en,
     ...etancheiteMessages.en,
     ...dailyReportMessages.en,
     ...platformMessages.en,
@@ -1773,6 +1775,7 @@ const messages = {
     ...agendaPlanningMessages.fr,
     ...fleetMessages.fr,
     ...hrMessages.fr,
+    ...fileMessages.fr,
     ...etancheiteMessages.fr,
     ...dailyReportMessages.fr,
     ...platformMessages.fr,

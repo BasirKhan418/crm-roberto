@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { createI18nKey } from "@/lib/i18n/messages";
 import { accountantExportQuerySchema, type AccountantExportQueryDTO } from "@/validators/accountant-export.schema";
 import { buildValidationError } from "@/utils/api/validation";
-import { parseFinancialPeriodSearchParams } from "@/lib/financial-periods";
+import { parseFinancialPeriodSearchParams, resolveFinancialPeriod } from "@/lib/financial-periods";
 
 /**
  * Client spec 21 Dec 2026 §4.3: `format=pdf` is accepted only where the caller allows it (the VAT summary); it comes
@@ -32,12 +33,14 @@ export function parseAccountantExportRequest(request: NextRequest, options: { al
     request.nextUrl.searchParams.has(key)
   );
 
-  return {
-    success: true,
-    data: {
-      ...parsed.data,
-      pdf,
-      period: hasPeriod ? parseFinancialPeriodSearchParams(request.nextUrl.searchParams) : null,
-    },
-  };
+  let period: ReturnType<typeof parseFinancialPeriodSearchParams> | null = null;
+  try {
+    period = hasPeriod ? parseFinancialPeriodSearchParams(request.nextUrl.searchParams) : null;
+    if (period) resolveFinancialPeriod(period);
+  } catch {
+    // An impossible period (month 13…) is a wrong request, not a server error.
+    return { success: false, response: NextResponse.json({ success: false, message: createI18nKey("time.validation.invalidRange") }, { status: 400 }) };
+  }
+
+  return { success: true, data: { ...parsed.data, pdf, period } };
 }

@@ -3,9 +3,10 @@ import { createReadStream, promises as fs } from "fs";
 import path from "path";
 import { Readable } from "stream";
 
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
+import { isNotFoundInStorage, StoredFileMissingError } from "@/lib/storage/missing-file";
 import { getS3Client } from "@/utils/s3/s3Client";
 
 /**
@@ -27,7 +28,13 @@ export type PresignGetParams = {
 export interface StorageDriver {
   readonly name: "s3" | "local";
   putObject(params: PutObjectParams): Promise<void>;
+  /** Throws StoredFileMissingError when the object is not there. */
   getObjectStream(key: string): Promise<Readable>;
+  /** False only when the storage says it does not have the object; an unreachable storage is not a missing file. */
+  exists(key: string): Promise<boolean>;
+  /** Every key that starts with `prefix`. */
+  listKeys(prefix: string): Promise<Set<string>>;
+  copyObject(from: string, to: string): Promise<void>;
   deleteObject(key: string): Promise<void>;
   presignPut(params: PresignPutParams): Promise<string>;
   presignGet(params: PresignGetParams): Promise<string>;
@@ -74,11 +81,40 @@ export function createS3StorageDriver(): StorageDriver {
       );
     },
     async getObjectStream(key) {
-      const result = await getS3Client().send(new GetObjectCommand({ Bucket: requireBucket(), Key: assertSafeKey(key) }));
+      let result;
+      try {
+        result = await getS3Client().send(new GetObjectCommand({ Bucket: requireBucket(), Key: assertSafeKey(key) }));
+      } catch (error) {
+        throw isNotFoundInStorage(error) ? new StoredFileMissingError(key) : error;
+      }
       if (!result.Body) {
         throw new Error("Object body is empty");
       }
       return result.Body as Readable;
+    },
+    async exists(key) {
+      try {
+        await getS3Client().send(new HeadObjectCommand({ Bucket: requireBucket(), Key: assertSafeKey(key) }));
+        return true;
+      } catch (error) {
+        if (isNotFoundInStorage(error)) return false;
+        console.warn("[storage] could not check a file", { error: (error as Error)?.name });
+        return true;
+      }
+    },
+    async listKeys(prefix) {
+      const keys = new Set<string>();
+      let token: string | undefined;
+      do {
+        const page = await getS3Client().send(new ListObjectsV2Command({ Bucket: requireBucket(), Prefix: prefix, ContinuationToken: token }));
+        for (const item of page.Contents ?? []) if (item.Key) keys.add(item.Key);
+        token = page.IsTruncated ? page.NextContinuationToken : undefined;
+      } while (token);
+      return keys;
+    },
+    async copyObject(from, to) {
+      const source = `${requireBucket()}/${assertSafeKey(from)}`.split("/").map(encodeURIComponent).join("/");
+      await getS3Client().send(new CopyObjectCommand({ Bucket: requireBucket(), CopySource: source, Key: assertSafeKey(to) }));
     },
     async deleteObject(key) {
       await getS3Client().send(new DeleteObjectCommand({ Bucket: requireBucket(), Key: assertSafeKey(key) }));
@@ -180,8 +216,28 @@ export function createLocalStorageDriver(): StorageDriver {
     },
     async getObjectStream(key) {
       const target = localPathFor(key);
-      await fs.access(/* turbopackIgnore: true */ target);
+      try {
+        await fs.access(/* turbopackIgnore: true */ target);
+      } catch {
+        throw new StoredFileMissingError(key);
+      }
       return createReadStream(/* turbopackIgnore: true */ target);
+    },
+    async exists(key) {
+      return fs.access(/* turbopackIgnore: true */ localPathFor(key)).then(
+        () => true,
+        () => false
+      );
+    },
+    async listKeys(prefix) {
+      const root = path.resolve(/* turbopackIgnore: true */ getLocalStorageRoot());
+      const names = await fs.readdir(/* turbopackIgnore: true */ localPathFor(prefix.replace(/\/+$/, "")), { recursive: true, withFileTypes: true }).catch(() => []);
+      return new Set(names.filter((item) => item.isFile()).map((item) => path.relative(root, path.join(item.parentPath, item.name)).split(path.sep).join("/")));
+    },
+    async copyObject(from, to) {
+      const target = localPathFor(to);
+      await fs.mkdir(/* turbopackIgnore: true */ path.dirname(target), { recursive: true });
+      await fs.copyFile(/* turbopackIgnore: true */ localPathFor(from), /* turbopackIgnore: true */ target);
     },
     async deleteObject(key) {
       await fs.rm(/* turbopackIgnore: true */ localPathFor(key), { force: true });

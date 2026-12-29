@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { healTenderOriginals } from "@/db/repository/file-recovery";
 import TenderDocument from "@/db/models/TenderDocument";
 import { createTender, listTenders } from "@/db/repository/tender";
 import { attachmentRecord, responseInfoForCreate } from "@/db/repository/tender-response";
@@ -111,6 +112,8 @@ export async function POST(request: NextRequest) {
     if (!created.success) return failureResponse(created);
 
     const id = String(created.data.tender._id);
+    // Client report 29 Dec 2026: older tenders of the same file whose original is missing get it back.
+    if (created.data.duplicateOf) await healTenderOriginals(auth.companyObjectId, read.sha256, input.storageKey);
     await recordTrialUsage(auth.companyId, "aiTenderImports", id);
     void recordConsumption(auth.companyId, "aiTenderImports");
     const queued = await scheduleTenderExtraction({ companyId: auth.companyId, tenderId: id, attempt: 0 });

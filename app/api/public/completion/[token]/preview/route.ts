@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { publicPreviewUrl, publicStateFailure } from "@/db/repository/completion-report";
 import { completionPublicGuard, COMPLETION_PUBLIC_HEADERS, publicFailure } from "@/lib/construction/completion-http";
 import { internalError } from "@/lib/projects/http";
+import { isMissingFile, missingFileResponse } from "@/lib/storage/missing-file";
 
 type RouteParams = { params: Promise<{ token: string }> };
 
@@ -21,6 +22,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     for (const [key, value] of Object.entries(COMPLETION_PUBLIC_HEADERS)) response.headers.set(key, value);
     return response;
   } catch (error) {
+    if (isMissingFile(error)) return missingFileResponse();
     return internalError("GET /api/public/completion/[token]/preview", error);
   }
 }

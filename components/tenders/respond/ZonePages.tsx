@@ -7,6 +7,7 @@ import { Loader2Icon, PlusIcon, Trash2Icon, ZoomInIcon, ZoomOutIcon } from 'luci
 
 import { MoneyInput, TextCommitInput } from '@/components/tenders/respond/fields';
 import { Button } from '@/components/ui/button';
+import { MissingFileNotice } from '@/components/ui/missing-file-notice';
 import { Label } from '@/components/ui/label';
 import { drawPdfPage, loadPdf, type PageSize, type PdfDocument } from '@/lib/tenders/pdf-canvas';
 import { zoneText, type PricingRow, type TenderPricing } from '@/lib/tenders/pricing';
@@ -126,6 +127,10 @@ export function ZonePages({ url, kind, ...layer }: ZoneLayerProps & { url: strin
   const [zoom, setZoom] = useState(1);
   const pdf = useSWR(kind === 'pdf' ? ['tender-respond-pdf', url] : null, ([, key]) => loadPdf(key), { revalidateOnFocus: false, revalidateIfStale: false });
   const [image, setImage] = useState<PageSize | null>(null);
+  const [imageFailed, setImageFailed] = useState(false);
+  const failed = kind === 'pdf' ? Boolean(pdf.error) : imageFailed;
+  // An image that does not load gives no reason: the page is told apart from a missing file only for a PDF.
+  const missing = (pdf.error as Error | undefined)?.message === 'file_missing';
   const index = ZOOMS.indexOf(zoom);
 
   const pages: PageSize[] = kind === 'pdf' ? (pdf.data?.sizes ?? []) : image ? [image] : [];
@@ -162,10 +167,10 @@ export function ZonePages({ url, kind, ...layer }: ZoneLayerProps & { url: strin
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto bg-muted/30 p-3" data-testid="respond-pages">
         {kind === 'image' ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={url} alt="" className="hidden" onLoad={(event) => setImage({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} />
+          <img src={url} alt="" className="hidden" onError={() => setImageFailed(true)} onLoad={(event) => setImage({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} />
         ) : null}
-        {kind === 'pdf' && pdf.error ? <p className="p-4 text-sm text-rose-700">{t('loadFailed')}</p> : null}
-        {pages.length === 0 && !pdf.error ? (
+        {failed ? (missing ? <MissingFileNotice locale={layer.locale} /> : <p className="p-4 text-sm text-rose-700">{t('loadFailed')}</p>) : null}
+        {pages.length === 0 && !failed ? (
           <div className="flex h-40 items-center justify-center">
             <Loader2Icon className="size-5 animate-spin text-muted-foreground" aria-hidden />
           </div>

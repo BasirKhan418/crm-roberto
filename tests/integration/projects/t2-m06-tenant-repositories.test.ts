@@ -221,7 +221,7 @@ const reads: Case[] = [
   ],
   ["requirementsForChecklist(B's project) → []", () => requirementsForChecklist({ companyId: A.companyId, projectId: oid(b.project), date: "2026-12-07" }), (result) => expect(result.value).toEqual([])],
   ["findPurchaseOrder(B's PO) → null", async (role) => findPurchaseOrder(A.companyId, await poActor(role), b.po), isNull],
-  ["findPurchaseOrderPdf(B's sent PO) → null", async (role) => findPurchaseOrderPdf(A.companyId, await poActor(role), b.sentPo), isNull],
+  ["findPurchaseOrderPdf(B's sent PO) → null", async (role) => findPurchaseOrderPdf(A.companyId, await poActor(role), b.sentPo, scope()), isNull],
   ["listPurchaseOrders(B's supplier / project / status) → []", async (role) => listPurchaseOrders({ companyId: A.companyId, scope: scope(), actor: await poActor(role), query: { supplierId: b.supplier, projectId: b.project, page: 1, limit: 100 } as never }), emptyItems],
   ["getMediaSettings(A) → A's defaults, not B's keepGps / 150 MB", () => getMediaSettings(A.companyId), (result) => expect(result.value).toEqual({ keepGps: false, maxUploadMb: 25 })],
   ["findProjectMedia(B's media, both projects) → null", async () => (await findProjectMedia({ companyId: A.companyId, projectId: b.project, mediaId: b.media })) ?? findProjectMedia({ companyId: A.companyId, projectId: a.project, mediaId: b.media }), isNull],

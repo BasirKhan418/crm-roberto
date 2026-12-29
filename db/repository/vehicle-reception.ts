@@ -30,6 +30,7 @@ import { renderVehicleReceptionPdf } from "@/lib/pdf/render-vehicle-reception";
 import { recordSecurityEvent } from "@/lib/security/security-event";
 import { parseSignatureDataUrl } from "@/lib/signing/signature-image";
 import { getStorageDriver } from "@/lib/storage/driver";
+import { StoredFileMissingError } from "@/lib/storage/missing-file";
 import type { ReceptionDraftInput, ReceptionSignInput } from "@/validators/vehicle-reception.schema";
 
 type ObjectIdT = mongoose.Types.ObjectId;
@@ -356,6 +357,7 @@ export async function verifiedReceptionPdf(params: { companyId: ObjectIdT; proje
   const row = await findReception(params.companyId, params.projectId);
   if (!row) return fail(404, "garage.reception.errors.notFound");
   if (row.status !== "signed" || !row.pdfStorageKey || !row.pdfSha256) return fail(409, "garage.reception.errors.notSigned");
+  if (!(await getStorageDriver().exists(row.pdfStorageKey))) throw new StoredFileMissingError(row.pdfStorageKey);
   let actual: string | null = null;
   try {
     const stream = await getStorageDriver().getObjectStream(row.pdfStorageKey);

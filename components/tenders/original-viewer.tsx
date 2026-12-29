@@ -5,7 +5,9 @@ import useSWR from 'swr';
 
 import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, Loader2Icon, ZoomInIcon, ZoomOutIcon } from 'lucide-react';
 
+import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
+import { MissingFileNotice } from '@/components/ui/missing-file-notice';
 import type { TenderSourceType } from '@/lib/tenders/constants';
 import { drawPdfPage } from '@/lib/tenders/pdf-canvas';
 import type { EditorRow } from '@/lib/tenders/review-editor';
@@ -25,7 +27,10 @@ const SHEET_ROW_HEIGHT = 28;
 
 async function fetchOriginal(url: string): Promise<ArrayBuffer> {
   const response = await fetch(url, { cache: 'no-store' });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { code?: string } | null;
+    throw new Error(body?.code === 'file_missing' ? 'file_missing' : `HTTP ${response.status}`);
+  }
   return response.arrayBuffer();
 }
 
@@ -133,7 +138,7 @@ function PdfViewer({ url, scan, located, t }: { url: string; scan: boolean; loca
     element.scrollTo({ top: Math.max(0, highlight.top - element.clientHeight / 3), left: Math.max(0, highlight.left - 24), behavior: 'smooth' });
   }, [highlight?.top, highlight?.left]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (error) return <ViewerFailed t={t} />;
+  if (error) return <ViewerFailed t={t} missing={(error as Error).message === 'file_missing'} />;
   if (!pdf) return <ViewerLoading t={t} />;
   const go = (next: number) => setChoice({ page: Math.min(Math.max(next, 1), pageCount), rowId: located?.rowId ?? null });
   return (
@@ -279,7 +284,7 @@ function SheetViewer({ url, csv, located, t }: { url: string; csv: boolean; loca
     element.scrollTop = Math.max(0, target.row * SHEET_ROW_HEIGHT - element.clientHeight / 3);
   }, [target]);
 
-  if (error) return <ViewerFailed t={t} />;
+  if (error) return <ViewerFailed t={t} missing={(error as Error).message === 'file_missing'} />;
   if (!sheets || !sheet) return <ViewerLoading t={t} />;
   const columns = Math.max(1, ...sheet.rows.map((cells) => cells.length));
   const start = Math.max(0, Math.floor(scrollTop / SHEET_ROW_HEIGHT) - 10);
@@ -372,7 +377,7 @@ function DocxViewer({ url, located, t }: { url: string; located: Located; t: (ke
       }
     }
   }, [html, line]);
-  if (error) return <ViewerFailed t={t} />;
+  if (error) return <ViewerFailed t={t} missing={(error as Error).message === 'file_missing'} />;
   if (html === undefined) return <ViewerLoading t={t} />;
   return (
     <div tabIndex={0} role="region" aria-label={t('viewerScroll')} className="min-h-0 flex-1 overflow-auto p-4">
@@ -394,8 +399,11 @@ function ViewerLoading({ t }: { t: (key: string) => string }) {
   );
 }
 
-function ViewerFailed({ t }: { t: (key: string) => string }) {
-  return <p className="p-6 text-center text-sm text-muted-foreground">{t('viewerFailed')}</p>;
+/** `missing`: the storage does not have the original; the extracted lines are not touched. */
+function ViewerFailed({ t, missing = false }: { t: (key: string) => string; missing?: boolean }) {
+  const { locale } = useLocale();
+  if (!missing) return <p className="p-6 text-center text-sm text-muted-foreground">{t('viewerFailed')}</p>;
+  return <MissingFileNotice locale={locale} />;
 }
 
 /**

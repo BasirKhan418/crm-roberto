@@ -18,7 +18,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: "purchaseOrders", action: "view", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id } = await params;
-    const pdf = await findPurchaseOrderPdf(auth.companyObjectId, await purchaseOrderActor(auth), id);
+    const pdf = await findPurchaseOrderPdf(auth.companyObjectId, await purchaseOrderActor(auth), id, auth.tenant);
     if (!pdf) return NextResponse.json({ success: false, message: createI18nKey("purchaseOrders.pdfNotFound") }, { status: 404 });
     const download = await authorizeFileDownload({ companyId: auth.companyId, fileRecord: { companyId: pdf.companyId }, key: pdf.key, fileName: pdf.fileName, contentType: "application/pdf", disposition: "inline" });
     return download.response;

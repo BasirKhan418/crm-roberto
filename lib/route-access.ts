@@ -89,7 +89,7 @@ export function canAccessCrmPath(
     return isFeatureEnabled(featureFlags, "workflows") && hasModuleActionAccess({ role, modulePermissions, moduleKey: "workflows", action: "view" });
   }
 
-  if (matchesRoutePrefix(pathname, "/settings/numbering")) {
+  if (matchesRoutePrefix(pathname, "/settings/numbering") || matchesRoutePrefix(pathname, "/settings/files")) {
     return hasModuleActionAccess({ role, modulePermissions, moduleKey: "settings", action: "manage" });
   }
 

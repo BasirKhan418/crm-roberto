@@ -3,6 +3,7 @@
  */
 import { NextResponse } from "next/server";
 
+import { isMissingFile, missingFileJson } from "@/lib/storage/missing-file";
 import type { ProjectAccess } from "@/db/repository/project";
 import type { CompanyRouteAccess } from "@/lib/company-route-access";
 import { createI18nKey } from "@/lib/i18n/messages";
@@ -39,6 +40,11 @@ export function internalError(label: string, error: unknown): NextResponse {
   // A trial limit hit deep in a service (PDF generation…) is the 402 "subscribe" answer, not a server error.
   const trialAnswer = trialErrorResponse(error);
   if (trialAnswer) return trialAnswer;
+  // Client report 29 Dec 2026: a file missing from the storage is said clearly; it is not a server error.
+  if (isMissingFile(error)) {
+    console.warn(`[${label}] stored file missing`);
+    return missingFileJson();
+  }
   console.error(`[${label}]`, error);
   return NextResponse.json({ success: false, message: createI18nKey("serverMessages.internalError") }, { status: 500 });
 }

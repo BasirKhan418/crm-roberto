@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPublicAmendmentPdfUrl } from "@/db/repository/amendment-public";
 import { amendmentTokenRateLimited, publicFailure, safeDecodeToken } from "@/lib/construction/progress-amendment-http";
 import { internalError } from "@/lib/projects/http";
+import { isMissingFile, missingFileResponse } from "@/lib/storage/missing-file";
 
 type RouteParams = { params: Promise<{ token: string }> };
 
@@ -22,6 +23,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
     return response;
   } catch (error) {
+    if (isMissingFile(error)) return missingFileResponse();
     return internalError("GET /api/public/amendment/[token]/pdf", error);
   }
 }

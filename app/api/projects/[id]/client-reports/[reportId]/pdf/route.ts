@@ -6,6 +6,7 @@ import { clientReportFileName, clientReportProject, renderClientReportPdf } from
 import { createI18nKey } from "@/lib/i18n/messages";
 import { internalError } from "@/lib/projects/http";
 import { getStorageDriver } from "@/lib/storage/driver";
+import { isMissingFile } from "@/lib/storage/missing-file";
 
 type RouteParams = { params: Promise<{ id: string; reportId: string }> };
 
@@ -29,8 +30,10 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const report = clientReportView(row);
     let pdf: Buffer;
     let fileName: string;
-    if (row.status === "sent" && row.pdfStorageKey) {
-      pdf = await streamToBuffer(await getStorageDriver().getObjectStream(row.pdfStorageKey));
+    // A sent report whose archived PDF is missing from the storage is drawn again from the report itself.
+    const archived = row.status === "sent" && row.pdfStorageKey ? await getStorageDriver().getObjectStream(row.pdfStorageKey).then(streamToBuffer).catch((error: unknown) => (isMissingFile(error) ? null : Promise.reject(error))) : null;
+    if (archived) {
+      pdf = archived;
       fileName = clientReportFileName(await clientReportProject(gate.auth.companyObjectId, gate.project._id), report);
     } else {
       ({ pdf, fileName } = await renderClientReportPdf({ companyId: gate.auth.companyObjectId, report, locale: reportLocale(gate.auth) }));

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { DEFAULT_PRESIGN_EXPIRES_SECONDS, getStorageDriver } from "@/lib/storage/driver";
+import { missingFileResponse } from "@/lib/storage/missing-file";
 import { createI18nKey } from "@/lib/i18n/messages";
 
 /** Presigned download URLs never live longer than this (00-GROUND-RULES §3.6). */
@@ -44,6 +45,8 @@ export async function authorizeFileDownload(params: {
     MAX_DOWNLOAD_URL_SECONDS,
     Math.max(1, Math.floor(params.expiresIn ?? MAX_DOWNLOAD_URL_SECONDS))
   );
+  // Client report 29 Dec 2026: checked before the browser is sent to the storage, whose error page is raw XML.
+  if (!(await getStorageDriver().exists(key))) return { ok: false, response: await missingFileResponse() };
   const url = await getStorageDriver().presignGet({
     key,
     expiresIn,

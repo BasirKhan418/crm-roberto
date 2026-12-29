@@ -58,6 +58,7 @@ import { managerIdsFor } from "@/lib/notifications/recipients";
 import { renderAmendmentPdf } from "@/lib/pdf/render-amendment";
 import { parseSignatureDataUrl } from "@/lib/signing/signature-image";
 import { getStorageDriver } from "@/lib/storage/driver";
+import { StoredFileMissingError } from "@/lib/storage/missing-file";
 import type { PublicAcceptAmendmentInput, PublicRefuseAmendmentInput } from "@/validators/amendment.schema";
 import { projectWriteFailure } from "@/lib/projects/write-guard";
 
@@ -220,6 +221,7 @@ export async function getPublicAmendmentPdfUrl(token: string, now: Date = new Da
   if (state === "expired" || state === "cancelled") return stateFailure(state, context.company.name);
   const file = pdfFileOf(context.amendment);
   if (!file) return notFound();
+  if (!(await getStorageDriver().exists(file.key))) throw new StoredFileMissingError(file.key);
   return { success: true, url: await getStorageDriver().presignGet({ key: file.key, expiresIn: PUBLIC_PDF_URL_SECONDS, disposition: "inline", downloadFileName: file.fileName, contentType: "application/pdf" }) };
 }
 
