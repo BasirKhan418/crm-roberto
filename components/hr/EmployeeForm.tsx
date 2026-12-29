@@ -4,7 +4,8 @@ import { HrFormPanel, type FormValues, type HrField } from '@/components/hr/HrFo
 import { hrText, type Locale } from '@/components/hr/shared';
 import { sendBusinessRequest } from '@/hooks/business-query';
 import type { HrMember } from '@/hooks/useHr';
-import { CONTRACT_TYPES, splitName } from '@/lib/hr/constants';
+import { CONTRACT_TYPES, splitName, TERM_CONTRACTS, type ContractType } from '@/lib/hr/constants';
+import { employeeCountryOptions, employeeCountryValue } from '@/lib/hr/countries';
 import type { EmployeeView } from '@/lib/hr/types';
 import type { PlanningDepartment } from '@/lib/planning/resources';
 
@@ -39,13 +40,16 @@ export function EmployeeForm({
     ...(employee?.account ? [{ value: employee.account._id, label: [employee.account.name, employee.account.email].filter(Boolean).join(' · ') }] : []),
     ...members.map((member) => ({ value: member._id, label: [member.name, member.email].filter(Boolean).join(' · ') })),
   ];
+  // A freelance or other contract keeps an end date it already has; a permanent one has none.
+  const hasTerm = (values: FormValues) => TERM_CONTRACTS.includes(values.contractType as ContractType) || (values.contractType !== 'permanent' && Boolean(employee?.contractEndDate));
   const fields: HrField[] = [
     { name: 'userId', label: f('account'), type: 'select', options: accounts, hint: f('accountHint'), wide: true },
     { name: 'firstName', label: f('firstName'), required: true, maxLength: 80, group: f('identity') },
-    { name: 'lastName', label: f('lastName'), maxLength: 80 },
+    // Older files without a last name can still be saved.
+    { name: 'lastName', label: f('lastName'), required: !employee || Boolean(employee.lastName), maxLength: 80 },
     { name: 'employeeNumber', label: f('employeeNumber'), maxLength: 30, hint: employee ? undefined : f('employeeNumberHint') },
     { name: 'birthDate', label: f('birthDate'), type: 'date' },
-    { name: 'nationality', label: f('nationality'), maxLength: 60 },
+    { name: 'nationality', label: f('nationality'), type: 'select', options: employeeCountryOptions(locale, employee?.nationality) },
     ...(confidential ? [{ name: 'nationalId', label: f('nationalId'), maxLength: 40 }] : []),
     { name: 'jobTitle', label: f('jobTitle'), maxLength: 120, group: f('work') },
     { name: 'departmentKey', label: f('department'), type: 'select', options: [{ value: '', label: t('dashboard.noDepartment') }, ...departments.map((row) => ({ value: row.key, label: row.label }))] },
@@ -53,14 +57,14 @@ export function EmployeeForm({
     { name: 'contractType', label: f('contractType'), type: 'select', options: CONTRACT_TYPES.map((value) => ({ value, label: t(`contractTypes.${value}`) })) },
     { name: 'startDate', label: f('startDate'), type: 'date' },
     { name: 'trialEndDate', label: f('trialEndDate'), type: 'date' },
-    { name: 'contractEndDate', label: f('contractEndDate'), type: 'date' },
+    { name: 'contractEndDate', label: f('contractEndDate'), type: 'date', when: hasTerm },
     { name: 'weeklyHours', label: f('weeklyHours'), type: 'number' },
     { name: 'phone', label: f('phone'), type: 'tel', maxLength: 40, group: f('contact') },
     { name: 'email', label: f('email'), type: 'email', maxLength: 200 },
     { name: 'street', label: f('street'), maxLength: 200, wide: true },
     { name: 'postalCode', label: f('postalCode'), maxLength: 20 },
     { name: 'city', label: f('city'), maxLength: 100 },
-    { name: 'country', label: f('country'), maxLength: 60 },
+    { name: 'country', label: f('country'), type: 'select', options: employeeCountryOptions(locale, employee?.address.country) },
     { name: 'notes', label: f('notes'), type: 'textarea', maxLength: 2000, hint: f('notesHint') },
   ];
   const initial: FormValues = {
@@ -69,7 +73,7 @@ export function EmployeeForm({
     lastName: employee?.lastName ?? '',
     employeeNumber: employee?.employeeNumber ?? '',
     birthDate: employee?.birthDate ?? '',
-    nationality: employee?.nationality ?? '',
+    nationality: employeeCountryValue(employee?.nationality),
     nationalId: employee?.nationalId ?? '',
     jobTitle: employee?.jobTitle ?? '',
     departmentKey: employee?.departmentKey ?? '',
@@ -82,6 +86,7 @@ export function EmployeeForm({
     phone: employee?.phone ?? '',
     email: employee?.email ?? '',
     ...Object.fromEntries(ADDRESS.map((key) => [key, employee?.address[key] ?? ''])),
+    country: employeeCountryValue(employee?.address.country),
     notes: employee?.notes ?? '',
   };
 
@@ -101,7 +106,8 @@ export function EmployeeForm({
         return Object.fromEntries(Object.entries(known).filter(([key, next]) => next && !values[key])) as FormValues;
       }}
       submit={({ street, postalCode, city, country, ...rest }) => {
-        const body = { ...rest, address: { street, postalCode, city, country } };
+        // Hidden = no end date: a contract that became permanent does not keep the old one and its reminders.
+        const body = { contractEndDate: '', ...rest, address: { street, postalCode, city, country } };
         return employee ? sendBusinessRequest(`/api/hr/employees/${employee._id}`, 'PATCH', body) : sendBusinessRequest('/api/hr/employees', 'POST', body);
       }}
       onSaved={(data) => onSaved(data.item._id)}

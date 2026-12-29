@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
     if (!auth.success) return auth.response;
     const parsed = ownAccidentSchema.safeParse((await readJson(request)) ?? {});
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
-    const result = await reportOwnAccident({ companyId: auth.companyObjectId, userId: auth.user.id, ipAddress: getClientIp(request) }, auth.employee, parsed.data);
+    const result = await reportOwnAccident({ companyId: auth.companyObjectId, userId: auth.user.id, role: String(auth.user.role ?? ""), ipAddress: getClientIp(request) }, auth.employee, parsed.data);
     if (!result.success) return failureResponse(result);
     return NextResponse.json({ success: true, item: result.data }, { status: 201 });
   } catch (error) {

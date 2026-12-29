@@ -51,28 +51,41 @@ export function expectedMinutes(schedule: readonly ScheduleDay[], day: string, a
 }
 
 export type DayTotal = { day: string; worked: number; expected: number; overtime: number };
-export type TimeTotals = { worked: number; expected: number; overtime: number; difference: number; days: DayTotal[] };
+/** `remaining`: what is left to work today, null once today is finished (or expects nothing, or is not in the period). */
+export type TimeTotals = { worked: number; expected: number; overtime: number; difference: number; remaining: number | null; days: DayTotal[] };
 
 /**
- * Totals from `from` to `to`. Expected hours stop at yesterday, or at today once a shift of today is closed: a day in
- * progress is not a missing day.
+ * Totals from `from` to `to`: the only calculation, for « My HR space », the working hours of the staff and the export.
+ * Expected hours run up to today included, whether the person has clocked in or not, so every screen shows the same
+ * figure all day. The difference and the overtime only count finished days: a day in progress has hours left to work,
+ * never missing hours (report of 29 Dec 2026, RH-02 and RH-05).
  */
 export function timeTotals(params: { from: string; to: string; today: string; now: Date; schedule: readonly ScheduleDay[]; shifts: ReadonlyArray<ShiftTimes & { day: string }>; absences: readonly AbsenceSpan[]; holidays: ReadonlySet<string>; /** Days before the person started or after they left expect nothing. */ activeFrom?: string | null; activeTo?: string | null }): TimeTotals {
   const byDay = new Map<string, Array<ShiftTimes & { day: string }>>();
   for (const shift of params.shifts) byDay.set(shift.day, [...(byDay.get(shift.day) ?? []), shift]);
   const days: DayTotal[] = [];
+  let difference = 0;
+  let remaining: number | null = null;
   for (let day = params.from; day <= params.to; day = addDays(day, 1)) {
     const shifts = byDay.get(day) ?? [];
     const worked = shifts.reduce((sum, shift) => sum + workedMinutes(shift, params.now), 0);
-    const counted = day < params.today || (day === params.today && shifts.some((shift) => shift.clockOut));
     const employed = (!params.activeFrom || day >= params.activeFrom) && (!params.activeTo || day <= params.activeTo);
-    const expected = counted && employed ? expectedMinutes(params.schedule, day, params.absences, params.holidays) : 0;
-    // A shift still running is not overtime yet unless the day expects nothing.
-    days.push({ day, worked, expected, overtime: counted ? Math.max(0, worked - expected) : 0 });
+    const expected = day <= params.today && employed ? expectedMinutes(params.schedule, day, params.absences, params.holidays) : 0;
+    const finished = shifts.every((shift) => shift.clockOut) && (day < params.today || (day === params.today && shifts.length > 0));
+    if (finished) difference += worked - expected;
+    else if (day === params.today && expected > 0) remaining = Math.max(0, expected - worked);
+    days.push({ day, worked, expected, overtime: finished ? Math.max(0, worked - expected) : 0 });
   }
   const sum = (key: "worked" | "expected" | "overtime") => days.reduce((total, row) => total + row[key], 0);
-  const counted = days.filter((row) => row.day < params.today || row.expected > 0 || row.overtime > 0);
-  return { worked: sum("worked"), expected: sum("expected"), overtime: sum("overtime"), difference: counted.reduce((total, row) => total + row.worked - row.expected, 0), days };
+  return { worked: sum("worked"), expected: sum("expected"), overtime: sum("overtime"), difference, remaining, days };
+}
+
+/** The finished clock-ins of one day: first arrival, last departure, time worked. Null while clocked in, or without any. */
+export function finishedDay(shifts: ReadonlyArray<{ day: string; clockIn: string; clockOut: string | null; start: string; end: string | null; workedMinutes: number }>, day: string): { start: string; end: string; worked: number } | null {
+  const own = shifts.filter((shift) => shift.day === day).sort((a, b) => a.clockIn.localeCompare(b.clockIn));
+  const last = own.at(-1);
+  if (!last?.end || own.some((shift) => !shift.clockOut)) return null;
+  return { start: own[0].start, end: last.end, worked: own.reduce((sum, shift) => sum + shift.workedMinutes, 0) };
 }
 
 /** Days of leave used by an absence inside [from, to]: working days, public holidays not counted. */

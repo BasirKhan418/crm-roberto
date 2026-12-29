@@ -19,7 +19,7 @@ import Notification from "@/db/models/Notification";
 import RoleMatrix from "@/db/models/RoleMatrix";
 import TimeEntry from "@/db/models/TimeEntry";
 import WorkShift from "@/db/models/WorkShift";
-import { approveShifts, clock, getOwnTime } from "@/db/repository/hr-time";
+import { approveShifts, clock, getOwnTime, getStaffTime } from "@/db/repository/hr-time";
 import { businessToday } from "@/lib/calendar/view";
 import { runHrDeadlinePass } from "@/lib/hr/deadline-pass";
 import type { EmployeeFile, HrDashboard, StaffTime } from "@/lib/hr/types";
@@ -50,6 +50,7 @@ import { GET as categoriesRoute, POST as claimRoute } from "@/app/api/hr/me/expe
 import { POST as receiptUrlRoute } from "@/app/api/hr/me/expenses/upload-url/route";
 import { GET as ownRoute } from "@/app/api/hr/me/route";
 import { GET as ownTimeRoute, POST as clockRoute } from "@/app/api/hr/me/time/route";
+import { GET as payslipsRoute } from "@/app/api/hr/payslips/route";
 import { POST as approveRoute } from "@/app/api/hr/time/approve/route";
 import { GET as exportRoute } from "@/app/api/hr/time/export/route";
 import { GET as staffTimeRoute, POST as addShiftRoute } from "@/app/api/hr/time/route";
@@ -188,6 +189,54 @@ describe("working hours", () => {
     expect(time.totals).toMatchObject({ worked: 540, expected: 480, overtime: 60 });
   });
 
+  it("shows the same planned hours to the employee and to HR all day, without a negative difference in the morning", async () => {
+    // The planned hours start with the first clock-in: Monday 30 November was not clocked at all.
+    const week = { from: "2026-11-30", to: "2026-12-06" };
+    const check = async (time: string, expected: Record<string, unknown>) => {
+      const mine = (await getOwnTime(A.companyId, ana, week, at(time))).totals;
+      const seen = (await getStaffTime(A.companyId, week, at(time))).employees.find((row) => row._id === ana)?.totals;
+      const { days: _days, ...sums } = mine;
+      void _days;
+      expect(seen).toEqual(sums);
+      expect(mine).toMatchObject(expected);
+    };
+    await clock(actor(), person(), { action: "in" }, at("06:30"));
+    await check("06:31", { worked: 1, expected: 480, difference: 0, remaining: 479 });
+    await clock(actor(), person(), { action: "break_start" }, at("11:00"));
+    await clock(actor(), person(), { action: "break_end" }, at("11:30"));
+    await clock(actor(), person(), { action: "out" }, at("15:00"));
+    await check("16:00", { worked: 480, expected: 480, difference: 0, remaining: null, overtime: 0 });
+  });
+
+  it("changes the project during the day, for all the hours or from now on", async () => {
+    const second = String((await makeProject({ companyId: A.companyId, createdBy: A.admin.id, clientId: (await makeClient({ userId: A.admin.id, companyId: A.companyId }))._id, number: "PRJ-HR-3", name: "Terrace", status: "in_progress", teamUserIds: [A.technician.id] }))._id);
+    const step = (input: Record<string, unknown>, time: string) => clock(actor(), person(), input as never, at(time));
+    expect((await step({ action: "project", projectId: second }, "06:00")).success).toBe(false);
+    await step({ action: "in", projectId: project }, "06:30");
+    expect((await step({ action: "project", projectId: "0123456789abcdef01234567", from: "start" }, "06:40")).success).toBe(false);
+    expect((await step({ action: "project", projectId: second, from: "start" }, "07:00")).success).toBe(true);
+    expect((await getOwnTime(A.companyId, ana, { from: "2026-12-01", to: "2026-12-01" }, at("07:00"))).shifts).toMatchObject([{ start: "07:30", project: { _id: second }, status: "open" }]);
+    // At noon, on a break: the morning stays on the second project, the afternoon goes to the first.
+    await step({ action: "break_start" }, "11:00");
+    expect((await step({ action: "project", projectId: project, from: "now" }, "11:30")).success).toBe(true);
+    expect((await step({ action: "out" }, "15:00")).success).toBe(true);
+    const day = await getOwnTime(A.companyId, ana, { from: "2026-12-01", to: "2026-12-01" }, at("16:00"));
+    expect(day.shifts.map((row) => [row.start, row.end, row.project?._id, row.workedMinutes])).toEqual([["12:30", "16:00", project, 210], ["07:30", "12:30", second, 270]]);
+  });
+
+  it("keeps the hours of a clocked break when HR corrects something else", async () => {
+    await clock(actor(), person(), { action: "in" }, at("06:30"));
+    await clock(actor(), person(), { action: "break_start" }, at("11:00"));
+    await clock(actor(), person(), { action: "break_end" }, at("11:30"));
+    const id = ((await clock(actor(), person(), { action: "out" }, at("15:00"))) as { data: { _id: string } }).data._id;
+    const change = async (body: Record<string, unknown>) => {
+      await ok(await as(manager, () => putShiftRoute(request("/x", "PUT", { employeeId: ana, date: "2026-12-01", start: "07:30", end: "16:00", ...body }), params({ shiftId: id }))));
+      return (await getOwnTime(A.companyId, ana, { from: "2026-12-01", to: "2026-12-01" }, at("16:00"))).shifts[0];
+    };
+    expect(await change({ breakMinutes: 30, note: "Roof" })).toMatchObject({ pausedMinutes: 30, workedMinutes: 480, breaks: [{ start: "2026-12-01T11:00:00.000Z", end: "2026-12-01T11:30:00.000Z" }] });
+    expect(await change({ breakMinutes: 45 })).toMatchObject({ pausedMinutes: 45, workedMinutes: 465, breaks: [] });
+  });
+
   it("works through the self route only for one's own file, on projects one can see", async () => {
     const hidden = String((await makeProject({ companyId: A.companyId, createdBy: A.admin.id, clientId: (await makeClient({ userId: A.admin.id, companyId: A.companyId }))._id, number: "PRJ-HR-2", name: "Secret" }))._id);
     const post = (user: SessionUser, body: Record<string, unknown>) => as(user, () => clockRoute(request("/x", "POST", body)));
@@ -220,12 +269,13 @@ describe("working hours", () => {
   });
 
   it("shows managers the hours per person, project and customer, and exports them", async () => {
-    const other = await create(A.admin, { firstName: "Marc" });
+    expect((await as(A.admin, () => createRoute(request("/x", "POST", { firstName: "Marc" })))).status).toBe(400);
+    const other = await create(A.admin, { firstName: "Marc", lastName: "Weber" });
     await ok(await addShift(manager, { date: "2026-12-01", start: "08:00", end: "16:30", projectId: project }), 201);
     await ok(await as(manager, () => addShiftRoute(request("/x", "POST", { employeeId: other, date: "2026-12-01", start: "22:00", end: "02:00", breakMinutes: 0 }))), 201);
     await ok(await as(A.admin, () => scheduleRoute(request("/x", "PUT", { schedule: [{ day: 2, start: "08:00", end: "12:00", breakMinutes: 0 }] }), params({ id: ana }))));
     const time = await staff(manager, "2026-12-01", "2026-12-01");
-    expect(time.employees.map((row) => [row.name, row.totals.worked, row.totals.expected, row.totals.overtime, row.toApprove])).toEqual([["Marc", 240, 480, 0, 1], ["Ana Costa", 480, 240, 240, 1]]);
+    expect(time.employees.map((row) => [row.name, row.totals.worked, row.totals.expected, row.totals.overtime, row.toApprove])).toEqual([["Ana Costa", 480, 240, 240, 1], ["Marc Weber", 240, 480, 0, 1]]);
     expect(time.projects.map((row) => [row.project?.label ?? null, Boolean(row.project?.client), row.minutes])).toEqual([["PRJ-HR-1 · Roof", true, 480], [null, false, 240]]);
     expect((await ok(await as(manager, () => dashboardRoute()), 403)).success).toBe(false);
     const csv = await as(manager, () => exportRoute(get("/x?from=2026-12-01&to=2026-12-01")));
@@ -276,6 +326,12 @@ describe("expense claims and payslips", () => {
     await put(signed.storageKey, "application/pdf");
     await ok(await as(A.admin, () => documentRoute(request("/x", "POST", { storageKey: signed.storageKey, ...meta, category: "payslip", period: "2026-12", confidential: true, visibleToEmployee: true }), params({ id: ana }))), 201);
     expect((await own()).documents).toMatchObject([{ category: "payslip", period: "2026-12" }]);
+    // Sending the same month again: HR is told who already has one; nobody else may ask.
+    const sent = (user: SessionUser, month: string) => as(user, () => payslipsRoute(get(`/x?month=${month}`)));
+    expect((await ok(await sent(A.admin, "2026-12"))).items).toEqual([ana]);
+    expect((await ok(await sent(A.admin, "2026-11"))).items).toEqual([]);
+    expect((await ok(await sent(B.admin, "2026-12"))).items).toEqual([]);
+    expect([(await sent(manager, "2026-12")).status, (await sent(A.technician, "2026-12")).status, (await sent(A.admin, "2026-13")).status]).toEqual([403, 403, 400]);
     expect(await Notification.find({ type: "hr_document_shared" }).lean()).toMatchObject([{ link: "/my-hr" }]);
     expect(String((await Notification.findOne({ type: "hr_document_shared" }).lean<{ userId: unknown }>())?.userId)).toBe(A.technician.id);
   });

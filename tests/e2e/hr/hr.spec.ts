@@ -31,11 +31,23 @@ test("an employee file from creation to the employee's own page", async ({ page,
   await expect(page.getByTestId("hr-deadlines")).toBeVisible();
   if (mobile) await expectFits(page);
 
-  // A file needs a first name only: no user account.
+  // A file needs a first and a last name, no user account. The buttons are visible without scrolling.
   await page.getByTestId("hr-nav-employees").click();
   await page.getByTestId("hr-employee-add").click();
+  await expect(page.getByTestId("hr-employee-form-submit")).toBeInViewport({ ratio: 1 });
+  // Also with the cursor in the last field: the title and the buttons stay in place.
+  await page.getByTestId("hr-employee-form-notes").focus();
+  await expect(page.getByTestId("hr-employee-form-notes")).toBeInViewport();
+  await expect(page.getByTestId("hr-employee-form-submit")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("hr-employee-form").getByRole("heading", { name: "New employee" })).toBeInViewport({ ratio: 1 });
   await page.getByTestId("hr-employee-form-submit").click();
-  await expect(page.getByTestId("hr-employee-form").getByRole("alert")).toHaveText("This field is required.");
+  await expect(page.getByTestId("hr-employee-form").getByRole("alert")).toHaveText(["This field is required.", "This field is required."]);
+  // An end date only for a contract that ends.
+  await expect(page.getByTestId("hr-employee-form-contractEndDate")).toHaveCount(0);
+  await page.getByTestId("hr-employee-form-contractType").selectOption("fixed_term");
+  await expect(page.getByTestId("hr-employee-form-contractEndDate")).toBeVisible();
+  await page.getByTestId("hr-employee-form-contractType").selectOption("permanent");
+  await page.getByTestId("hr-employee-form-nationality").selectOption({ label: "Portugal" });
   await page.getByTestId("hr-employee-form-firstName").fill(name);
   await page.getByTestId("hr-employee-form-lastName").fill("Costa");
   await page.getByTestId("hr-employee-form-jobTitle").fill("Roofer");
@@ -43,6 +55,7 @@ test("an employee file from creation to the employee's own page", async ({ page,
   await expect(page).toHaveURL(/\/hr\/employees\/[a-f0-9]{24}$/);
   await expect(page.getByTestId("hr-employee-name")).toHaveText(`${name} Costa`);
   await expect(page.getByTestId("hr-account-pill")).toHaveText("No account");
+  await expect(page.getByTestId("hr-personal")).toContainText("Portugal");
   const id = page.url().split("/").pop() as string;
 
   // Emergency contact and language.

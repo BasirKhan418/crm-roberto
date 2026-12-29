@@ -2,6 +2,7 @@
  * Human resources (client request 29 Dec 2026), pure rules: who sees the HR module by default, the dated list of the
  * dashboard, page access, the birthday of 29 February, and EN / FR texts.
  */
+import { hrCount } from "@/components/hr/shared";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -44,7 +45,11 @@ describe("HR permissions", () => {
     expect(canAccessCrmPath("/hr", "manager", null, { businessCenter: true })).toBe(false);
     expect(canAccessCrmPath("/hr", "administrator", null, { businessCenter: false })).toBe(false);
     expect(canAccessCrmPath("/my-hr", "technician", null, { businessCenter: true })).toBe(true);
-    for (const groups of [NAV_GROUPS, GARAGE_NAV_GROUPS]) expect(groups.find((group) => group.key === "internal")?.entries).toEqual(expect.arrayContaining(["hr", "myHr"]));
+    // « My HR space » is for everyone: with the dashboard and the calendar, not in the administration group.
+    for (const groups of [NAV_GROUPS, GARAGE_NAV_GROUPS]) {
+      expect(groups.find((group) => group.key === "internal")?.entries).toEqual(expect.arrayContaining(["hr", "hrTime"]));
+      expect(groups.filter((group) => (group.entries as readonly string[]).includes("myHr")).map((group) => group.key)).toEqual(["workspace"]);
+    }
   });
 });
 
@@ -98,9 +103,11 @@ describe("HR input", () => {
   });
 
   it("empties blank fields and refuses impossible dates", () => {
-    expect(createEmployeeSchema.parse({ firstName: " Ana ", email: "", birthDate: "", userId: "", weeklyHours: "" })).toEqual({ firstName: "Ana", email: null, birthDate: null, userId: null, weeklyHours: null });
-    expect(createEmployeeSchema.safeParse({ firstName: "Ana", startDate: "2026-02-01", trialEndDate: "2026-01-01" }).success).toBe(false);
-    expect(createEmployeeSchema.safeParse({ firstName: "Ana", birthDate: "2026-02-31" }).success).toBe(false);
+    expect(createEmployeeSchema.parse({ firstName: " Ana ", lastName: "Costa", email: "", birthDate: "", userId: "", weeklyHours: "" })).toEqual({ firstName: "Ana", lastName: "Costa", email: null, birthDate: null, userId: null, weeklyHours: null });
+    expect(createEmployeeSchema.safeParse({ firstName: "Ana", lastName: "Costa", startDate: "2026-02-01", trialEndDate: "2026-01-01" }).success).toBe(false);
+    expect(createEmployeeSchema.safeParse({ firstName: "Ana", lastName: "Costa", birthDate: "2026-02-31" }).success).toBe(false);
+    // A new file needs both names; an older one without a last name can still be changed.
+    expect(createEmployeeSchema.safeParse({ firstName: "Ana", lastName: " " }).success).toBe(false);
     expect(updateEmployeeSchema.parse({ jobTitle: "Foreman" })).toEqual({ jobTitle: "Foreman" });
     expect(credentialSchema.safeParse({ kind: "driving_licence", title: "Licence", categories: [] }).success).toBe(false);
     expect(visitSchema.safeParse({ kind: "periodic", visitDate: "" }).success).toBe(false);
@@ -136,6 +143,16 @@ describe("HR texts", () => {
     }
     expect(translate("fr", "hr.title")).toBe("Ressources humaines");
     expect(translate("fr", `feedback.modules.${feedbackModuleKey("/hr/employees")}`)).toBe("Ressources humaines");
+  });
+
+  it("writes singular and plural, never « (s) »", () => {
+    expect([0.5, 1, 1.5, 2].map((count) => hrCount("fr", "absences.days", count))).toEqual(["0,5 jour ouvré", "1 jour ouvré", "1,5 jour ouvré", "2 jours ouvrés"]);
+    expect([0.5, 1, 2].map((count) => hrCount("en", "leave.count", count))).toEqual(["0.5 days", "1 day", "2 days"]);
+    for (const [key, text] of [...en, ...fr]) expect(String(text), key).not.toMatch(/\w\(s\)/);
+    const plurals = [...en.keys()].filter((key) => key.endsWith(".other") && en.has(key.replace(/other$/, "one"))).map((key) => key.replace(/^hr\.|\.other$/g, ""));
+    for (const file of ["components/hr/HrOverview.tsx", "components/hr/HrPay.tsx", "app/(crm)/hr/page.tsx", "app/(crm)/hr/time/page.tsx", "app/(crm)/hr/payslips/page.tsx"]) {
+      for (const match of readFileSync(path.join(process.cwd(), file), "utf8").matchAll(/hrCount\(locale, '([\w.]+)'/g)) expect(plurals, file).toContain(match[1]);
+    }
   });
 
   it("every text used by the code exists", () => {

@@ -13,8 +13,18 @@ export type Locale = 'en' | 'fr';
 export const hrText = (locale: Locale) => (key: string, vars?: Record<string, string | number>) => translate(locale, `hr.${key}`, vars);
 export type HrText = ReturnType<typeof hrText>;
 
+/** A counted text in the singular or the plural (keys `<key>.one` and `<key>.other`): « 1 jour ouvré », « 2 jours ouvrés ». */
+export const hrCount = (locale: Locale, key: string, count: number) =>
+  translate(locale, `hr.${key}.${(locale === 'fr' ? Math.abs(count) < 2 : count === 1) ? 'one' : 'other'}`, { count: formatDays(locale, count) });
+
 export const formatDay = (locale: Locale, day: string, style: 'long' | 'short' | 'dayMonth' = 'short') =>
   new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: style === 'short' ? 'short' : 'long', ...(style === 'dayMonth' ? {} : { year: 'numeric' }), timeZone: 'UTC' }).format(dayDate(day));
+
+/** « 5 January 2027 » or « 5 January 2027 – 8 January 2027 », written the same way on every line. */
+export const formatPeriod = (locale: Locale, from: string, to: string) => {
+  const t = hrText(locale);
+  return from === to ? t('detail.onDay', { date: formatDay(locale, from) }) : t('detail.fromTo', { from: formatDay(locale, from), to: formatDay(locale, to) });
+};
 
 export type Tone = 'neutral' | 'green' | 'amber' | 'red' | 'blue';
 const TONES: Record<Tone, string> = {
@@ -50,12 +60,15 @@ export function Section({ title, hint, action, children, testId }: { title: stri
   );
 }
 
+/** Cards of different heights without empty areas between them: they fill two columns on a computer, one on a phone. */
+export const CARD_COLUMNS = 'gap-4 lg:columns-2 [&>*]:mb-4 [&>*]:break-inside-avoid';
+
 export const Empty = ({ children }: { children: ReactNode }) => <p className="text-sm text-muted-foreground">{children}</p>;
 
 /** Label and value pairs; empty values are left out. */
-export function Facts({ items }: { items: Array<{ label: string; value: ReactNode }> }) {
+export function Facts({ items, empty }: { items: Array<{ label: string; value: ReactNode }>; empty: string }) {
   const shown = items.filter((item) => item.value !== null && item.value !== undefined && item.value !== '');
-  if (shown.length === 0) return <Empty>—</Empty>;
+  if (shown.length === 0) return <Empty>{empty}</Empty>;
   return (
     <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
       {shown.map((item) => (

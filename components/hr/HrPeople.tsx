@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { useDirtySnapshot, useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { EMERGENCY_CONTACTS_MAX, LANGUAGE_CODES, LANGUAGE_LEVELS, LANGUAGES_MAX } from '@/lib/hr/constants';
+import { employeeCountryOptions, employeeCountryValue } from '@/lib/hr/countries';
 import type { EmergencyContact, EmployeeAddress, EmployeeLanguage, EmployeeView } from '@/lib/hr/types';
 
 type Draft = { languages: EmployeeLanguage[]; contacts: EmergencyContact[]; phone: string; email: string; address: EmployeeAddress };
@@ -77,7 +78,17 @@ export function PeoplePanel({ mode, employee, url, savedMessage, locale, onOpenC
               {ADDRESS.map((key) => (
                 <div key={key} className={key === 'street' ? 'space-y-1.5 sm:col-span-2' : 'space-y-1.5'}>
                   <Label htmlFor={`own-${key}`}>{t(`form.${key}`)}</Label>
-                  <Input id={`own-${key}`} value={draft.address[key] ?? ''} onChange={(event) => setDraft({ ...draft, address: { ...draft.address, [key]: event.target.value } })} />
+                  {key === 'country' ? (
+                    <select id={`own-${key}`} className={selectClass} value={employeeCountryValue(draft.address.country)} onChange={(event) => setDraft({ ...draft, address: { ...draft.address, country: event.target.value } })}>
+                      {employeeCountryOptions(locale, employee.address.country).map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <Input id={`own-${key}`} value={draft.address[key] ?? ''} onChange={(event) => setDraft({ ...draft, address: { ...draft.address, [key]: event.target.value } })} />
+                  )}
                   {error(`address.${key}`)}
                 </div>
               ))}

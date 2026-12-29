@@ -2,9 +2,10 @@
 import { describe, expect, it } from "vitest";
 
 import { currentSalary } from "@/lib/hr/constants";
-import { matchPayslip } from "@/lib/hr/payslip-match";
+import { employeeCountryCode, employeeCountryName, employeeCountryOptions, employeeCountryValue } from "@/lib/hr/countries";
+import { closeNames, matchesSeveral, matchPayslip } from "@/lib/hr/payslip-match";
 import { easterSunday, holidaySet, luxembourgHolidays } from "@/lib/hr/public-holidays";
-import { companySchedule, expectedMinutes, formatMinutes, leaveDays, quarterHours, timeTotals, weeklyMinutes, workedMinutes } from "@/lib/hr/time";
+import { companySchedule, expectedMinutes, finishedDay, formatMinutes, leaveDays, quarterHours, timeTotals, weeklyMinutes, workedMinutes } from "@/lib/hr/time";
 import { employeeAdminSchema, paySchema, scheduleSchema, shiftSchema, timeRangeSchema } from "@/validators/hr.schema";
 
 const NOW = new Date("2027-03-04T12:00:00Z"); // Thursday
@@ -27,10 +28,28 @@ describe("worked and expected hours", () => {
     expect(expectedMinutes(SCHEDULE, "2027-03-02", [{ startDate: "2027-03-01", endDate: "2027-03-02", halfDayEnd: true }], NONE)).toBe(240);
   });
 
-  it("counts overtime per day, and a day in progress is not a missing day", () => {
+  it("counts overtime per day, and a day in progress has hours left, not missing hours", () => {
     const totals = timeTotals({ from: "2027-03-01", to: "2027-03-07", today: "2027-03-04", now: NOW, schedule: SCHEDULE, absences: [], holidays: NONE, shifts: [shift("2027-03-01", "07:00", "17:00"), shift("2027-03-02", "07:00", "13:30"), shift("2027-03-04", "07:00", null, 0)] });
-    // Monday 9 h 30 (+1 h 30), Tuesday 6 h (−2 h), Wednesday nothing (−8 h), Thursday running (5 h, nothing expected yet).
-    expect(totals).toMatchObject({ worked: 570 + 360 + 300, expected: 3 * 480, overtime: 90, difference: 90 - 120 - 480 });
+    // Monday 9 h 30 (+1 h 30), Tuesday 6 h (−2 h), Wednesday nothing (−8 h), Thursday running: 5 h done, 3 h left.
+    expect(totals).toMatchObject({ worked: 570 + 360 + 300, expected: 4 * 480, overtime: 90, difference: 90 - 120 - 480, remaining: 180 });
+  });
+
+  it("shows no negative difference on the first day, and the same planned hours before, during and after it", () => {
+    const base = { from: "2027-03-01", to: "2027-03-07", today: "2027-03-04", now: NOW, schedule: SCHEDULE, absences: [], holidays: NONE, activeFrom: "2027-03-04" };
+    expect(timeTotals({ ...base, shifts: [] })).toMatchObject({ expected: 480, difference: 0, remaining: 480 });
+    expect(timeTotals({ ...base, shifts: [shift("2027-03-04", "12:00", null, 0)] })).toMatchObject({ worked: 0, expected: 480, difference: 0, remaining: 480 });
+    // Left at noon, then back at work: the difference waits for the end of the day.
+    expect(timeTotals({ ...base, shifts: [shift("2027-03-04", "07:00", "11:00", 0)] })).toMatchObject({ expected: 480, difference: -240, remaining: null });
+    expect(timeTotals({ ...base, shifts: [shift("2027-03-04", "07:00", "11:00", 0), shift("2027-03-04", "11:30", null, 0)] })).toMatchObject({ expected: 480, difference: 0, remaining: 210 });
+    // A Saturday expects nothing: nothing is left to work.
+    expect(timeTotals({ ...base, today: "2027-03-06", shifts: [] }).remaining).toBeNull();
+  });
+
+  it("sums up a finished day: first arrival, last departure, breaks taken out", () => {
+    const row = (clockIn: string, clockOut: string | null, worked: number) => ({ day: "2027-03-04", clockIn: `2027-03-04T${clockIn}:00Z`, clockOut: clockOut && `2027-03-04T${clockOut}:00Z`, start: clockIn, end: clockOut, workedMinutes: worked });
+    expect(finishedDay([row("12:30", "16:00", 210), row("07:30", "12:00", 270)], "2027-03-04")).toEqual({ start: "07:30", end: "16:00", worked: 480 });
+    expect(finishedDay([row("12:30", null, 5), row("07:30", "12:00", 270)], "2027-03-04")).toBeNull();
+    expect(finishedDay([row("07:30", "12:00", 270)], "2027-03-05")).toBeNull();
   });
 
   it("expects nothing before the first and after the last day, and counts a worked Saturday as overtime", () => {
@@ -85,6 +104,35 @@ describe("pay and payslips", () => {
     expect(matchPayslip("salaires-12-2026.pdf", people)).toBeNull();
     expect(matchPayslip("Paul.pdf", people)).toBeNull();
     expect(matchPayslip("E-001 E-002.pdf", people)).toBeNull();
+  });
+
+  it("warns about two people with the same or a similar name", () => {
+    const people = [
+      { _id: "1", name: "Ana Costa", employeeNumber: "E-001" },
+      { _id: "2", name: "Ana Maria Costa", employeeNumber: "E-002" },
+      { _id: "3", name: "João Silva", employeeNumber: "E-003" },
+      { _id: "4", name: "Joao Silva", employeeNumber: "E-004" },
+      { _id: "5", name: "Paul Costa", employeeNumber: "E-005" },
+    ];
+    expect([matchPayslip("Joao Silva.pdf", people), matchesSeveral("Joao Silva.pdf", people), matchesSeveral("Inconnu.pdf", people)]).toEqual([null, true, false]);
+    expect(closeNames("Ana Costa.pdf", "1", people).map((row) => row._id)).toEqual(["2"]);
+    // The number in the file name leaves no doubt, unless HR chose somebody else.
+    expect(closeNames("E-001.pdf", "1", people)).toEqual([]);
+    expect(closeNames("E-001.pdf", "2", people).map((row) => row._id)).toEqual(["1"]);
+    expect(closeNames("Paul Costa.pdf", "5", people)).toEqual([]);
+  });
+});
+
+describe("nationality and country lists", () => {
+  it("read codes and names, keep any other text, and offer every country once", () => {
+    expect(["lu", "Allemagne", "Germany", "cap-vert", "Portugaise", ""].map(employeeCountryCode)).toEqual(["LU", "DE", "DE", "CV", null, null]);
+    expect([employeeCountryName("PT", "fr"), employeeCountryName("Allemagne", "en"), employeeCountryName("Portugaise", "fr"), employeeCountryName("", "fr")]).toEqual(["Portugal", "Germany", "Portugaise", null]);
+    expect([employeeCountryValue("Luxembourg"), employeeCountryValue("Portugaise"), employeeCountryValue(null)]).toEqual(["LU", "Portugaise", ""]);
+    const options = employeeCountryOptions("fr", "Portugaise");
+    expect(options.slice(0, 3)).toEqual([{ value: "", label: "—" }, { value: "Portugaise", label: "Portugaise" }, { value: "LU", label: "Luxembourg" }]);
+    expect(new Set(options.map((row) => row.value)).size).toBe(options.length);
+    // Every code has a name: none is shown as two letters.
+    expect(options.filter((row) => /^[A-Z]{2}$/.test(row.label))).toEqual([]);
   });
 });
 

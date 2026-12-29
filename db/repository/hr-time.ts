@@ -117,6 +117,12 @@ async function absencesBetween(companyId: ObjectIdT, staff: StaffRow[], from: st
 
 const STAFF_FIELDS = "_id userId employeeNumber firstName lastName departmentKey schedule startDate leftAt";
 
+/** Each person's first clock-in: the days before it were not clocked at all, so they are not missing hours. */
+async function firstShiftDays(companyId: ObjectIdT, employeeId?: string): Promise<Map<string, string>> {
+  const rows = await WorkShift.aggregate<{ _id: ObjectIdT; first: Date }>([{ $match: { companyId, ...(employeeId ? { employeeId: toId(employeeId) } : {}) } }, { $group: { _id: "$employeeId", first: { $min: "$date" } } }]);
+  return new Map(rows.map((row) => [String(row._id), dateToDay(row.first)]));
+}
+
 /** Shifts and totals of the staff (or of one person) over a period. */
 async function load(companyId: ObjectIdT, range: { from: string; to: string }, now: Date, employeeId?: string) {
   await ConnectDb();
@@ -126,7 +132,7 @@ async function load(companyId: ObjectIdT, range: { from: string; to: string }, n
     Employee.find({ companyId, ...staffFilter }).select(STAFF_FIELDS).sort({ lastName: 1, firstName: 1 }).limit(2000).lean<StaffRow[]>(),
     WorkShift.find({ companyId, date: { $gte: dayToDate(range.from), $lte: dayToDate(range.to) }, ...(employeeId ? { employeeId: toId(employeeId) } : {}) }).sort({ clockIn: -1 }).limit(LIMIT).lean<ShiftRow[]>(),
   ]);
-  const absences = await absencesBetween(companyId, staff, range.from, range.to);
+  const [absences, firstDays] = await Promise.all([absencesBetween(companyId, staff, range.from, range.to), firstShiftDays(companyId, employeeId)]);
   const holidays = holidaySet(range.from, range.to, company.luxembourg);
   const today = businessToday(now);
   const totals = new Map<string, TimeTotals>();
@@ -142,7 +148,7 @@ async function load(companyId: ObjectIdT, range: { from: string; to: string }, n
         shifts: rows.filter((row) => String(row.employeeId) === id).map((row) => ({ ...timesOf(row), day: dateToDay(row.date) })),
         absences: absences.get(id) ?? [],
         holidays,
-        activeFrom: dayOrNull(person.startDate),
+        activeFrom: [dayOrNull(person.startDate), firstDays.get(id)].filter((day): day is string => Boolean(day)).sort().at(-1) ?? null,
         activeTo: dayOrNull(person.leftAt),
       })
     );
@@ -157,7 +163,7 @@ export async function getOwnTime(companyId: ObjectIdT, employeeId: string, range
     ...range,
     open: open ? (views.find((row) => row._id === String(open._id)) ?? null) : null,
     shifts: views.filter((row) => row.day >= range.from && row.day <= range.to),
-    totals: totals.get(employeeId) ?? { worked: 0, expected: 0, overtime: 0, difference: 0, days: [] },
+    totals: totals.get(employeeId) ?? { worked: 0, expected: 0, overtime: 0, difference: 0, remaining: null, days: [] },
   };
 }
 
@@ -225,7 +231,18 @@ export async function clock(actor: HrActor & { role: string }, employee: OwnEmpl
   // Each update repeats the state it was decided on, so two taps at the same moment apply once.
   const running = { ...filter, _id: open._id, breaks: { $elemMatch: { end: null } } };
   const working = { ...filter, _id: open._id, breaks: { $not: { $elemMatch: { end: null } } } };
-  if (input.action === "break_start") changed = await WorkShift.updateOne(working, { $push: { breaks: { start: now, end: null } }, $set: { updatedBy: by } });
+  if (input.action === "project") {
+    const refused = await checkProject(actor.companyId, input.projectId);
+    if (refused) return refused;
+    if (input.from === "now" && workedMinutes(timesOf(open), now) > 0) {
+      // The hours done so far stay on the first project: that clock-in ends and the next one starts at the same moment.
+      const closed = await WorkShift.updateOne(paused ? running : working, { $set: { clockOut: now, status: "submitted", updatedBy: by, ...(paused ? { "breaks.$.end": now } : {}) } });
+      if (closed.modifiedCount !== 1) return hrFail(409, "clockChanged");
+      return clock(actor, employee, { action: "in", projectId: input.projectId }, now);
+    }
+    changed = await WorkShift.updateOne({ ...filter, _id: open._id }, { $set: { projectId: input.projectId ? toId(input.projectId) : null, updatedBy: by } });
+    if (changed.modifiedCount === 1) await auditEmployee(actor, employee._id, "updated", { record: "shift", recordId: String(open._id), projectId: input.projectId ?? null });
+  } else if (input.action === "break_start") changed = await WorkShift.updateOne(working, { $push: { breaks: { start: now, end: null } }, $set: { updatedBy: by } });
   else if (input.action === "break_end") changed = await WorkShift.updateOne(running, { $set: { "breaks.$.end": now, updatedBy: by } });
   else {
     const refused = await checkProject(actor.companyId, input.projectId);
@@ -258,7 +275,10 @@ export async function saveShift(actor: HrActor, shiftId: string | null, input: S
   const overlap = await WorkShift.exists({ companyId: actor.companyId, employeeId: toId(input.employeeId), ...(current ? { _id: { $ne: current._id } } : {}), clockIn: { $lt: clockOut }, $or: [{ clockOut: null }, { clockOut: { $gt: clockIn } }] });
   if (overlap) return hrFail(409, "shiftOverlap", "start");
   const by = toId(actor.userId);
-  const set = { date: dayToDate(input.date), clockIn, clockOut, breaks: [], breakMinutes: input.breakMinutes, projectId: input.projectId ? toId(input.projectId) : null, note: input.note ?? null, status: "submitted", updatedBy: by };
+  // The clocked breaks keep their hours when the break is not what is being corrected.
+  const breaks = (current?.breaks ?? []).filter((row) => row.end);
+  const sameBreak = Boolean(current && breaks.length && breaks.length === current.breaks?.length && breakMinutesOf(timesOf(current), now) === input.breakMinutes && breaks.every((row) => row.start >= clockIn && (row.end as Date) <= clockOut));
+  const set = { date: dayToDate(input.date), clockIn, clockOut, breaks: sameBreak ? breaks : [], breakMinutes: sameBreak ? (current?.breakMinutes ?? 0) : input.breakMinutes, projectId: input.projectId ? toId(input.projectId) : null, note: input.note ?? null, status: "submitted", updatedBy: by };
   let id: string;
   if (current) {
     const updated = await WorkShift.updateOne({ _id: current._id, companyId: actor.companyId, status: { $ne: "approved" } }, { $set: set });

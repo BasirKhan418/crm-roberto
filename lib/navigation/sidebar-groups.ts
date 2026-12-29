@@ -49,12 +49,12 @@ export type NavEntryKey =
   | 'companyProfile';
 
 export const NAV_GROUPS = [
-  { key: 'workspace', entries: ['field', 'dashboard', 'calendar'] },
+  { key: 'workspace', entries: ['field', 'dashboard', 'calendar', 'myHr'] },
   { key: 'contacts', entries: CONTACT_CATEGORIES },
   { key: 'projects', entries: ['construction', 'vehicles', 'projects', 'tenders', 'tasks', 'planning'] },
   { key: 'sales', entries: ['catalogue', 'quotes', 'invoices', 'creditNotes'] },
   { key: 'purchasing', entries: ['materials', 'priceRequests', 'purchaseOrders', 'expenses'] },
-  { key: 'internal', entries: ['documents', 'tickets', 'hr', 'hrTime', 'myHr', 'absences', 'fleet', 'notes', 'exports'] },
+  { key: 'internal', entries: ['documents', 'tickets', 'hr', 'hrTime', 'absences', 'fleet', 'notes', 'exports'] },
   { key: 'configuration', entries: ['settings', 'companyProfile'] },
 ] as const satisfies ReadonlyArray<{ key: string; entries: ReadonlyArray<NavEntryKey> }>;
 
@@ -65,14 +65,14 @@ export const NAV_GROUPS = [
  * of a group of statuses. The workshop board and tasks are kept next to the planning.
  */
 export const GARAGE_NAV_GROUPS = [
-  { key: 'workspace', entries: ['field', 'dashboard', 'calendar'] },
+  { key: 'workspace', entries: ['field', 'dashboard', 'calendar', 'myHr'] },
   { key: 'contacts', entries: CONTACT_CATEGORIES },
   { key: 'workshop', entries: ['vehicles', 'receptions', 'projects', 'planning', 'repairTracking', 'qualityControl', 'workshopBoard', 'tasks'] },
   { key: 'claims', entries: ['claims', 'expertises', 'coverageRequests', 'claimDecisions'] },
   { key: 'sales', entries: ['catalogue', 'quotes', 'invoices', 'creditNotes'] },
   { key: 'purchasing', entries: ['materials', 'tyres', 'priceRequests', 'purchaseOrders', 'expenses'] },
   { key: 'maintenance', entries: ['maintenance', 'inspections', 'customerReminders'] },
-  { key: 'internal', entries: ['documents', 'tickets', 'hr', 'hrTime', 'myHr', 'absences', 'fleet', 'notes', 'exports'] },
+  { key: 'internal', entries: ['documents', 'tickets', 'hr', 'hrTime', 'absences', 'fleet', 'notes', 'exports'] },
   { key: 'configuration', entries: ['settings', 'companyProfile'] },
 ] as const satisfies ReadonlyArray<{ key: string; entries: ReadonlyArray<NavEntryKey> }>;
 

@@ -173,3 +173,9 @@ export async function deleteHrDocument(actor: HrActor, employeeId: string, docum
   await auditEmployee(actor, employeeId, "deleted", { record: "document", recordId: documentId });
   return { success: true, data: { deleted: true } };
 }
+
+/** The employees who already have a payslip for a month (« 2026-12 »), so HR is told before sending another one. */
+export async function employeesWithPayslip(companyId: ObjectIdT, month: string): Promise<string[]> {
+  await ConnectDb();
+  return (await EmployeeDocument.distinct("employeeId", { companyId, category: "payslip", period: month, deletedAt: null })).map(String);
+}

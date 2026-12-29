@@ -48,3 +48,9 @@ export function useClaimCategories(enabled = true) {
   const { data } = useSWR<{ items: Array<{ _id: string; en: string; fr: string }> }>(enabled ? '/api/hr/me/expenses' : null, fetchJson, { revalidateOnFocus: false, shouldRetryOnError: false });
   return data?.items ?? [];
 }
+
+/** Who already has a payslip for that month (« 2026-12 »). */
+export function usePayslipsSent(month: string, enabled = true) {
+  const { data, mutate } = useSWR<{ items: string[] }>(enabled && /^\d{4}-\d{2}$/.test(month) ? `/api/hr/payslips?month=${month}` : null, fetchJson, { revalidateOnFocus: true });
+  return { sent: data?.items ?? [], mutate };
+}

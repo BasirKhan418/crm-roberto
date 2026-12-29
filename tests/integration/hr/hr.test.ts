@@ -127,7 +127,7 @@ beforeEach(async () => {
 describe("employee files", () => {
   it("exist without an account, are numbered, and can be linked to one later", async () => {
     const first = await create(A.admin, { firstName: "Ana", lastName: "Costa", jobTitle: "Roofer" });
-    const second = await create(A.admin, { firstName: "Marc" });
+    const second = await create(A.admin, { firstName: "Marc", lastName: "Weber" });
     expect([(await file(A.admin, first)).employee.employeeNumber, (await file(A.admin, second)).employee.employeeNumber]).toEqual(["E-001", "E-002"]);
     expect((await file(A.admin, first)).employee.account).toBeNull();
 
@@ -153,7 +153,7 @@ describe("employee files", () => {
   });
 
   it("keep people who left out of the list, and close their own page", async () => {
-    const id = await create(A.admin, { firstName: "Ana", userId: A.technician.id });
+    const id = await create(A.admin, { firstName: "Ana", lastName: "Costa", userId: A.technician.id });
     await ok(await patch(A.admin, id, { leftAt: businessToday() }));
     const list = async (query: string) => (await ok(await as(A.admin, () => listRoute(get(`/api/hr/employees${query}`))))).items.length;
     expect([await list(""), await list("?left=true")]).toEqual([0, 1]);
@@ -163,7 +163,7 @@ describe("employee files", () => {
   });
 
   it("show the equipment of the linked account", async () => {
-    const id = await create(A.admin, { firstName: "Ana", userId: A.technician.id });
+    const id = await create(A.admin, { firstName: "Ana", lastName: "Costa", userId: A.technician.id });
     await WorkshopResource.create({ companyId: A.companyId, name: "Van 3", kind: "company_vehicle", assignedUserIds: [A.technician.id], createdBy: A.admin.id });
     expect((await file(A.admin, id)).equipment.map((row) => row.name)).toEqual(["Van 3"]);
   });
@@ -171,7 +171,7 @@ describe("employee files", () => {
 
 describe("access", () => {
   it("is refused to every other role and to other companies", async () => {
-    const id = await create(A.admin, { firstName: "Ana" });
+    const id = await create(A.admin, { firstName: "Ana", lastName: "Costa" });
     for (const user of [manager, A.technician]) {
       expect((await as(user, () => listRoute(get("/api/hr/employees")))).status).toBe(403);
       expect((await as(user, () => fileRoute(get("/x"), params({ id })))).status).toBe(403);
@@ -183,7 +183,7 @@ describe("access", () => {
   });
 
   it("without the confidential permission hides health, accidents, the ID number and confidential files", async () => {
-    const id = await create(A.admin, { firstName: "Ana", nationalId: "1990010112345" });
+    const id = await create(A.admin, { firstName: "Ana", lastName: "Costa", nationalId: "1990010112345" });
     await ok(await as(A.admin, () => visitRoute(request("/x", "POST", { kind: "periodic", status: "done", visitDate: "2026-01-10", outcome: "fit", nextDueDate: "2027-01-05" }), params({ id }))), 201);
     await ok(await as(A.admin, () => accidentRoute(request("/x", "POST", { occurredOn: "2026-12-01", description: "Fall" }), params({ id }))), 201);
     const secret = (await ok(await sendFile(A.admin, id, { category: "medical" }), 201)).item;
@@ -211,7 +211,7 @@ describe("access", () => {
   });
 
   it("keeps HR files out of the Documents module", async () => {
-    const id = await create(A.admin, { firstName: "Ana" });
+    const id = await create(A.admin, { firstName: "Ana", lastName: "Costa" });
     await ok(await sendFile(A.admin, id, { name: "Contract Ana" }), 201);
     expect(JSON.stringify(await ok(await as(A.admin, () => documentsRoute(get("/api/documents")))))).not.toContain("Contract Ana");
   });
@@ -220,8 +220,8 @@ describe("access", () => {
 describe("the employee's own page", () => {
   it("shows their file only: no HR notes, only the files shown to them", async () => {
     expect((await as(A.technician, () => ownRoute())).status).toBe(404);
-    const id = await create(A.admin, { firstName: "Ana", userId: A.technician.id, notes: "Salary talk in May", nationalId: "42" });
-    const other = await create(A.admin, { firstName: "Marc" });
+    const id = await create(A.admin, { firstName: "Ana", lastName: "Costa", userId: A.technician.id, notes: "Salary talk in May", nationalId: "42" });
+    const other = await create(A.admin, { firstName: "Marc", lastName: "Weber" });
     await ok(await as(A.admin, () => credentialRoute(request("/x", "POST", { kind: "driving_licence", title: "Licence", categories: ["B", "C"], notes: "check copy" }), params({ id }))), 201);
     const shown = (await ok(await sendFile(A.admin, id, { visibleToEmployee: true, category: "payslip", confidential: true }), 201)).item;
     const hidden = (await ok(await sendFile(A.admin, id, { category: "contract" }), 201)).item;
@@ -237,7 +237,7 @@ describe("the employee's own page", () => {
   });
 
   it("lets them change contact details only, send a file and report an accident; HR is told", async () => {
-    const id = await create(A.admin, { firstName: "Ana", jobTitle: "Roofer", userId: A.technician.id });
+    const id = await create(A.admin, { firstName: "Ana", lastName: "Costa", jobTitle: "Roofer", userId: A.technician.id });
     await ok(await as(A.technician, () => patchOwnRoute(request("/x", "PATCH", { phone: "+352 621 000 111", jobTitle: "Director", nationalId: "9", emergencyContacts: [{ name: "Luis", phone: "+352 1" }] }))));
     await ok(await sendFile(A.technician, null, { category: "contract", confidential: false }), 201);
     await ok(await as(A.technician, () => ownAccidentRoute(request("/x", "POST", { occurredOn: businessToday(), description: "Cut on the hand", status: "closed" }))), 201);
@@ -261,7 +261,7 @@ describe("absences and accidents", () => {
   const board = async () => JSON.stringify((await ok(await as(A.admin, () => boardRoute(get(`/api/planning/board?from=${MON}&to=${FRI}`))))).blocks);
 
   it("recorded without an account stay in the file, then join the planning with the account", async () => {
-    const id = await create(A.admin, { firstName: "Ana" });
+    const id = await create(A.admin, { firstName: "Ana", lastName: "Costa" });
     const absence = (await ok(await add(id, { type: "holiday", startDate: MON, endDate: "2027-03-03" }), 201)).item;
     expect((await add(id, { type: "holiday", startDate: "2027-03-03", endDate: FRI })).status).toBe(409);
     expect((await file(A.admin, id)).absences).toMatchObject([{ type: "holiday", status: "approved", workingDays: 3 }]);
@@ -284,14 +284,14 @@ describe("absences and accidents", () => {
   });
 
   it("for a linked employee are normal approved absences", async () => {
-    const id = await create(A.admin, { firstName: "Ana", userId: A.technician.id });
+    const id = await create(A.admin, { firstName: "Ana", lastName: "Costa", userId: A.technician.id });
     const absence = (await ok(await add(id, { type: "holiday", startDate: MON, endDate: FRI }), 201)).item;
     expect(await AbsenceRequest.findById(absence._id).lean()).toMatchObject({ status: "approved" });
     expect(await board()).toContain(absence._id);
   });
 
   it("record a work stoppage once, and keep the accident when the days are already taken", async () => {
-    const id = await create(A.admin, { firstName: "Ana" });
+    const id = await create(A.admin, { firstName: "Ana", lastName: "Costa" });
     const body = { occurredOn: MON, description: "Fall", severity: "work_stoppage", stoppageFrom: MON, stoppageTo: FRI, recordAbsence: true };
     expect((await ok(await as(A.admin, () => accidentRoute(request("/x", "POST", body), params({ id }))), 201)).item.absenceError).toBeNull();
     expect((await ok(await as(A.admin, () => accidentRoute(request("/x", "POST", body), params({ id }))), 201)).item.absenceError).toBeTruthy();
@@ -302,8 +302,8 @@ describe("absences and accidents", () => {
 
 describe("records, dashboard and reminders", () => {
   it("replaces and deletes a qualification of that employee only", async () => {
-    const id = await create(A.admin, { firstName: "Ana" });
-    const other = await create(A.admin, { firstName: "Marc" });
+    const id = await create(A.admin, { firstName: "Ana", lastName: "Costa" });
+    const other = await create(A.admin, { firstName: "Marc", lastName: "Weber" });
     const body = { kind: "driving_licence", title: "Licence", categories: ["B"] };
     const { _id } = (await ok(await as(A.admin, () => credentialRoute(request("/x", "POST", body), params({ id }))), 201)).item;
     expect((await as(A.admin, () => putCredentialRoute(request("/x", "PUT", body), params({ id: other, credentialId: _id })))).status).toBe(404);

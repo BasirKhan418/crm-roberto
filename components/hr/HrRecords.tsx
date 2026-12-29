@@ -195,7 +195,8 @@ export function AccidentSection({ accidents, self = false, ...common }: Common &
   const fields: HrField[] = [
     { name: 'occurredOn', label: t('accidents.occurredOn'), type: 'date', required: true },
     { name: 'occurredTime', label: t('accidents.occurredTime'), type: 'time' },
-    { name: 'place', label: t('accidents.place'), maxLength: 200, wide: true },
+    { name: 'projectId', label: t('time.project'), type: 'project', wide: true, placeholder: t('time.noProject'), current: row?.project ? { _id: row.project._id, name: row.project.label } : null },
+    { name: 'place', label: t('accidents.place'), maxLength: 200, wide: true, hint: t('accidents.placeHint') },
     { name: 'description', label: t('accidents.description'), type: 'textarea', required: true, maxLength: 3000 },
     { name: 'injury', label: t('accidents.injury'), maxLength: 500 },
     { name: 'witnesses', label: t('accidents.witnesses'), maxLength: 500 },
@@ -222,7 +223,7 @@ export function AccidentSection({ accidents, self = false, ...common }: Common &
                 <Pill>{t(`severities.${item.severity}`)}</Pill>
               </div>
               <p className="break-words whitespace-pre-line">{item.description}</p>
-              <Line>{joined(item.place, item.project?.label, item.injury)}</Line>
+              <Line>{joined(item.project?.label, item.place, item.injury)}</Line>
               {item.stoppageFrom && item.stoppageTo ? <Line>{joined(t('accidents.offWork', { from: formatDay(locale, item.stoppageFrom), to: formatDay(locale, item.stoppageTo) }), item.absenceId ? t('accidents.absenceRecorded') : null)}</Line> : null}
               {item.declaredOn ? <Line>{joined(`${t('accidents.declaredOn')} ${formatDay(locale, item.declaredOn)}`, item.declarationReference)}</Line> : null}
               {item.selfReported && !self ? <Line>{t('accidents.selfReported')}</Line> : null}
@@ -237,11 +238,8 @@ export function AccidentSection({ accidents, self = false, ...common }: Common &
           onOpenChange={(next) => (next ? undefined : setEditing(null))}
           title={t(row ? 'accidents.title' : 'accidents.new')}
           fields={fields}
-          initial={{ occurredOn: row?.occurredOn ?? '', occurredTime: row?.occurredTime ?? '', place: row?.place ?? '', description: row?.description ?? '', injury: row?.injury ?? '', witnesses: row?.witnesses ?? '', severity: row?.severity ?? 'first_aid', status: row?.status ?? 'reported', stoppageFrom: row?.stoppageFrom ?? '', stoppageTo: row?.stoppageTo ?? '', recordAbsence: false, declaredOn: row?.declaredOn ?? '', declarationReference: row?.declarationReference ?? '', notes: row?.notes ?? '' }}
-          submit={(values) => {
-            const body = { ...values, projectId: row?.project?._id ?? null };
-            return row ? sendBusinessRequest(`${common.base}/accidents/${row._id}`, 'PUT', body) : sendBusinessRequest(`${common.base}/accidents`, 'POST', body);
-          }}
+          initial={{ occurredOn: row?.occurredOn ?? '', occurredTime: row?.occurredTime ?? '', projectId: row?.project?._id ?? '', place: row?.place ?? '', description: row?.description ?? '', injury: row?.injury ?? '', witnesses: row?.witnesses ?? '', severity: row?.severity ?? 'first_aid', status: row?.status ?? 'reported', stoppageFrom: row?.stoppageFrom ?? '', stoppageTo: row?.stoppageTo ?? '', recordAbsence: false, declaredOn: row?.declaredOn ?? '', declarationReference: row?.declarationReference ?? '', notes: row?.notes ?? '' }}
+          submit={(values) => (row ? sendBusinessRequest(`${common.base}/accidents/${row._id}`, 'PUT', values) : sendBusinessRequest(`${common.base}/accidents`, 'POST', values))}
           onSaved={(data) => {
             if (data.item.absenceError) toast.warning(t('accidents.absenceFailed', { reason: apiMessageText(locale, data.item.absenceError) }));
             return common.onChanged();

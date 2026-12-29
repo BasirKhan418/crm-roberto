@@ -90,7 +90,7 @@ const checkDates = (value: Dates, context: z.RefinementCtx) => {
     if (value.startDate && value[key] && (value[key] as string) < value.startDate) context.addIssue({ code: "custom", path: [key], message: v("beforeStart") });
   }
 };
-export const createEmployeeSchema = employeeFields.superRefine(checkDates);
+export const createEmployeeSchema = employeeFields.extend({ lastName: required(80) }).superRefine(checkDates);
 export type CreateEmployeeInput = z.infer<typeof createEmployeeSchema>;
 /** `leftAt`: the day the person left the company; null brings the file back. */
 export const updateEmployeeSchema = employeeFields.partial().extend({ leftAt: day.optional() }).superRefine(checkDates);
@@ -168,7 +168,7 @@ export const accidentSchema = z
 export type AccidentInput = z.infer<typeof accidentSchema>;
 
 /** An accident told by the employee: the facts only. */
-export const ownAccidentSchema = z.object({ occurredOn: requiredDay, occurredTime: time.optional(), place: text(200).optional(), description: required(3000), injury: text(500).optional(), witnesses: text(500).optional() }).strip();
+export const ownAccidentSchema = z.object({ occurredOn: requiredDay, occurredTime: time.optional(), projectId: id.optional(), place: text(200).optional(), description: required(3000), injury: text(500).optional(), witnesses: text(500).optional() }).strip();
 export type OwnAccidentInput = z.infer<typeof ownAccidentSchema>;
 
 export const employeeAbsenceSchema = z
@@ -256,7 +256,8 @@ export const scheduleSchema = z.object({
 export const leaveRightSchema = z.object({ year: z.coerce.number().int().min(2000).max(2100), days: z.coerce.number({ message: v("invalid") }).min(0, v("invalid")).max(366, v("invalid")), carryOver: z.preprocess((value) => (value === "" ? 0 : value), z.coerce.number({ message: v("invalid") }).min(0, v("invalid")).max(366, v("invalid"))).default(0) }).strip();
 export type LeaveRightInput = z.infer<typeof leaveRightSchema>;
 
-export const clockSchema = z.object({ action: oneOf(CLOCK_ACTIONS), projectId: id.optional(), note: text(500).optional() }).strip();
+/** `from` (action project): all the hours of this clock-in go to the other project, or only those from now on. */
+export const clockSchema = z.object({ action: oneOf(CLOCK_ACTIONS), projectId: id.optional(), from: oneOf(["start", "now"]).optional(), note: text(500).optional() }).strip();
 export type ClockInput = z.infer<typeof clockSchema>;
 export const shiftSchema = z
   .object({ employeeId: z.string({ message: v("required") }).trim().regex(/^[0-9a-fA-F]{24}$/, v("required")), date: requiredDay, start: requiredTime, end: requiredTime, breakMinutes: z.preprocess((value) => (value === "" ? 0 : value), breakLength).default(0), projectId: id.optional(), note: text(500).optional() })

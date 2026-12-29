@@ -7,7 +7,7 @@ import { CameraIcon, PencilIcon, PlusIcon } from 'lucide-react';
 import { fileMimeType, putWithProgress } from '@/components/documents/DocumentUploadPanel';
 import { DeleteButton } from '@/components/hr/DeleteButton';
 import { HrFormPanel, type FormValues, type HrField } from '@/components/hr/HrFormPanel';
-import { dueTone, Empty, Facts, Figure, formatDay, formatDays, formatEuros, hrText, Pill, Section, type Locale, type Tone } from '@/components/hr/shared';
+import { dueTone, Empty, Facts, Figure, formatDay, formatDays, formatEuros, hrCount, hrText, Pill, Section, type Locale, type Tone } from '@/components/hr/shared';
 import { Button } from '@/components/ui/button';
 import { sendBusinessRequest, type BusinessRequestResult } from '@/hooks/business-query';
 import { useClaimCategories } from '@/hooks/useHr';
@@ -29,7 +29,7 @@ const amountText = (cents: number | undefined) => (cents === undefined ? '' : (c
 
 export function LeaveSection({ leave, locale, onEdit, action }: { leave: LeaveBalance; locale: Locale; onEdit?: () => void; action?: ReactNode }) {
   const t = hrText(locale);
-  const days = (value: number) => formatDays(locale, value);
+  const days = (value: number) => hrCount(locale, 'leave.count', value);
   return (
     <Section
       title={t('leave.title', { year: leave.year })}
@@ -42,11 +42,12 @@ export function LeaveSection({ leave, locale, onEdit, action }: { leave: LeaveBa
       }
       testId="hr-leave"
     >
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
         <Figure label={t('leave.left')} value={days(leave.left)} tone={leave.left < 0 ? 'red' : undefined} testId="hr-leave-left" />
-        <Figure label={t('leave.right')} value={leave.carryOver ? `${days(leave.days)} + ${days(leave.carryOver)}` : days(leave.days)} />
+        <Figure label={t('leave.right')} value={leave.carryOver ? `${formatDays(locale, leave.days)} + ${days(leave.carryOver)}` : days(leave.days)} />
         <Figure label={t('leave.taken')} value={days(leave.taken)} />
-        <Figure label={t('leave.pending')} value={days(leave.pending)} tone={leave.pending ? 'amber' : undefined} />
+        <Figure label={t('leave.pending')} value={days(leave.pending)} tone={leave.pending ? 'amber' : undefined} testId="hr-leave-pending" />
+        <Figure label={t('leave.leftAfter')} value={days(leave.left - leave.pending)} tone={leave.left - leave.pending < 0 ? 'red' : undefined} testId="hr-leave-left-after" />
       </div>
     </Section>
   );
@@ -143,7 +144,7 @@ export function AdminSection({ base, admin, canEdit, locale, onChanged }: { base
   ];
   return (
     <Section title={t('admin.title')} action={canEdit ? <ActionButton label={t('actions.edit')} icon={pencil} onClick={() => setEditing(true)} testId="hr-admin-edit" /> : null} testId="hr-admin">
-      {items.some((item) => item.value) ? <Facts items={items} /> : <Empty>{t('admin.empty')}</Empty>}
+      <Facts items={items} empty={t('admin.empty')} />
       {editing ? (
         <HrFormPanel
           open

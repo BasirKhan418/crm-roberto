@@ -137,7 +137,7 @@ export type EmployeeFile = {
 };
 
 export type HrDashboard = {
-  counts: { active: number; onLeave: number; toRenew: number; expired: number; withoutAccount: number; visits: number | null; accidentsToDeclare: number | null; membersWithoutFile: number; leaveRequests: number; hoursToApprove: number | null };
+  counts: { active: number; onLeave: number; toRenew: number; expired: number; withoutAccount: number; visits: number | null; accidentsToDeclare: number | null; membersWithoutFile: number; leaveRequests: number; /** Working days those requests ask for, public holidays left out. */ leaveRequestDays: number; hoursToApprove: number | null };
   deadlines: Array<HrDeadline & { employeeName: string }>;
   onLeave: Array<{ employeeId: string; name: string; type: string; endDate: string }>;
   birthdays: Array<{ employeeId: string; name: string; day: string }>;

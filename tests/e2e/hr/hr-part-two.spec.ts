@@ -49,11 +49,15 @@ test("clock-in, expense claim, pay, leave, approval and payslips", async ({ page
   await expect(own.getByTestId("hr-clock-state")).toHaveText("Not clocked in");
   await own.getByTestId("hr-clock-in").click();
   await expect(own.getByTestId("hr-clock-state")).toContainText("Working since");
+  // The project stays on the screen while working, and can be changed.
+  await expect(own.getByTestId("hr-clock-project")).toBeVisible();
   await own.getByTestId("hr-clock-break_start").click();
   await expect(own.getByTestId("hr-clock-state")).toHaveText("On a break");
   await own.getByTestId("hr-clock-break_end").click();
   await own.getByTestId("hr-clock-out").click();
-  await expect(own.getByTestId("hr-clock-state")).toHaveText("Not clocked in");
+  await expect(own.getByTestId("hr-clock-state")).toHaveText("Day finished");
+  await expect(own.getByTestId("hr-clock-day")).toHaveText(/^Arrival \d{2}:\d{2} · Departure \d{2}:\d{2} · 0 h 0\d$/);
+  await expect(own.getByTestId("hr-clock")).toContainText(/break \d{2}:\d{2} – \d{2}:\d{2} \(\d min\)/);
 
   await own.getByTestId("hr-claim-add").click();
   await own.getByTestId("hr-claim-form-amount").fill("24,90");
@@ -81,7 +85,10 @@ test("clock-in, expense claim, pay, leave, approval and payslips", async ({ page
   if (mobile) await expectFits(page);
   await page.getByTestId("contact-tab-absences").click();
   await page.getByTestId("hr-leave-edit").click();
-  await page.getByTestId("hr-leave-right-form-days").fill("28");
+  // The first field already has the cursor: typing still replaces the number (it gave 2628).
+  await page.getByTestId("hr-leave-right-form-days").click();
+  await page.keyboard.type("28");
+  await expect(page.getByTestId("hr-leave-right-form-days")).toHaveValue("28");
   await page.getByTestId("hr-leave-right-form-submit").click();
   await expect(page.getByTestId("hr-leave")).toContainText("28");
   await page.getByTestId("contact-tab-time").click();
@@ -97,6 +104,14 @@ test("clock-in, expense claim, pay, leave, approval and payslips", async ({ page
   const shifts = page.getByTestId("hr-time-shifts");
   await expect(shifts).toContainText("To approve");
   if (mobile) await expectFits(page);
+  // Typing over a number replaces it: 45 gives 45, never 3045.
+  await page.getByTestId("hr-time-add").click();
+  await page.getByTestId("hr-shift-form-breakMinutes").click();
+  await page.keyboard.type("45");
+  await expect(page.getByTestId("hr-shift-form-breakMinutes")).toHaveValue("45");
+  await expect(page.getByTestId("hr-shift-form-employeeId").locator("option").first()).toHaveText("Choose an employee");
+  await page.getByTestId("hr-shift-form-cancel").click();
+  await page.getByRole("button", { name: "Leave without saving" }).click();
   await shifts.getByRole("button", { name: "Approve", exact: true }).first().click();
   await expect(shifts.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
   await expect(shifts).toContainText("Approved");
@@ -109,6 +124,9 @@ test("clock-in, expense claim, pay, leave, approval and payslips", async ({ page
   if (mobile) await expectFits(page);
   await page.getByTestId("hr-payslip-send").click();
   await expect(page.getByTestId("hr-payslip-list")).toContainText("Sent");
+  // The same month again: told before sending.
+  await page.getByTestId("hr-payslip-input").setInputFiles({ name: `${month}_${file.number}_v2.pdf`, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 again ${claim}`) });
+  await expect(page.getByTestId("hr-payslip-warning")).toContainText("already has a payslip");
   await own.reload();
   await expect(own.getByTestId("hr-documents")).toContainText("Payslip of");
   await expect(own.getByTestId("hr-pay-current")).toContainText("3,250.50");

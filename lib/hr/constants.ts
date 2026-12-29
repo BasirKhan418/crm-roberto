@@ -83,7 +83,10 @@ export type PayPeriod = (typeof PAY_PERIODS)[number];
 
 export const SHIFT_STATUSES = ["open", "submitted", "approved"] as const;
 export type ShiftStatus = (typeof SHIFT_STATUSES)[number];
-export const CLOCK_ACTIONS = ["in", "break_start", "break_end", "out"] as const;
+/** `project`: another project for the clock-in in progress. */
+export const CLOCK_ACTIONS = ["in", "break_start", "break_end", "out", "project"] as const;
+/** Contracts that end on a date: the form only asks « End of contract » for these. */
+export const TERM_CONTRACTS: readonly ContractType[] = ["fixed_term", "apprentice", "student", "temporary"];
 export type ClockAction = (typeof CLOCK_ACTIONS)[number];
 
 /** Legal yearly minimum in Luxembourg for a full year, used until HR sets the person's own right. */

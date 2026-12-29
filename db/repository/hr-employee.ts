@@ -20,7 +20,6 @@ import { listClaims } from "@/db/repository/hr-expenses";
 import { listAccidents, listCredentials, listPay, listVisits } from "@/db/repository/hr-records";
 import { companyTime, scheduleOf } from "@/db/repository/hr-time";
 import { plannableUserFilter } from "@/db/repository/planning";
-import { workingDays } from "@/lib/absences/rules";
 import { businessToday } from "@/lib/calendar/view";
 import type { CompanyFeatureFlags } from "@/lib/company-features";
 import { DEFAULT_LEAVE_DAYS, dueState, fullName, splitName, type ContractType, type DueState } from "@/lib/hr/constants";
@@ -187,7 +186,8 @@ async function absencesOf(companyId: ObjectIdT, row: EmployeeRow, luxembourg: bo
     .limit(200)
     .lean<Array<{ _id: ObjectIdT; type: string; status: string; startDate: Date; endDate: Date; halfDayStart?: boolean; halfDayEnd?: boolean }>>();
   const spans = rows.map((item) => ({ ...item, startDate: dateToDay(item.startDate), endDate: dateToDay(item.endDate) }));
-  const holidays = holidaySet(first, last, luxembourg);
+  // Up to the last absence, which may end next year: each line and the balance count the same days.
+  const holidays = holidaySet(spans.reduce((day, item) => (item.startDate < day ? item.startDate : day), first), spans.reduce((day, item) => (item.endDate > day ? item.endDate : day), last), luxembourg);
   // Only the days inside the year count (a holiday over New Year is cut at 1 January / 31 December).
   const used = (status: string) => spans.filter((item) => item.type === "holiday" && item.status === status).reduce((sum, item) => sum + leaveDays(item, first, last, holidays), 0);
   const right = row.leaveRights?.find((item) => item.year === year);
@@ -195,7 +195,7 @@ async function absencesOf(companyId: ObjectIdT, row: EmployeeRow, luxembourg: bo
   const carryOver = right?.carryOver ?? 0;
   const taken = used("approved");
   return {
-    absences: spans.map((item) => ({ _id: String(item._id), type: item.type, status: item.status, startDate: item.startDate, endDate: item.endDate, workingDays: workingDays(item) })),
+    absences: spans.map((item) => ({ _id: String(item._id), type: item.type, status: item.status, startDate: item.startDate, endDate: item.endDate, workingDays: leaveDays(item, item.startDate, item.endDate, holidays) })),
     leave: { year, days, carryOver, taken, pending: used("pending"), left: days + carryOver - taken, isDefault: !right },
   };
 }

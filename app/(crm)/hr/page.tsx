@@ -9,7 +9,7 @@ import { AlertTriangleIcon, CakeIcon, ChevronRightIcon, Loader2Icon, UserPlusIco
 import { toast } from 'sonner';
 
 import CrmShell from '@/components/crm-shell';
-import { Empty, formatDay, HrNav, hrText, Pill, Section, dueTone, type Locale } from '@/components/hr/shared';
+import { CARD_COLUMNS, Empty, formatDay, hrCount, HrNav, hrText, Pill, Section, dueTone, type Locale } from '@/components/hr/shared';
 import { useHrAccess } from '@/components/hr/useHrAccess';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
@@ -98,7 +98,7 @@ function HrDashboardContent() {
         { key: 'onLeave', label: t('dashboard.onLeave'), count: counts.onLeave, variant: 'blue', onClick: open('?show=away') },
         { key: 'toRenew', label: t('dashboard.toRenew'), count: counts.toRenew, variant: counts.toRenew ? 'orange' : 'default', icon: 'clock', onClick: open('?show=due') },
         { key: 'expired', label: t('dashboard.expired'), count: counts.expired, variant: counts.expired ? 'red' : 'default', icon: 'alert-triangle', onClick: open('?show=overdue') },
-        { key: 'leaveRequests', label: t('dashboard.leaveRequests'), count: counts.leaveRequests, variant: counts.leaveRequests ? 'orange' : 'default', icon: 'clock', onClick: () => router.push('/team/absences') },
+        { key: 'leaveRequests', label: t('dashboard.leaveRequests'), count: counts.leaveRequests, variant: counts.leaveRequests ? 'orange' : 'default', icon: 'clock', footnote: counts.leaveRequests ? hrCount(locale, 'dashboard.requestedDays', counts.leaveRequestDays) : undefined, onClick: () => router.push('/team/absences') },
         ...(counts.hoursToApprove === null ? [] : [{ key: 'hoursToApprove', label: t('dashboard.hoursToApprove'), count: counts.hoursToApprove, variant: counts.hoursToApprove ? ('orange' as const) : ('default' as const), icon: 'clock' as const, onClick: () => router.push('/hr/time?show=submitted') }]),
         ...(counts.visits === null ? [] : [{ key: 'visits', label: t('dashboard.visits'), count: counts.visits, variant: 'default' as const, icon: 'check-circle' as const }]),
         ...(counts.accidentsToDeclare === null ? [] : [{ key: 'accidents', label: t('dashboard.accidents'), count: counts.accidentsToDeclare, variant: counts.accidentsToDeclare ? ('red' as const) : ('default' as const), icon: 'alert-triangle' as const }]),
@@ -113,7 +113,7 @@ function HrDashboardContent() {
       toast.error(apiMessageText(locale, result.message));
       return;
     }
-    toast.success(t('members.created', { count: result.data.item.created }));
+    toast.success(hrCount(locale, 'members.created', result.data.item.created));
     await mutate();
   }
 
@@ -135,7 +135,7 @@ function HrDashboardContent() {
           <>
             {counts.membersWithoutFile > 0 && can('hr', 'create') ? (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-100" data-testid="hr-members-banner">
-                <p>{t('members.banner', { count: counts.membersWithoutFile })}</p>
+                <p>{hrCount(locale, 'members.banner', counts.membersWithoutFile)}</p>
                 <Button type="button" className="min-h-11 sm:min-h-9" disabled={creating} onClick={() => void createFiles()} data-testid="hr-members-create">
                   {creating ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : <UserPlusIcon className="size-4" aria-hidden />}
                   {t('members.create')}
@@ -143,9 +143,8 @@ function HrDashboardContent() {
               </div>
             ) : null}
             <KpiCards cards={cards} locale={locale} />
-            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <div className={CARD_COLUMNS}>
               <Deadlines dashboard={dashboard} locale={locale} />
-              <div className="space-y-4">
                 <Section title={t('dashboard.awayTitle')} testId="hr-away">
                   {dashboard.onLeave.length === 0 ? (
                     <Empty>{t('dashboard.awayEmpty')}</Empty>
@@ -191,7 +190,6 @@ function HrDashboardContent() {
                     </Section>
                   </>
                 ) : null}
-              </div>
             </div>
             {can('hrConfidential', 'view') ? null : (
               <p className="flex items-center gap-2 text-xs text-muted-foreground">

@@ -7,15 +7,15 @@ import { toast } from 'sonner';
 
 import CrmShell from '@/components/crm-shell';
 import { fileMimeType, putWithProgress } from '@/components/documents/DocumentUploadPanel';
-import { formatMonth, HrNav, hrText, Pill } from '@/components/hr/shared';
+import { formatMonth, hrCount, HrNav, hrText, Pill } from '@/components/hr/shared';
 import { useHrAccess } from '@/components/hr/useHrAccess';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
-import { useEmployees } from '@/hooks/useHr';
+import { useEmployees, usePayslipsSent } from '@/hooks/useHr';
 import { businessToday } from '@/lib/calendar/view';
-import { matchPayslip } from '@/lib/hr/payslip-match';
+import { closeNames, matchesSeveral, matchPayslip } from '@/lib/hr/payslip-match';
 import { cn } from '@/lib/utils';
 
 type Row = { key: string; file: File; employeeId: string; state: 'ready' | 'sending' | 'done' | 'failed'; problem: string | null };
@@ -28,6 +28,7 @@ function PayslipsContent() {
   const canSend = allowed && can('hr', 'edit') && can('hrConfidential', 'edit');
   const { employees } = useEmployees(false, canSend && !loading);
   const [month, setMonth] = useState(() => businessToday().slice(0, 7));
+  const { sent, mutate: refreshSent } = usePayslipsSent(month, canSend && !loading);
   const [rows, setRows] = useState<Row[]>([]);
   const [sending, setSending] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -45,6 +46,15 @@ function PayslipsContent() {
   const waiting = rows.filter((row) => row.state !== 'done');
   const twice = (row: Row) => row.employeeId !== '' && rows.some((other) => other.key !== row.key && other.employeeId === row.employeeId);
   const ready = waiting.length > 0 && waiting.every((row) => row.employeeId && !twice(row)) && /^\d{4}-\d{2}$/.test(month);
+
+  /** What to check on a line before sending: nobody found, a similar name, a payslip already filed for that month. */
+  function warning(row: Row): string | null {
+    if (row.state === 'done') return null;
+    if (!row.employeeId) return t(matchesSeveral(row.file.name, people) ? 'payslips.several' : 'payslips.nobody');
+    if (sent.includes(row.employeeId)) return t('payslips.alreadySent', { month: formatMonth(locale, month) });
+    const close = closeNames(row.file.name, row.employeeId, people);
+    return close.length ? t('payslips.closeName', { names: close.map((person) => `${person.name} (${person.employeeNumber})`).join(', ') }) : null;
+  }
 
   async function sendOne(row: Row): Promise<string | null> {
     const base = `/api/hr/employees/${row.employeeId}/documents`;
@@ -66,7 +76,8 @@ function PayslipsContent() {
       if (!problem) done += 1;
     }
     setSending(false);
-    if (done) toast.success(t('payslips.sent', { count: done }));
+    void refreshSent();
+    if (done) toast.success(hrCount(locale, 'payslips.sent', done));
   }
 
   return (
@@ -81,7 +92,7 @@ function PayslipsContent() {
         </div>
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-1.5">
-            <label htmlFor="payslip-month" className="text-sm font-medium">
+            <label htmlFor="payslip-month" className="block text-sm font-medium">
               {t('payslips.month')}
             </label>
             <Input id="payslip-month" type="month" className="w-48" value={month} disabled={sending} onChange={(event) => setMonth(event.target.value)} data-testid="hr-payslip-month" />
@@ -94,7 +105,7 @@ function PayslipsContent() {
           {waiting.length ? (
             <Button type="button" className="min-h-11 sm:min-h-9" disabled={sending || !ready} onClick={() => void send()} data-testid="hr-payslip-send">
               {sending ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : <SendIcon className="size-4" aria-hidden />}
-              {t('payslips.send', { count: waiting.length })}
+              {hrCount(locale, 'payslips.send', waiting.length)}
             </Button>
           ) : null}
         </div>
@@ -113,12 +124,15 @@ function PayslipsContent() {
           <ul className="divide-y rounded-2xl border bg-background" data-testid="hr-payslip-list">
             {rows.map((row) => {
               const person = people.find((item) => item._id === row.employeeId);
+              const check = warning(row);
               const problem = row.problem ?? (row.state === 'done' ? null : twice(row) ? t('payslips.twice') : null);
               return (
                 <li key={row.key} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
                   <span className="min-w-0 flex-1 basis-48">
                     <span className="block font-medium break-all">{row.file.name}</span>
-                    {problem ? <span className="block text-xs text-destructive">{problem}</span> : person && !person.hasAccount ? <span className="block text-xs text-muted-foreground">{t('payslips.noAccount')}</span> : null}
+                    {problem ? <span className="block text-xs text-destructive">{problem}</span> : null}
+                    {check ? <span className="block text-xs text-amber-700 dark:text-amber-400" data-testid="hr-payslip-warning">{check}</span> : null}
+                    {person && !person.hasAccount ? <span className="block text-xs text-muted-foreground">{t('payslips.noAccount')}</span> : null}
                   </span>
                   <select aria-label={`${t('payslips.employee')}, ${row.file.name}`} className={cn('h-11 w-full rounded-md border bg-background px-2 sm:h-9 sm:w-64', !row.employeeId && 'border-amber-500')} value={row.employeeId} disabled={sending || row.state === 'done'} onChange={(event) => patch(row.key, { employeeId: event.target.value })}>
                     <option value="">{t('payslips.unmatched')}</option>

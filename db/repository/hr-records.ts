@@ -12,6 +12,7 @@ import EmployeePay from "@/db/models/EmployeePay";
 import Project from "@/db/models/Project";
 import WorkplaceAccident from "@/db/models/WorkplaceAccident";
 import { auditEmployee, dateOrNull, dayOrNull, employeeExists, hrFail, isId, notifyHr, recordEmployeeAbsence, toId, type HrActor, type HrResult, type OwnEmployee } from "@/db/repository/hr-employee";
+import { findVisibleProject } from "@/db/repository/project";
 import type { CompanyFeatureFlags } from "@/lib/company-features";
 import { RECORDS_MAX, type HrRelatedType } from "@/lib/hr/constants";
 import type { AccidentView, CredentialView, PayView, VisitView } from "@/lib/hr/types";
@@ -216,7 +217,9 @@ export async function saveAccident(actor: HrActor, employeeId: string, recordId:
 export const deleteAccident = (actor: HrActor, employeeId: string, recordId: string) => deleteRecord(ACCIDENT, actor, employeeId, recordId);
 
 /** An accident told by the employee: HR is told at once and completes it. */
-export async function reportOwnAccident(actor: HrActor, employee: OwnEmployee, input: OwnAccidentInput): Promise<HrResult<{ _id: string }>> {
+/** `actor.role`: an employee only names a project they can see. */
+export async function reportOwnAccident(actor: HrActor & { role: string }, employee: OwnEmployee, input: OwnAccidentInput): Promise<HrResult<{ _id: string }>> {
+  if (input.projectId && !(await findVisibleProject({ companyId: actor.companyId, access: { userId: actor.userId, role: actor.role, canManage: false }, id: input.projectId }))) return hrFail(400, "projectUnknown", "projectId");
   const created = await createRecord(ACCIDENT, actor, employee._id, { ...input, status: "reported", severity: "first_aid", selfReported: true });
   if (created.success) await notifyHr({ actor, employee, type: "hr_accident_reported", titleKey: "accidentTitle", messageKey: "accidentMessage", confidential: true });
   return created;

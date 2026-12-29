@@ -14,7 +14,7 @@ import { EmergencySection, LanguageSection, PeoplePanel } from '@/components/hr/
 import { AdminSection, ClaimForm, ClaimsSection, LeaveSection, PaySection } from '@/components/hr/HrPay';
 import { AccidentSection, CredentialSection, VisitSection } from '@/components/hr/HrRecords';
 import { ClockCard, ScheduleSection } from '@/components/hr/HrTime';
-import { hrText, Section } from '@/components/hr/shared';
+import { CARD_COLUMNS, hrText, Section } from '@/components/hr/shared';
 import { useHrAccess } from '@/components/hr/useHrAccess';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
@@ -41,6 +41,7 @@ function OwnFileContent() {
   if (!loading && !allowed) return null;
   const refresh = () => mutate();
   const close = () => setPanel(null);
+  const canProjects = canAccessCrmPath('/projects', user?.role, user?.modulePermissions, user?.featureFlags);
   const canAbsences = canAccessCrmPath('/team/absences', user?.role, user?.modulePermissions, user?.featureFlags);
   const shared = file ? { base: '/api/hr/me', documentsBase: '/api/hr/me/documents', documents: file.documents, can: READ_ONLY, canAttach: false, locale, onChanged: refresh } : null;
 
@@ -75,7 +76,7 @@ function OwnFileContent() {
           <Skeleton className="h-96 w-full rounded-2xl" />
         ) : (
           <>
-            <ClockCard locale={locale} canPickProject={canAccessCrmPath('/projects', user?.role, user?.modulePermissions, user?.featureFlags)} showWeek />
+            <ClockCard locale={locale} canPickProject={canProjects} showWeek />
             <LeaveSection
               leave={file.leave}
               locale={locale}
@@ -87,7 +88,7 @@ function OwnFileContent() {
                 ) : null
               }
             />
-            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+            <div className={CARD_COLUMNS}>
               <HrDocuments base="/api/hr/me/documents" documents={file.documents} can={{ edit: false, delete: false }} confidential={false} self locale={locale} onChanged={refresh} />
               {file.claims ? <ClaimsSection claims={file.claims} locale={locale} onNew={() => setPanel('claim')} /> : null}
               <PersonalSection file={file} locale={locale} />
@@ -119,12 +120,13 @@ function OwnFileContent() {
           fields={[
             { name: 'occurredOn', label: t('accidents.occurredOn'), type: 'date', required: true },
             { name: 'occurredTime', label: t('accidents.occurredTime'), type: 'time' },
-            { name: 'place', label: t('accidents.place'), maxLength: 200, wide: true },
+            ...(canProjects ? [{ name: 'projectId', label: t('time.project'), type: 'project' as const, wide: true, placeholder: t('time.noProject') }] : []),
+            { name: 'place', label: t('accidents.place'), maxLength: 200, wide: true, hint: t('accidents.placeHint') },
             { name: 'description', label: t('accidents.description'), type: 'textarea', required: true, maxLength: 3000 },
             { name: 'injury', label: t('accidents.injury'), maxLength: 500 },
             { name: 'witnesses', label: t('accidents.witnesses'), maxLength: 500 },
           ]}
-          initial={{ occurredOn: businessToday(), occurredTime: '', place: '', description: '', injury: '', witnesses: '' }}
+          initial={{ occurredOn: businessToday(), occurredTime: '', projectId: '', place: '', description: '', injury: '', witnesses: '' }}
           submit={(values) => sendBusinessRequest('/api/hr/me/accidents', 'POST', values)}
           onSaved={refresh}
           savedMessage={t('self.reportSent')}

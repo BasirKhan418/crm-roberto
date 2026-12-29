@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
 import { RecordPicker } from '@/components/contacts/RecordPicker';
-import { Empty, Figure, formatDay, hrText, Pill, Section, type Locale, type Tone } from '@/components/hr/shared';
+import { Empty, Figure, formatDay, hrText, Pill, Section, type HrText, type Locale, type Tone } from '@/components/hr/shared';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -16,7 +16,7 @@ import { useOwnTime } from '@/hooks/useHr';
 import { useDirtySnapshot, useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { addDays, businessToday, dayDate, startOfWeekDay, zonedTime } from '@/lib/calendar/view';
 import { DEFAULT_BREAK_MINUTES, type ClockAction } from '@/lib/hr/constants';
-import { formatMinutes, scheduledMinutes, weeklyMinutes, workedMinutes, type ScheduleDay } from '@/lib/hr/time';
+import { finishedDay, formatMinutes, scheduledMinutes, weeklyMinutes, workedMinutes, type ScheduleDay } from '@/lib/hr/time';
 import type { ShiftView, TimeTotalsSummary } from '@/lib/hr/types';
 
 export const SHIFT_TONES: Record<string, Tone> = { open: 'blue', submitted: 'amber', approved: 'green' };
@@ -28,11 +28,23 @@ export function TotalsRow({ totals, locale }: { totals: TimeTotalsSummary; local
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       <Figure label={t('time.worked')} value={formatMinutes(totals.worked)} testId="hr-time-worked" />
-      <Figure label={t('time.expected')} value={formatMinutes(totals.expected)} />
+      <Figure label={t('time.expectedSoFar')} value={formatMinutes(totals.expected)} testId="hr-time-expected" />
       <Figure label={t('time.overtime')} value={formatMinutes(totals.overtime)} tone={totals.overtime > 0 ? 'amber' : undefined} />
-      <Figure label={t('time.difference')} value={`${totals.difference > 0 ? '+' : ''}${formatMinutes(totals.difference)}`} />
+      {/* During the day: what is left to work. The difference only appears once the day is finished. */}
+      {totals.remaining !== null ? (
+        <Figure label={t('time.remaining')} value={formatMinutes(totals.remaining)} testId="hr-time-remaining" />
+      ) : (
+        <Figure label={t('time.difference')} value={`${totals.difference > 0 ? '+' : ''}${formatMinutes(totals.difference)}`} testId="hr-time-difference" />
+      )}
     </div>
   );
+}
+
+/** « break 12:00 – 12:30 (30 min) »; without the hours when HR only typed how long it was. */
+function breakText(shift: ShiftView, t: HrText): string | null {
+  if (!shift.breaks.length) return shift.pausedMinutes ? t('time.break', { minutes: shift.pausedMinutes }) : null;
+  const hours = shift.breaks.map((row) => `${zonedTime(new Date(row.start))} – ${row.end ? zonedTime(new Date(row.end)) : '…'}`).join(', ');
+  return t('time.breakAt', { hours, minutes: shift.pausedMinutes });
 }
 
 export function ShiftRow({ shift, name, locale, actions }: { shift: ShiftView; name?: string; locale: Locale; actions?: ReactNode }) {
@@ -48,7 +60,7 @@ export function ShiftRow({ shift, name, locale, actions }: { shift: ShiftView; n
           {shift.onProject ? <Pill>{t('time.onProject')}</Pill> : null}
         </div>
         <p className="text-xs break-words text-muted-foreground">
-          {[`${shift.start} – ${shift.end ?? '…'}`, shift.pausedMinutes ? t('time.break', { minutes: shift.pausedMinutes }) : null, shift.project ? [shift.project.label, shift.project.client].filter(Boolean).join(', ') : null, shift.note].filter(Boolean).join(' · ')}
+          {[`${shift.start} – ${shift.end ?? '…'}`, breakText(shift, t), shift.project ? [shift.project.label, shift.project.client].filter(Boolean).join(', ') : null, shift.note].filter(Boolean).join(' · ')}
         </p>
       </div>
       <span className="font-semibold whitespace-nowrap tabular-nums">{formatMinutes(shift.workedMinutes)}</span>
@@ -65,6 +77,7 @@ export function ClockCard({ locale, canPickProject, showWeek = false }: { locale
   const t = hrText(locale);
   const { time, error, mutate } = useOwnTime(weekOf(businessToday()));
   const [projectId, setProjectId] = useState('');
+  const [other, setOther] = useState<{ _id: string; name: string } | null>(null);
   const [busy, setBusy] = useState<ClockAction | null>(null);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -74,17 +87,23 @@ export function ClockCard({ locale, canPickProject, showWeek = false }: { locale
   if (error || !time) return null;
   const { open } = time;
   const today = businessToday(now);
+  const done = open ? null : finishedDay(time.shifts, today);
+  // Back at work the same day: on the project of the last clock-in unless another one is chosen.
+  const lastProject = done ? (time.shifts.find((shift) => shift.day === today)?.project?._id ?? '') : '';
 
-  async function clock(action: ClockAction) {
+  async function clock(action: ClockAction, details: { projectId?: string; from?: 'start' | 'now' } = {}) {
     setBusy(action);
-    const result = await sendBusinessRequest('/api/hr/me/time', 'POST', { action, ...(action === 'in' && projectId ? { projectId } : {}) });
+    let result = await sendBusinessRequest('/api/hr/me/time', 'POST', { action, ...details });
+    // Back at work on a project closed since this morning: clocked in without it, the project can then be chosen.
+    if (!result.ok && action === 'in' && !projectId && details.projectId) result = await sendBusinessRequest('/api/hr/me/time', 'POST', { action });
+    if (result.ok) setOther(null);
     if (!result.ok) toast.error(apiMessageText(locale, result.message));
     setNow(new Date());
     await mutate();
     setBusy(null);
   }
   const button = (action: ClockAction, label: string, Icon: typeof LogInIcon, variant: 'default' | 'outline' = 'default') => (
-    <Button type="button" variant={variant} className="min-h-12 flex-1 text-base sm:flex-none sm:px-6" disabled={busy !== null} onClick={() => void clock(action)} data-testid={`hr-clock-${action}`}>
+    <Button type="button" variant={variant} className="min-h-12 flex-1 text-base sm:flex-none sm:px-6" disabled={busy !== null} onClick={() => void clock(action, action === 'in' ? { projectId: projectId || lastProject } : {})} data-testid={`hr-clock-${action}`}>
       {busy === action ? <Loader2Icon className="size-5 animate-spin" aria-hidden /> : <Icon className="size-5" aria-hidden />}
       {label}
     </Button>
@@ -95,24 +114,61 @@ export function ClockCard({ locale, canPickProject, showWeek = false }: { locale
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0" role="status">
           <p className="text-lg font-semibold" data-testid="hr-clock-state">
-            {!open ? t('time.notWorking') : open.onBreak ? t('time.onBreak') : t('time.working', { time: zonedTime(new Date(open.clockIn)) })}
+            {done ? t('time.finished') : !open ? t('time.notWorking') : open.onBreak ? t('time.onBreak') : t('time.working', { time: zonedTime(new Date(open.clockIn)) })}
           </p>
+          {done ? (
+            <p className="text-sm font-medium" data-testid="hr-clock-day">
+              {t('time.dayTimes', { start: done.start, end: done.end })} · {formatMinutes(done.worked)}
+            </p>
+          ) : null}
           <p className="text-sm text-muted-foreground">{open ? [formatMinutes(workedMinutes(open, now)), open.project?.label].filter(Boolean).join(' · ') : `${t('time.thisWeek')} · ${formatMinutes(time.totals.worked)}`}</p>
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-          {!open ? button('in', t('time.clockIn'), LogInIcon) : null}
+          {/* After leaving, the day is finished; coming back (a day in two parts) stays possible, but is no longer the main action. */}
+          {!open ? done ? button('in', t('time.resume'), LogInIcon, 'outline') : button('in', t('time.clockIn'), LogInIcon) : null}
           {open && !open.onBreak ? button('break_start', t('time.breakStart'), CoffeeIcon, 'outline') : null}
           {open?.onBreak ? button('break_end', t('time.breakEnd'), CoffeeIcon) : null}
           {open ? button('out', t('time.clockOut'), LogOutIcon, open.onBreak ? 'outline' : 'default') : null}
         </div>
       </div>
       {open && open.day < today ? <p className="text-sm text-amber-700 dark:text-amber-400">{t('time.forgotten', { date: formatDay(locale, open.day, 'long') })}</p> : null}
-      {!open && canPickProject ? (
+      {canPickProject && !done ? (
         <div className="max-w-md space-y-1.5">
-          <label htmlFor="hr-clock-project" className="text-sm font-medium">
+          <label htmlFor="hr-clock-project" className="block text-sm font-medium">
             {t('time.project')}
           </label>
-          <RecordPicker id="hr-clock-project" source="project" value={projectId} onChange={(value) => setProjectId(value)} noneLabel={t('time.noProject')} testId="hr-clock-project" />
+          {open ? (
+            <RecordPicker
+              key={open._id}
+              id="hr-clock-project"
+              source="project"
+              value={other ? other._id : (open.project?._id ?? '')}
+              current={open.project ? { _id: open.project._id, name: open.project.label } : null}
+              onChange={(value, record) => setOther(value === (open.project?._id ?? '') ? null : { _id: value, name: record?.name ?? t('time.noProject') })}
+              noneLabel={t('time.noProject')}
+              testId="hr-clock-project"
+            />
+          ) : (
+            <RecordPicker id="hr-clock-project" source="project" value={projectId} onChange={(value) => setProjectId(value)} noneLabel={t('time.noProject')} testId="hr-clock-project" />
+          )}
+          {open && other ? (
+            <div className="space-y-2 rounded-xl border bg-muted/40 p-3 text-sm" data-testid="hr-clock-project-change">
+              <p>{other._id ? t('time.changeProject', { name: other.name }) : t('time.changeChoose')}</p>
+              <div className="flex flex-wrap gap-2">
+                {other._id ? (
+                  <Button type="button" className="h-auto min-h-11 whitespace-normal sm:min-h-9" disabled={busy !== null} onClick={() => void clock('project', { projectId: other._id, from: 'now' })} data-testid="hr-clock-project-now">
+                    {t('time.changeFromNow')}
+                  </Button>
+                ) : null}
+                <Button type="button" variant="outline" className="h-auto min-h-11 whitespace-normal sm:min-h-9" disabled={busy !== null} onClick={() => void clock('project', { projectId: other._id, from: 'start' })} data-testid="hr-clock-project-start">
+                  {other._id ? t('time.changeFromStart', { time: open.start }) : t('time.noProject')}
+                </Button>
+                <Button type="button" variant="ghost" className="min-h-11 sm:min-h-9" disabled={busy !== null} onClick={() => setOther(null)}>
+                  {t('actions.cancel')}
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
       {showWeek ? (
@@ -164,7 +220,10 @@ export function ScheduleSection({ schedule, locale, onEdit, action }: { schedule
               <dd className={row ? 'text-right tabular-nums' : 'text-muted-foreground'}>
                 {row ? (
                   <>
-                    {row.start} – {row.end} <span className="text-xs text-muted-foreground">({formatMinutes(scheduledMinutes(row))})</span>
+                    {row.start} – {row.end}{' '}
+                    <span className="block text-xs text-muted-foreground sm:inline">
+                      ({row.breakMinutes ? t('time.scheduleDay', { hours: formatMinutes(scheduledMinutes(row)), minutes: row.breakMinutes }) : formatMinutes(scheduledMinutes(row))})
+                    </span>
                   </>
                 ) : (
                   t('time.dayOff')

@@ -414,6 +414,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/hr/employees/[id]/leave": "company",
   "/api/hr/employees/[id]/pay": "company",
   "/api/hr/employees/[id]/pay/[payId]": "company",
+  "/api/hr/payslips": "company",
   "/api/hr/time": "company",
   "/api/hr/time/[shiftId]": "company",
   "/api/hr/time/[shiftId]/reopen": "company",

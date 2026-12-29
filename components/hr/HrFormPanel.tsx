@@ -143,8 +143,26 @@ export function HrFormPanel<T>({
   };
 
   return (
-    <ResponsivePanel open={open} onOpenChange={requestOpenChange} title={title} description={description} testId={testId}>
+    <ResponsivePanel
+      open={open}
+      onOpenChange={requestOpenChange}
+      title={title}
+      description={description}
+      testId={testId}
+      footer={
+        <>
+          <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => requestOpenChange(false)} data-testid={`${testId}-cancel`}>
+            {t('actions.cancel')}
+          </Button>
+          <Button type="submit" form={`${testId}-fields`} className="min-h-11 sm:min-h-9" disabled={saving} data-testid={`${testId}-submit`}>
+            {saving ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
+            {submitLabel ?? t('actions.save')}
+          </Button>
+        </>
+      }
+    >
       <form
+        id={`${testId}-fields`}
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
           void save();
@@ -190,15 +208,6 @@ export function HrFormPanel<T>({
           })}
         </fieldset>
         {children}
-        <div className="flex justify-end gap-2 border-t pt-4">
-          <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => requestOpenChange(false)}>
-            {t('actions.cancel')}
-          </Button>
-          <Button type="submit" className="min-h-11 sm:min-h-9" disabled={saving} data-testid={`${testId}-submit`}>
-            {saving ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
-            {submitLabel ?? t('actions.save')}
-          </Button>
-        </div>
       </form>
     </ResponsivePanel>
   );

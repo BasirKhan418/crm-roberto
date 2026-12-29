@@ -11,7 +11,7 @@ import CrmShell from '@/components/crm-shell';
 import { DeleteButton } from '@/components/hr/DeleteButton';
 import { HrFormPanel } from '@/components/hr/HrFormPanel';
 import { ShiftRow, weekOf } from '@/components/hr/HrTime';
-import { Empty, formatDay, formatMonth, HrNav, hrText, Pill, Section } from '@/components/hr/shared';
+import { Empty, formatDay, formatMonth, hrCount, HrNav, hrText, Pill, Section } from '@/components/hr/shared';
 import { useHrAccess } from '@/components/hr/useHrAccess';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
@@ -60,7 +60,7 @@ function StaffTimeContent() {
       return;
     }
     const { approved, problems } = result.data.item;
-    if (approved) toast.success(t('time.approved', { count: approved }));
+    if (approved) toast.success(hrCount(locale, 'time.approved', approved));
     for (const problem of problems.slice(0, 3)) {
       const shift = shifts.find((item) => item._id === problem._id);
       toast.error(`${shift ? `${people.get(shift.employeeId)?.name ?? ''}, ${formatDay(locale, shift.day)}: ` : ''}${apiMessageText(locale, problem.message)}`);
@@ -140,7 +140,7 @@ function StaffTimeContent() {
                               {person.toApprove ? <Pill tone="amber">{`${t('shiftStatuses.submitted')} (${person.toApprove})`}</Pill> : null}
                             </span>
                           </span>
-                          {([['worked', person.totals.worked], ['expected', person.totals.expected], ['overtime', person.totals.overtime]] as const).map(([key, minutes]) => (
+                          {([['worked', person.totals.worked], ['expectedSoFar', person.totals.expected], ['overtime', person.totals.overtime]] as const).map(([key, minutes]) => (
                             <span key={key} className="text-right">
                               <span className="block text-xs text-muted-foreground">{t(`time.${key}`)}</span>
                               <span className={key === 'overtime' && minutes > 0 ? 'font-semibold text-amber-700 tabular-nums dark:text-amber-400' : 'font-medium tabular-nums'}>{formatMinutes(minutes)}</span>
@@ -161,7 +161,7 @@ function StaffTimeContent() {
                       <li key={item.project?._id ?? 'none'} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                         <span className="min-w-0">
                           <span className="block font-medium break-words">{item.project?.label ?? t('time.noProject')}</span>
-                          <span className="block text-xs text-muted-foreground">{[item.project?.client, t('time.peopleCount', { count: item.people })].filter(Boolean).join(' · ')}</span>
+                          <span className="block text-xs text-muted-foreground">{[item.project?.client, hrCount(locale, 'time.peopleCount', item.people)].filter(Boolean).join(' · ')}</span>
                         </span>
                         <span className="font-semibold whitespace-nowrap tabular-nums">{formatMinutes(item.minutes)}</span>
                       </li>
@@ -245,7 +245,7 @@ function StaffTimeContent() {
           onOpenChange={(next) => (next ? undefined : setEditing(null))}
           title={t(row ? 'time.editTitle' : 'time.addTitle')}
           fields={[
-            { name: 'employeeId', label: t('time.employee'), type: 'select', required: true, wide: true, options: row ? [{ value: row.employeeId, label: people.get(row.employeeId)?.name ?? '' }] : [{ value: '', label: '—' }, ...(time?.employees ?? []).map((person) => ({ value: person._id, label: person.name }))] },
+            { name: 'employeeId', label: t('time.employee'), type: 'select', required: true, wide: true, options: row ? [{ value: row.employeeId, label: people.get(row.employeeId)?.name ?? '' }] : [{ value: '', label: t('time.chooseEmployee') }, ...(time?.employees ?? []).map((person) => ({ value: person._id, label: person.name }))] },
             { name: 'date', label: t('time.date'), type: 'date', required: true },
             { name: 'breakMinutes', label: t('time.breakMinutes'), type: 'number' },
             { name: 'start', label: t('time.start'), type: 'time', required: true },
