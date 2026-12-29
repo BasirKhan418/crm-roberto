@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 
 import { toast } from 'sonner';
 
+import { RecordPicker } from '@/components/contacts/RecordPicker';
 import BaseAddModal from '@/components/modals/BaseAddModal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,11 +14,6 @@ import { useLocale } from '@/components/providers/locale-provider';
 import { resolveTranslatedError } from '@/lib/i18n/messages';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
-
-interface LinkedEntity {
-  _id: string;
-  fullName: string;
-}
 
 interface AddNoteModalProps {
   onClose: () => void;
@@ -40,10 +36,7 @@ export default function AddNoteModal({ onClose, onSuccess }: AddNoteModalProps) 
       noteDescription: 'Description',
       linkedType: 'Linked type',
       linkedRecord: 'Linked record',
-      loading: 'Loading...',
       select: 'Select',
-      noneAvailable: 'No',
-      availableSuffix: 'available',
       client: 'Client',
       supplier: 'Supplier',
       followUp: 'Follow-up date',
@@ -64,10 +57,7 @@ export default function AddNoteModal({ onClose, onSuccess }: AddNoteModalProps) 
       noteDescription: 'Description',
       linkedType: 'Type lié',
       linkedRecord: 'Élément lié',
-      loading: 'Chargement...',
       select: 'Sélectionner',
-      noneAvailable: 'Aucun',
-      availableSuffix: 'disponible',
       client: 'Client',
       supplier: 'Fournisseur',
       followUp: 'Date de suivi',
@@ -78,9 +68,6 @@ export default function AddNoteModal({ onClose, onSuccess }: AddNoteModalProps) 
   }[locale], locale);
 
   const [loading, setLoading] = useState(false);
-  const [optionsLoading, setOptionsLoading] = useState(true);
-  const [clients, setClients] = useState<LinkedEntity[]>([]);
-  const [suppliers, setSuppliers] = useState<LinkedEntity[]>([]);
   const [form, setForm] = useState({
     title: '',
     description: '',
@@ -88,47 +75,6 @@ export default function AddNoteModal({ onClose, onSuccess }: AddNoteModalProps) 
     linkedId: '',
     followUpDate: '',
   });
-
-  const linkedOptions = useMemo(
-    () => (form.linkedType === 'client' ? clients : suppliers),
-    [clients, suppliers, form.linkedType]
-  );
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadOptions() {
-      setOptionsLoading(true);
-      try {
-        const [clientsRes, suppliersRes] = await Promise.all([
-          fetch('/api/clients?page=1&limit=100&sortBy=fullName&sortOrder=asc', { cache: 'no-store' }),
-          fetch('/api/suppliers?page=1&limit=100&sortBy=fullName&sortOrder=asc', { cache: 'no-store' }),
-        ]);
-
-        const [clientsData, suppliersData] = await Promise.all([clientsRes.json(), suppliersRes.json()]);
-        if (cancelled) {
-          return;
-        }
-
-        setClients((clientsData?.data ?? []) as LinkedEntity[]);
-        setSuppliers((suppliersData?.data ?? []) as LinkedEntity[]);
-      } catch {
-        if (!cancelled) {
-          setClients([]);
-          setSuppliers([]);
-        }
-      } finally {
-        if (!cancelled) {
-          setOptionsLoading(false);
-        }
-      }
-    }
-
-    loadOptions();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   async function handleSave() {
     if (!form.title.trim()) {
@@ -214,25 +160,16 @@ export default function AddNoteModal({ onClose, onSuccess }: AddNoteModalProps) 
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label>{t.linkedRecord}</Label>
-            <Select value={form.linkedId} onValueChange={(value) => setForm((p) => ({ ...p, linkedId: value }))}>
-              <SelectTrigger>
-                <SelectValue placeholder={optionsLoading ? t.loading : `${t.select} ${form.linkedType === 'client' ? t.client.toLowerCase() : t.supplier.toLowerCase()}`} />
-              </SelectTrigger>
-              <SelectContent>
-                {linkedOptions.length > 0 ? (
-                  linkedOptions.map((item) => (
-                    <SelectItem key={item._id} value={item._id}>
-                      {item.fullName}
-                    </SelectItem>
-                  ))
-                ) : (
-                  <SelectItem value="none" disabled>
-                    {t.noneAvailable} {form.linkedType === 'client' ? `${t.client.toLowerCase()}s` : `${t.supplier.toLowerCase()}s`} {t.availableSuffix}
-                  </SelectItem>
-                )}
-              </SelectContent>
-            </Select>
+            <Label htmlFor="add-note-linked">{t.linkedRecord}</Label>
+            <RecordPicker
+              key={form.linkedType}
+              source={form.linkedType}
+              id="add-note-linked"
+              testId="add-note-linked"
+              value={form.linkedId}
+              onChange={(value) => setForm((p) => ({ ...p, linkedId: value }))}
+              noneLabel={`${t.select} ${form.linkedType === 'client' ? t.client.toLowerCase() : t.supplier.toLowerCase()}`}
+            />
           </div>
         </div>
         <div className="space-y-1.5">

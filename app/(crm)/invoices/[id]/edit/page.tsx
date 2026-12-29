@@ -24,6 +24,11 @@ import { emptyVehicleValue, VehiclePicker, vehiclePayload, type VehiclePickerVal
 import { usesVehicles } from '@/lib/industry/modules';
 import type { VehicleSnapshot } from '@/lib/vehicles/format';
 import { quoteSubjectPlaceholder } from '@/lib/industry/quote-subject';
+import { ValidateInvoiceDialog } from '@/components/invoices/ValidateInvoiceDialog';
+import { FIELD_ERROR_CLASS, RequiredLegend, RequiredMark } from '@/components/ui/required-mark';
+import { hasModuleActionAccess } from '@/lib/route-access';
+import { cn } from '@/lib/utils';
+import { CheckCircle2Icon, Loader2Icon, SendIcon } from 'lucide-react';
 import { discountPercentText } from '@/components/quotes/StructuredLinesTable';
 import { formatPercentNumber } from '@/lib/i18n/number-format';
 
@@ -95,7 +100,7 @@ export default function EditInvoicePage() {
     en: {
       shellTitle: 'Edit Invoice',
       title: 'Edit invoice',
-      subtitle: 'Update invoice details available from the invoice API.',
+      subtitle: 'The draft stays editable until it is validated.',
       back: 'Back to invoice',
       invoiceNumber: 'Invoice number',
       date: 'Date',
@@ -113,18 +118,24 @@ export default function EditInvoicePage() {
       lineTotal: 'Total',
       notes: 'Notes',
       notesPlaceholder: 'Add payment or legal notes...',
-      save: 'Save changes',
+      save: 'Save as draft',
+      validateInvoice: 'Validate invoice',
+      validateAndSend: 'Validate and send',
+      actionsHint: 'A draft stays editable and has no number. Validating gives the final number and locks the invoice.',
+      validated: (number: string) => `Invoice validated: ${number}`,
+      validateFailed: 'The draft is saved, but the invoice could not be validated.',
       saving: 'Saving...',
       saved: 'Invoice updated successfully',
       loadFailed: 'Failed to load invoice',
       updateFailed: 'Failed to update invoice',
       locked: 'Only unsent manual invoices can be edited',
+      notesOnlyInfo: 'This draft was created from a quote: its lines and amounts are those of the quote. Only the notes can be changed.',
       readOnlyInfo: 'This invoice is read-only because it was created from a quote or has already been sent.',
     },
     fr: {
       shellTitle: 'Modifier la facture',
       title: 'Modifier la facture',
-      subtitle: "Mettez \u00e0 jour les champs disponibles via l'API facture.",
+      subtitle: 'Le brouillon reste modifiable jusqu’à sa validation.',
       back: 'Retour \u00e0 la facture',
       invoiceNumber: 'Num\u00e9ro de facture',
       date: 'Date',
@@ -142,12 +153,18 @@ export default function EditInvoicePage() {
       lineTotal: 'Total',
       notes: 'Notes',
       notesPlaceholder: 'Ajoutez des notes de paiement ou l\u00e9gales...',
-      save: 'Enregistrer',
+      save: 'Enregistrer en brouillon',
+      validateInvoice: 'Valider la facture',
+      validateAndSend: 'Valider et envoyer',
+      actionsHint: 'Un brouillon reste modifiable et n’a pas de numéro. La validation attribue le numéro définitif et verrouille la facture.',
+      validated: (number: string) => `Facture validée : ${number}`,
+      validateFailed: 'Le brouillon est enregistré, mais la facture n’a pas pu être validée.',
       saving: 'Enregistrement...',
       saved: 'Facture mise \u00e0 jour avec succ\u00e8s',
       loadFailed: 'Impossible de charger la facture',
       updateFailed: 'Impossible de mettre \u00e0 jour la facture',
       locked: 'Seules les factures manuelles non envoy\u00e9es peuvent \u00eatre modifi\u00e9es',
+      notesOnlyInfo: 'Ce brouillon provient d’un devis : ses lignes et ses montants sont ceux du devis. Seules les notes sont modifiables.',
       readOnlyInfo: 'Cette facture est en lecture seule car elle provient d\'un devis ou a d\u00e9j\u00e0 \u00e9t\u00e9 envoy\u00e9e.',
     },
   }[locale as 'en' | 'fr'];
@@ -161,6 +178,11 @@ export default function EditInvoicePage() {
   const [vehicle, setVehicle] = useState<VehiclePickerValue>(emptyVehicleValue);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // Client report 27 Dec 2026: « Valider la facture » / « Valider et envoyer » from the draft being edited.
+  const [validateIntent, setValidateIntent] = useState<'validate' | 'send' | null>(null);
+  const [addressMissing, setAddressMissing] = useState(false);
+  const [linesMissing, setLinesMissing] = useState(false);
+  const can = (action: 'edit' | 'manage') => hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'invoices', action });
   const [error, setError] = useState<string | null>(null);
   const todayDateInputValue = getTodayDateInputValue();
 
@@ -233,27 +255,40 @@ export default function EditInvoicePage() {
     };
   }, [params?.id, router, t.loadFailed]);
 
-  async function handleSave() {
-    if (!invoice || saving) {
-      return;
-    }
-
+  function checkForm(): boolean {
+    setLinesMissing(false);
+    if (notesOnly) return true;
     if (!dueDate) {
       const message = t.dueDateRequired;
       setDueDateError(message);
       toast.error(message);
-      return;
+      return false;
     }
 
     if (dueDate < todayDateInputValue) {
       const message = t.dueDateMin;
       setDueDateError(message);
       toast.error(message);
-      return;
+      return false;
     }
 
     if (lineItems.length === 0 || lineItems.some((line) => !line.name.trim())) {
       toast.error(locale === 'fr' ? 'Chaque ligne doit avoir une description' : 'Each line item must have a description');
+      setLinesMissing(true);
+      return false;
+    }
+    return true;
+  }
+
+  function askValidation(intent: 'validate' | 'send') {
+    if (!checkForm()) return;
+    setAddressMissing(false);
+    setValidateIntent(intent);
+  }
+
+  /** Saves the draft, then validates it when asked (same route as the invoice page: number, lock, address check). */
+  async function handleSave(intent: 'draft' | 'validate' | 'send' = 'draft') {
+    if (!invoice || saving || !checkForm()) {
       return;
     }
 
@@ -264,13 +299,11 @@ export default function EditInvoicePage() {
       const response = await fetch(`/api/invoices/${invoice._id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          subject: subject.trim() || null,
-          dueDate,
-          lineItems,
-          notes: notes.trim() || null,
-          ...(isEditable ? vehiclePayload(vehiclesOn, vehicle) : {}),
-        }),
+        body: JSON.stringify(
+          notesOnly
+            ? { notes: notes.trim() || null }
+            : { subject: subject.trim() || null, dueDate, lineItems, notes: notes.trim() || null, ...vehiclePayload(vehiclesOn, vehicle) }
+        ),
       });
 
       const payload = (await response.json()) as InvoiceApiResponse;
@@ -278,18 +311,43 @@ export default function EditInvoicePage() {
         throw new Error(localizeServerMessage(payload.message || t.updateFailed));
       }
 
+      if (intent !== 'draft') {
+        const issued = await fetch(`/api/invoices/${invoice._id}/issue`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ confirmMissingAddress: addressMissing }),
+        });
+        const answer = (await issued.json().catch(() => null)) as { success?: boolean; code?: string; message?: string; data?: { invoiceNumber?: string } } | null;
+        if (answer?.code === 'missing_client_address') {
+          // The same dialog, now with the warning: « Valider sans adresse » or cancel.
+          setAddressMissing(true);
+          return;
+        }
+        if (!issued.ok || !answer?.success) {
+          setValidateIntent(null);
+          toast.error(answer?.message ? localizeServerMessage(answer.message) : t.validateFailed, answer?.message ? { description: t.validateFailed } : undefined);
+          return;
+        }
+        toast.success(t.validated(formatInvoiceDisplayNumber(locale as 'en' | 'fr', answer.data?.invoiceNumber ?? '')));
+        router.push(intent === 'send' ? `/invoices/${invoice._id}?action=send` : `/invoices/${invoice._id}`);
+        return;
+      }
+
       toast.success(t.saved);
       router.push(`/invoices/${invoice._id}`);
     } catch (updateError) {
-      const message = updateError instanceof Error ? updateError.message : t.updateFailed;
-      setError(message);
-      toast.error(message);
+      // The form stays on screen with what was typed (it used to be replaced by the message).
+      setValidateIntent(null);
+      toast.error(updateError instanceof Error ? updateError.message : t.updateFailed);
     } finally {
       setSaving(false);
     }
   }
 
   const isEditable = Boolean(invoice && invoice.status === 'draft' && !invoice.quoteId);
+  // Client report 27 Dec 2026: a draft made from a quote keeps the quote's lines, but its notes stay editable.
+  const notesOnly = Boolean(invoice && invoice.status === 'draft' && invoice.quoteId);
+  const canSave = isEditable || notesOnly;
   const lineComputed = (invoice?.lineItems ?? []).map((item) =>
     computeQuoteLine({
       quantity: item.quantity,
@@ -323,12 +381,13 @@ export default function EditInvoicePage() {
             </button>
             <h1 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">{t.title}</h1>
             <p className="text-sm text-muted-foreground">{t.subtitle}</p>
+            <RequiredLegend />
           </header>
 
           <section className="rounded-xl border border-border/70 bg-card p-4 shadow-sm">
             {!isEditable ? (
               <div className="mb-4 rounded-lg border border-amber-300/60 bg-amber-50/70 px-3 py-2 text-sm text-amber-900 dark:border-amber-700/40 dark:bg-amber-950/30 dark:text-amber-200">
-                {t.readOnlyInfo}
+                {notesOnly ? t.notesOnlyInfo : t.readOnlyInfo}
               </div>
             ) : null}
             <div className="grid gap-3 sm:grid-cols-2">
@@ -352,7 +411,7 @@ export default function EditInvoicePage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="invoice-due-date">{t.dueDate}</Label>
+                <Label htmlFor="invoice-due-date">{t.dueDate}<RequiredMark /></Label>
                 <Input
                   id="invoice-due-date"
                   type="date"
@@ -367,9 +426,10 @@ export default function EditInvoicePage() {
                     }
                     setDueDateError(nextValue < todayDateInputValue ? t.dueDateMin : null);
                   }}
+                  aria-required
                   aria-invalid={Boolean(dueDateError)}
                   disabled={!isEditable}
-                  className={!isEditable ? 'bg-muted/40' : undefined}
+                  className={cn(!isEditable && 'bg-muted/40', dueDateError && FIELD_ERROR_CLASS)}
                 />
                 {dueDateError ? <p className="text-xs text-destructive">{dueDateError}</p> : null}
               </div>
@@ -389,15 +449,15 @@ export default function EditInvoicePage() {
                 placeholder={t.notesPlaceholder}
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
-                disabled={!isEditable}
+                disabled={!canSave}
               />
             </div>
 
             <section className="mt-4 overflow-hidden rounded-xl border border-border/70 bg-background p-4">
-              <h2 className="mb-3 font-heading text-base font-semibold">{t.lineItems}</h2>
+              <h2 className="mb-3 font-heading text-base font-semibold">{t.lineItems}<RequiredMark /></h2>
               {isEditable ? (
                 <>
-                  <LineItemsBuilder mode="invoice" lineItems={lineItems} onChange={setLineItems} />
+                  <LineItemsBuilder mode="invoice" highlightMissing={linesMissing} lineItems={lineItems} onChange={setLineItems} />
                   <div className="mt-4">
                     <QuoteTotals lineItems={lineItems} />
                   </div>
@@ -449,10 +509,34 @@ export default function EditInvoicePage() {
             </section>
 
             <div className="mt-4">
-              <Button type="button" className="h-10" onClick={handleSave} disabled={saving || !dueDate || !isEditable}>
-                {saving ? t.saving : t.save}
-              </Button>
-              {!isEditable ? <p className="mt-2 text-xs text-muted-foreground">{t.locked}</p> : null}
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                <Button type="button" variant="outline" className="h-10" onClick={() => void handleSave()} disabled={saving || !canSave} data-testid="invoice-save-draft">
+                  {saving && !validateIntent ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
+                  {saving && !validateIntent ? t.saving : t.save}
+                </Button>
+                {canSave && can('edit') ? (
+                  <Button type="button" variant={can('manage') ? 'secondary' : 'default'} className="h-10" onClick={() => askValidation('validate')} disabled={saving} data-testid="invoice-validate">
+                    <CheckCircle2Icon className="size-4" aria-hidden />
+                    {t.validateInvoice}
+                  </Button>
+                ) : null}
+                {canSave && can('edit') && can('manage') ? (
+                  <Button type="button" className="h-10" onClick={() => askValidation('send')} disabled={saving} data-testid="invoice-validate-send">
+                    <SendIcon className="size-4" aria-hidden />
+                    {t.validateAndSend}
+                  </Button>
+                ) : null}
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">{canSave ? t.actionsHint : t.locked}</p>
+              <ValidateInvoiceDialog
+                open={validateIntent !== null}
+                onOpenChange={(open) => (open ? undefined : setValidateIntent(null))}
+                locale={locale as 'en' | 'fr'}
+                busy={saving}
+                addressMissing={addressMissing}
+                andSend={validateIntent === 'send'}
+                onConfirm={() => void handleSave(validateIntent ?? 'draft')}
+              />
             </div>
           </section>
         </section>

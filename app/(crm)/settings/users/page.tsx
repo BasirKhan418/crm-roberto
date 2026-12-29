@@ -503,7 +503,7 @@ export default function SettingsUsersPage() {
                   {lastInvitationEmailStatus ? (
                     <p
                       className={`mt-1 truncate ${
-                        lastInvitationEmailStatus.success ? 'text-emerald-600' : 'text-destructive'
+                        lastInvitationEmailStatus.success ? 'text-emerald-700' : 'text-destructive'
                       }`}
                     >
                       {t.invitationEmailStatusLabel}: {lastInvitationEmailStatus.success

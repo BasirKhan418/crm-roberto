@@ -730,31 +730,31 @@ function QuotesPageContent() {
               <TabsList className="inline-flex h-auto min-w-max items-center gap-1 rounded-lg border border-border/80 bg-muted/10 p-1 shadow-xs">
                 <TabsTrigger value="all" className="min-h-6 rounded-md border border-transparent px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                   <span>{t.tabAll}</span>
-                  <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-600 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                  <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-600 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                     {allCount > 99 ? '99+' : allCount}
                   </span>
                 </TabsTrigger>
                 <TabsTrigger value="draft" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                   <span>{t.tabDraft}</span>
-                  <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-500 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                  <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-600 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                     {draftCount > 99 ? '99+' : draftCount}
                   </span>
                 </TabsTrigger>
                 <TabsTrigger value="sent" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                   <span>{t.tabSent}</span>
-                  <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-sky-600 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                  <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-sky-700 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                     {sentCount > 99 ? '99+' : sentCount}
                   </span>
                 </TabsTrigger>
                 <TabsTrigger value="accepted" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                   <span>{t.tabAccepted}</span>
-                  <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-green-600 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                  <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-green-700 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                     {acceptedCount > 99 ? '99+' : acceptedCount}
                   </span>
                 </TabsTrigger>
                 <TabsTrigger value="rejected" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                   <span>{t.tabRejected}</span>
-                  <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-orange-600 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                  <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-orange-700 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                     {rejectedCount > 99 ? '99+' : rejectedCount}
                   </span>
                 </TabsTrigger>
@@ -781,7 +781,7 @@ function QuotesPageContent() {
                   </span>
                   <div>
                     <span className="block text-sm font-semibold text-orange-800 dark:text-orange-300">{t.actionRejected(unacknowledgedRejectedCount)}</span>
-                    <span className="mt-0.5 block text-[11px] text-orange-600/80 dark:text-orange-400/70">{t.actionRejectedHint}</span>
+                    <span className="mt-0.5 block text-xs text-orange-700 dark:text-orange-400/70">{t.actionRejectedHint}</span>
                   </div>
                 </div>
                 <span className="shrink-0 text-xs font-semibold text-orange-700 underline underline-offset-2 dark:text-orange-400">{t.seeRejected} →</span>
@@ -799,7 +799,7 @@ function QuotesPageContent() {
                   </span>
                   <div>
                     <span className="block text-sm font-semibold text-green-800 dark:text-green-300">{siteWork ? t.actionAcceptedProject(pendingInvoiceCount) : t.actionAccepted(pendingInvoiceCount)}</span>
-                    <span className="mt-0.5 block text-[11px] text-green-600/80 dark:text-green-400/70">{siteWork ? t.actionAcceptedProjectHint : t.actionAcceptedHint}</span>
+                    <span className="mt-0.5 block text-xs text-green-700 dark:text-green-400/70">{siteWork ? t.actionAcceptedProjectHint : t.actionAcceptedHint}</span>
                   </div>
                 </div>
                 <span className="shrink-0 text-xs font-semibold text-green-700 underline underline-offset-2 dark:text-green-400">{t.seeAccepted} →</span>
@@ -872,7 +872,7 @@ function QuotesPageContent() {
 
             <div data-tour-quotes-totals>
               <FinancialTotalsBar metrics={quoteMetrics} locale={locale as 'en' | 'fr'} />
-              <p className="mt-1 px-1 text-[11px] text-muted-foreground">{t.totalsScope}</p>
+              <p className="mt-1 px-1 text-xs text-muted-foreground">{t.totalsScope}</p>
             </div>
 
             <div className="flex flex-col gap-2 rounded-lg border border-border/70 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">

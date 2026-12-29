@@ -49,6 +49,11 @@ const DocumentSchema = new mongoose.Schema(
     expiresAt: { type: Date, default: null },
     // Expiry reminders already sent for the current date ("30", "7"); cleared when the date changes.
     expiryReminders: { type: [String], default: [] },
+    /**
+     * Client report 28 Dec 2026 BUG-10: what a file made by the application is about (« statement:<invoiceId> »). One
+     * live document per key: making the file again adds a version (v2, v3…), never a second record. Null: any other file.
+     */
+    originKey: { type: String, default: null, maxlength: 200 },
     createdBy: { type: ObjectId, ref: "User", required: true },
     updatedBy: { type: ObjectId, ref: "User", default: null },
     deletedAt: { type: Date, default: null },
@@ -67,6 +72,8 @@ DocumentSchema.index({ expiresAt: 1 }, { partialFilterExpression: { adminType: {
 // M03-D29 (additive): the global Documents list (sorted by updatedAt) and the "storage key used once" check.
 DocumentSchema.index({ companyId: 1, updatedAt: -1 });
 DocumentSchema.index({ companyId: 1, "versions.storageKey": 1 });
+// Client report 28 Dec 2026 BUG-10: two requests at the same moment cannot file the same generated document twice.
+DocumentSchema.index({ companyId: 1, originKey: 1 }, { unique: true, partialFilterExpression: { originKey: { $type: "string" }, deletedAt: null } });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const DocumentModel: Model<any> = mongoose.models.Document || mongoose.model("Document", DocumentSchema);

@@ -270,7 +270,7 @@ function TimedEventBlock({
       {tall ? (
         <>
           <span className={cn('truncate font-semibold leading-tight', locked && '@[4.5rem]/event:pr-3.5')}>{item.title}</span>
-          <span className="truncate text-[11px] leading-tight tabular-nums opacity-80">
+          <span className="truncate text-xs leading-tight tabular-nums opacity-80">
             {range}
             {location ? ` · ${location}` : ''}
           </span>
@@ -354,7 +354,7 @@ export function TimeGridView({ locale, today, days, byDay, onOpenEvent, onCreate
             const isToday = day === today;
             return (
               <div role="columnheader" key={day} className={cn('flex flex-col items-center gap-0.5 border-l px-1 py-1.5', isToday && TODAY_TINT)} aria-current={isToday ? 'date' : undefined}>
-                <span className={cn('text-[11px] font-medium uppercase tracking-wide', isToday ? 'text-primary' : 'text-muted-foreground')}>
+                <span className={cn('text-xs font-medium uppercase tracking-wide', isToday ? 'text-primary' : 'text-muted-foreground')}>
                   {dayLabel(locale, day, { weekday: 'short' })}
                 </span>
                 <span
@@ -371,7 +371,7 @@ export function TimeGridView({ locale, today, days, byDay, onOpenEvent, onCreate
           })}
         </div>
         <div role="row" className="grid shrink-0 border-b" style={columns}>
-          <div role="rowheader" className="flex items-center justify-end px-1.5 py-1 text-[11px] leading-tight text-muted-foreground">
+          <div role="rowheader" className="flex items-center justify-end px-1.5 py-1 text-xs leading-tight text-muted-foreground">
             {translate(locale, 'calendar.ui.allDay')}
           </div>
           {days.map((day) => {
@@ -399,7 +399,7 @@ export function TimeGridView({ locale, today, days, byDay, onOpenEvent, onCreate
               {[...hours, GRID_END_HOUR].map((hour, index) => (
                 <span
                   key={hour}
-                  className="absolute right-1.5 -translate-y-1/2 text-[11px] leading-none text-muted-foreground tabular-nums"
+                  className="absolute right-1.5 -translate-y-1/2 text-xs leading-none text-muted-foreground tabular-nums"
                   style={{ top: index * HOUR_PX }}
                   data-testid={`cal-hour-${hour}`}
                 >
@@ -408,7 +408,7 @@ export function TimeGridView({ locale, today, days, byDay, onOpenEvent, onCreate
               ))}
               {nowTop !== null ? (
                 <span
-                  className="absolute right-1 z-10 -translate-y-1/2 rounded bg-red-600 px-1 text-[10px] leading-4 font-semibold text-white tabular-nums"
+                  className="absolute right-1 z-10 -translate-y-1/2 rounded bg-red-600 px-1 text-xs leading-4 font-semibold text-white tabular-nums"
                   style={{ top: nowTop }}
                   aria-hidden
                 >
@@ -441,7 +441,7 @@ export function TimeGridView({ locale, today, days, byDay, onOpenEvent, onCreate
                           data-testid={`cal-slot-${day}-${hour}`}
                         >
                           {lines}
-                          <span aria-hidden className="absolute top-1 left-1.5 text-[11px] font-medium text-primary opacity-0 transition-opacity group-hover/slot:opacity-100">
+                          <span aria-hidden className="absolute top-1 left-1.5 text-xs font-medium text-primary opacity-0 transition-opacity group-hover/slot:opacity-100">
                             + {time}
                           </span>
                         </button>

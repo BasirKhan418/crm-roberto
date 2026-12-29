@@ -14,7 +14,7 @@ import type { getQuoteById } from '@/db/repository/quote';
 import { extractClientSnapshot } from '@/lib/address';
 import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
 import type { QuotePdfCompany, QuotePdfQuote } from '@/lib/pdf/QuotePdfTemplate';
-import { applyGlobalDiscountToLines, computeQuoteLine, computeQuoteTotalsFromComputedLines, keepIssuedTotals, lineMentionOf } from '@/lib/quote-calculations';
+import { computeQuoteLine, computeQuoteTotalsFromComputedLines, keepIssuedTotals, lineMentionOf } from '@/lib/quote-calculations';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { supplySplitFor } from '@/lib/vehicles/supply-split-server';
 import type { VehicleSnapshot } from '@/lib/vehicles/format';
@@ -47,11 +47,10 @@ export function computeQuotePdfLines(quote: Pick<QuoteForPdf, 'lineItems'> & Par
       vatRate: item.vatRate,
     })
   );
-  // Client report 18 Dec 2026 B3: with an overall discount the lines print it (« 3,00 % » on each line, net totals
-  // that add up to the quote's total after discount); without one `printed` is `computedLines` itself.
-  const printed = applyGlobalDiscountToLines(computedLines, quote.globalDiscountPercent ?? 0);
+  // Client report 27 Dec 2026 (BUG-03, replaces the request of 18 Dec): the overall discount is printed in the
+  // financial summary only. A line shows its own discount and its own net amount.
   const lineItems = quote.lineItems.map((item, index) => {
-    const computed = printed[index];
+    const computed = computedLines[index];
     // « PM » / « Inclus » is printed instead of « 0,00 € » on an article without a price.
     const mention = lineMentionOf({ kind: item.kind, mention: (item as { mention?: unknown }).mention, unitPriceExcludingTax: computed.unitPriceExcludingTax, baseUnitPriceExcludingTax: computed.baseUnitPriceExcludingTax });
     return {

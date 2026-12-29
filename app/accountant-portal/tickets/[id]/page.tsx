@@ -436,7 +436,7 @@ export default function AccountantPortalTicketDetailPage() {
                 <div className="rounded-2xl border border-slate-200/80 bg-white/85 p-3 shadow-sm sm:p-4 xl:min-w-[320px]">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
                     <div className="min-w-0 flex-1 space-y-1.5">
-                      <Label className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{t.status}</Label>
+                      <Label className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">{t.status}</Label>
                       <p className="text-xs text-muted-foreground">{t.updateStatus}</p>
                     </div>
                     <div className="min-w-44 flex-1 space-y-1.5">
@@ -463,27 +463,27 @@ export default function AccountantPortalTicketDetailPage() {
 
               <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                 <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">{t.type}</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">{t.type}</p>
                   <p className="mt-2 text-sm font-medium text-slate-950">{getTicketTypeLabel(ticket.type, locale)}</p>
                 </div>
                 <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">{t.createdBy}</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">{t.createdBy}</p>
                   <p className="mt-2 text-sm font-medium text-slate-950">{resolveUserName(ticket.createdBy, '-')}</p>
                 </div>
                 <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">{t.assignedTo}</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">{t.assignedTo}</p>
                   <p className="mt-2 text-sm font-medium text-slate-950">{assignedNames}</p>
                 </div>
                 <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">{t.linkedRecord}</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">{t.linkedRecord}</p>
                   <p className="mt-2 text-sm font-medium text-slate-950">{resolveLinkedRecordLabel(ticket.linkedType, ticket.linkedId, locale)}</p>
                 </div>
                 <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">{t.createdAt}</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">{t.createdAt}</p>
                   <p className="mt-2 text-sm font-medium text-slate-950">{formatDateTime(ticket.createdAt, locale)}</p>
                 </div>
                 <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">{t.updatedAt}</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">{t.updatedAt}</p>
                   <p className="mt-2 text-sm font-medium text-slate-950">{formatDateTime(ticket.updatedAt, locale)}</p>
                 </div>
               </div>
@@ -557,11 +557,11 @@ export default function AccountantPortalTicketDetailPage() {
                           <div className="space-y-2">
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                               <div className="text-base font-bold text-slate-950">{resolveMessageAuthor(message, locale)}</div>
-                              <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${tone.badge}`}>{sideLabel}</span>
-                              <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">{t.messageNumber(ticket.messages.length - index)}</span>
+                              <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${tone.badge}`}>{sideLabel}</span>
+                              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">{t.messageNumber(ticket.messages.length - index)}</span>
                             </div>
                           </div>
-                          <div className="text-xs font-medium text-slate-500">{formatDateTime(message.createdAt, locale)}</div>
+                          <div className="text-xs font-medium text-slate-600">{formatDateTime(message.createdAt, locale)}</div>
                         </div>
                         {message.body ? (
                           <div className={`mt-4 rounded-[20px] border px-4 py-3 ${tone.body}`}>
@@ -571,8 +571,8 @@ export default function AccountantPortalTicketDetailPage() {
                         {message.attachments && message.attachments.length > 0 ? (
                           <div className={`mt-4 rounded-[20px] border p-3 ${tone.attachments}`}>
                             <div className="mb-2 flex items-center justify-between gap-2">
-                              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-700">{t.attachments}</p>
-                              <span className="text-[11px] font-medium text-slate-500">{message.attachments.length}</span>
+                              <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-700">{t.attachments}</p>
+                              <span className="text-xs font-medium text-slate-600">{message.attachments.length}</span>
                             </div>
                             <div className="space-y-2">
                               {message.attachments.map((attachment) => {
@@ -596,10 +596,10 @@ export default function AccountantPortalTicketDetailPage() {
                                       </span>
                                       <span className="min-w-0">
                                         <span className="block truncate text-sm font-semibold text-slate-900">{fileName}</span>
-                                        {fileMeta ? <span className="block text-[11px] text-slate-500">{fileMeta}</span> : null}
+                                        {fileMeta ? <span className="block text-xs text-slate-600">{fileMeta}</span> : null}
                                       </span>
                                     </span>
-                                    <span className="text-[11px] font-semibold text-slate-500">Open</span>
+                                    <span className="text-xs font-semibold text-slate-600">Open</span>
                                   </button>
                                 );
                               })}

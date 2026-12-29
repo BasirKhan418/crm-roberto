@@ -42,10 +42,7 @@ export interface StructuredLinesLabels {
 
 interface StructuredLinesTableProps {
   lines: StructuredDetailLine[];
-  /**
-   * The lines as printed: with an overall discount, lib/quote-calculations applyGlobalDiscountToLines spreads it over
-   * the lines (client report 18 Dec 2026 B3: « 3,00 % » on each line, the line discounts add up to the discount).
-   */
+  /** The amounts of each line with its own discount only; the overall discount is in the summary (BUG-03). */
   computed: QuoteLineComputed[];
   locale: 'en' | 'fr';
   labels: StructuredLinesLabels;

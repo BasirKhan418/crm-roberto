@@ -30,7 +30,7 @@ export function RoleBadges({ roles, className }: { roles: ReadonlyArray<ClientRo
   return (
     <span className={cn('flex flex-wrap gap-1', className)} data-testid="contact-roles">
       {roles.map((role) => (
-        <span key={role} className={cn('inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold', ROLE_STYLES[role])}>
+        <span key={role} className={cn('inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold', ROLE_STYLES[role])}>
           {translate(locale, `clientRoles.${role}`)}
         </span>
       ))}

@@ -28,6 +28,8 @@ export const createPriceRequestSchema = z
           .object({
             materialId: optionalId,
             supplierItemId: optionalId,
+            /** UX-25: picked in the company's own catalogue. */
+            fromCatalogue: z.boolean().optional(),
             description: z.string().trim().min(1, key("purchasing.validation.descriptionRequired")).max(500, key("purchasing.validation.tooLong")),
             quantity: quantitySchema,
             unit: z.preprocess(emptyToNull, z.string().trim().max(30, key("purchasing.validation.tooLong")).nullable().optional()),

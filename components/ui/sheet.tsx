@@ -101,11 +101,12 @@ function SheetContent({
   )
 }
 
+/** Client report 27 Dec 2026 BUG-05: the right padding keeps a long title clear of the close button (12 + 28 px). */
 function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="sheet-header"
-      className={cn("flex flex-col gap-0.5 p-4 pr-5", className)}
+      className={cn("flex min-w-0 flex-col gap-0.5 p-4 pr-14", className)}
       {...props}
     />
   )
@@ -129,7 +130,7 @@ function SheetTitle({
     <SheetPrimitive.Title
       data-slot="sheet-title"
       className={cn(
-        "font-heading text-base font-medium text-foreground",
+        "min-w-0 font-heading text-base font-medium [overflow-wrap:anywhere] text-foreground",
         className
       )}
       {...props}

@@ -181,7 +181,7 @@ function VehiclePageContent() {
                 <TabsTrigger key={value} value={value} className="min-h-9 px-3" data-testid={`vehicle-tab-${value}`}>
                   {t(`tabs.${value}`)}
                   {value === 'reminders' && reminders.some((reminder) => reminder.status === 'open') ? (
-                    <span className="ml-1 rounded-full bg-primary/10 px-1.5 text-[11px] text-primary">{reminders.filter((reminder) => reminder.status === 'open').length}</span>
+                    <span className="ml-1 rounded-full bg-primary/10 px-1.5 text-xs text-primary">{reminders.filter((reminder) => reminder.status === 'open').length}</span>
                   ) : null}
                 </TabsTrigger>
               ))}

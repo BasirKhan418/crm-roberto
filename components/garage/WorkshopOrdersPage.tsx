@@ -57,7 +57,7 @@ const STATE_STYLES = {
 } as const;
 
 function StateBadge({ tone, children }: { tone: keyof typeof STATE_STYLES; children: React.ReactNode }) {
-  return <span className={cn('inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold', STATE_STYLES[tone])}>{children}</span>;
+  return <span className={cn('inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold', STATE_STYLES[tone])}>{children}</span>;
 }
 
 /**

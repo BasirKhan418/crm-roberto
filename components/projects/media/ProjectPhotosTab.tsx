@@ -74,9 +74,9 @@ function Tile({ item, index, onOpen }: { item: MediaItem; index: number; onOpen:
           </span>
         )}
         <span className="absolute bottom-1 left-1 flex max-w-[calc(100%-0.5rem)] flex-wrap gap-1">
-          <span className="rounded bg-black/70 px-1.5 py-0.5 text-[11px] leading-tight font-medium text-white">{translate(locale, `projectMedia.ui.phases.${item.phase}`)}</span>
+          <span className="rounded bg-black/70 px-1.5 py-0.5 text-xs leading-tight font-medium text-white">{translate(locale, `projectMedia.ui.phases.${item.phase}`)}</span>
           {alert ? (
-            <span className="inline-flex items-center gap-0.5 rounded bg-red-700 px-1.5 py-0.5 text-[11px] leading-tight font-medium text-white">
+            <span className="inline-flex items-center gap-0.5 rounded bg-red-700 px-1.5 py-0.5 text-xs leading-tight font-medium text-white">
               <AlertTriangleIcon className="size-3" aria-hidden />
               {translate(locale, `projectMedia.categories.${item.category}`)}
             </span>

@@ -5,6 +5,7 @@ import { authorizeExpenseRoute } from "@/app/api/expenses/_shared";
 import ConnectDb from "@/db/connectDb";
 import Expense from "@/db/models/Expense";
 import PurchaseOrder from "@/db/models/PurchaseOrder";
+import { expenseOcrWarnings } from "@/db/repository/expense-ocr-check";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { internalError } from "@/lib/projects/http";
 
@@ -28,10 +29,12 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     const filter: Record<string, unknown> = { companyId, purchaseOrderId: new mongoose.Types.ObjectId(id), deletedAt: { $in: [null, undefined] } };
     if (auth.context.accessScope.ownOnly) filter.createdBy = auth.context.accessScope.userId;
     const rows = await Expense.find(filter)
-      .select("status ocrStatus supplierRef amountInclVatCents expenseDate createdAt")
+      .select("status ocrStatus supplierRef supplierId purchaseOrderId ocrText ocrExtraction amountExclVatCents amountInclVatCents expenseDate createdAt")
       .sort({ createdAt: -1 })
       .limit(50)
-      .lean<Array<{ _id: mongoose.Types.ObjectId; status: string; ocrStatus?: string | null; supplierRef?: string | null; amountInclVatCents?: number; expenseDate?: Date | null; createdAt: Date }>>();
+      .lean<Array<{ _id: mongoose.Types.ObjectId; status: string; ocrStatus?: string | null; supplierRef?: string | null; supplierId?: unknown; purchaseOrderId?: unknown; ocrText?: string | null; ocrExtraction?: unknown; amountExclVatCents?: number; amountInclVatCents?: number; expenseDate?: Date | null; createdAt: Date }>>();
+    // Client report 27 Dec 2026 BUG-08: what does not look right on a document that is still a draft.
+    const warnings = await expenseOcrWarnings(companyId, rows.filter((row) => row.status === "draft"));
     return NextResponse.json({
       success: true,
       items: rows.map((row) => ({
@@ -42,6 +45,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
         amountInclVatCents: row.amountInclVatCents ?? 0,
         expenseDate: row.expenseDate ? new Date(row.expenseDate).toISOString() : null,
         createdAt: new Date(row.createdAt).toISOString(),
+        warnings: warnings.get(String(row._id)) ?? [],
       })),
     });
   } catch (error) {

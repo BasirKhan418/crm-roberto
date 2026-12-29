@@ -27,14 +27,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { RecordPicker } from '@/components/contacts/RecordPicker';
 import { AttachmentPreviewDialog, type AttachmentPreview } from '@/components/expenses/attachment-preview-dialog';
 import { InteractiveReceiptImage } from '@/components/expenses/interactive-receipt-image';
+import { OcrWarnings } from '@/components/expenses/OcrWarnings';
 import { Input } from '@/components/ui/input';
 import { ProjectSelect, useCanPickProject } from '@/components/projects/ProjectSelect';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import type { ExpenseLookupCategory, ExpenseLookupClient, ExpenseLookupInvoice, ExpenseLookupSupplier } from '@/hooks/useExpenseLookups';
+import type { ExpenseLookupCategory, ExpenseLookupInvoice, ExpenseLookupSupplier } from '@/hooks/useExpenseLookups';
 import type { ExpenseDetail } from '@/hooks/useExpenseDetail';
+import { useRecordOptions } from '@/hooks/useRecordOptions';
+import { recordNamed } from '@/lib/contacts/record-options';
 import {
   DEFAULT_EXPENSE_TYPE,
   EXPENSE_CANONICAL_TYPES,
@@ -57,7 +61,8 @@ import {
 } from '@/lib/expenses/upload';
 import { resolveExpenseCategoryNameByLocale } from '@/lib/expenses/category-i18n';
 import { readOcrSupplierName } from '@/lib/expenses/display-label';
-import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
+import type { OcrWarning } from '@/lib/expenses/ocr-document-check';
+import { formatInvoiceDisplayNumber, translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
@@ -125,7 +130,6 @@ type ExpenseFormDialogProps = {
   initialReceiptFile?: File | null;
   categories: ExpenseLookupCategory[];
   suppliers: ExpenseLookupSupplier[];
-  clients: ExpenseLookupClient[];
   invoices: ExpenseLookupInvoice[];
   locale: 'en' | 'fr';
   onCreateSupplier: (payload: { fullName: string }) => Promise<ExpenseLookupSupplier>;
@@ -155,7 +159,6 @@ type FormValues = {
 
 const DEFAULT_VAT_RATE = '17';
 const DEFAULT_DUE_DATE_DELAY_DAYS = 7;
-const ADD_SUPPLIER_OPTION_VALUE = '__add_new_supplier__';
 const ADD_CATEGORY_OPTION_VALUE = '__add_new_category__';
 
 function inferDraftMimeType(file: File) {
@@ -469,7 +472,6 @@ export function ExpenseFormDialog({
   initialReceiptFile,
   categories,
   suppliers,
-  clients,
   invoices,
   locale,
   onCreateSupplier,
@@ -494,6 +496,8 @@ export function ExpenseFormDialog({
   const [inlineCreatedCategory, setInlineCreatedCategory] = useState<ExpenseLookupCategory | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState<SaveTarget>('default');
+  // Client report 27 Dec 2026 BUG-08: warnings of the scanned document, returned when the draft is validated.
+  const [ocrConfirm, setOcrConfirm] = useState<OcrWarning[] | null>(null);
   const [invoiceSearchInput, setInvoiceSearchInput] = useState('');
   const [debouncedInvoiceSearch, setDebouncedInvoiceSearch] = useState('');
   const [remoteInvoices, setRemoteInvoices] = useState<ExpenseLookupInvoice[]>([]);
@@ -543,6 +547,7 @@ export function ExpenseFormDialog({
     setCategoryQuickCreateError(null);
     setInlineCreatedCategory(null);
     setConfirmOpen(false);
+    setOcrConfirm(null);
     setInvoiceSearchInput('');
     setDebouncedInvoiceSearch('');
     setPendingCameraCapture(null);
@@ -1042,9 +1047,12 @@ export function ExpenseFormDialog({
   }, [inlineCreatedSupplier, suppliers]);
 
   const ocrSupplierName = values.supplierId ? '' : readOcrSupplierName(initialExpense?.ocrExtraction);
-  const ocrSupplierMatch = ocrSupplierName
+  const listedOcrSupplier = ocrSupplierName
     ? supplierOptions.find((supplier) => supplier.fullName?.trim().toLowerCase() === ocrSupplierName.toLowerCase())
     : undefined;
+  // `suppliers` holds the first ones only: the name read is also looked up among all of them.
+  const { items: ocrSupplierMatches } = useRecordOptions('expenseSupplier', ocrSupplierName, {}, open && Boolean(ocrSupplierName) && !listedOcrSupplier);
+  const ocrSupplierMatch = listedOcrSupplier ?? (ocrSupplierName ? recordNamed(ocrSupplierMatches, ocrSupplierName) : null);
   const ocrSupplierHint = ocrSupplierName ? (
     <div className="flex flex-col gap-2 rounded-md border border-amber-300/70 bg-amber-50/70 px-2.5 py-2 text-xs text-amber-900 sm:flex-row sm:items-center sm:justify-between dark:border-amber-900/50 dark:bg-amber-950/25 dark:text-amber-200">
       <span>{t.ocrSupplierRead(ocrSupplierName)}</span>
@@ -1378,14 +1386,35 @@ export function ExpenseFormDialog({
     setSupplierQuickCreateOpen(true);
   }
 
-  function handleSupplierSelectionChange(nextValue: string) {
-    if (nextValue === ADD_SUPPLIER_OPTION_VALUE) {
-      openSupplierQuickCreate();
-      return;
-    }
-
-    updateField('supplierId', nextValue);
-  }
+  // Client report 28 Dec 2026 UX-24: searchable selectors over all the suppliers and clients. One of the three supplier
+  // fields and one of the two client fields is on screen at a time.
+  const supplierPicker = (
+    <RecordPicker
+      source="expenseSupplier"
+      id="expense-supplier"
+      testId="expense-supplier"
+      className="w-full sm:flex-1"
+      value={values.supplierId}
+      onChange={(value) => updateField('supplierId', value)}
+      current={inlineCreatedSupplier ? { _id: inlineCreatedSupplier._id, name: inlineCreatedSupplier.fullName } : null}
+      noneLabel={t.selectPlaceholder}
+      footer={
+        <Button type="button" variant="ghost" size="sm" className="min-h-11 w-full justify-start sm:min-h-9" onClick={openSupplierQuickCreate}>
+          {t.addSupplierOption}
+        </Button>
+      }
+    />
+  );
+  const clientPicker = (
+    <RecordPicker
+      source="expenseClient"
+      id="expense-client"
+      testId="expense-client"
+      value={values.clientId}
+      onChange={(value) => updateField('clientId', value)}
+      noneLabel={t.noneOption}
+    />
+  );
 
   function openCategoryQuickCreate() {
     setCategoryQuickCreateError(null);
@@ -1467,7 +1496,7 @@ export function ExpenseFormDialog({
     }
   }
 
-  async function submit(saveTarget: SaveTarget, event?: FormEvent<HTMLFormElement>) {
+  async function submit(saveTarget: SaveTarget, event?: FormEvent<HTMLFormElement>, ocrWarningsConfirmed = false) {
     event?.preventDefault();
 
     if (saveTarget === 'activate' && !canActivateDraft()) {
@@ -1545,6 +1574,9 @@ export function ExpenseFormDialog({
         if (hasPaidFinancialImpactChange) {
           payload.confirmPaidFinancialChange = true;
         }
+        if (ocrWarningsConfirmed) {
+          payload.confirmOcrWarnings = true;
+        }
 
         if (saveTarget === 'activate') {
           payload.status = 'active';
@@ -1593,9 +1625,15 @@ export function ExpenseFormDialog({
               success: boolean;
               message?: string;
               expense?: Record<string, unknown>;
+              code?: string;
+              warnings?: OcrWarning[];
             }
           | null;
 
+        if (result?.code === 'ocr_warnings' && result.warnings?.length) {
+          setOcrConfirm(result.warnings);
+          return;
+        }
         if (!response.ok || !result?.success || !result.expense) {
           throw new Error(localizeServerMessage(result?.message || t.saveFailed));
         }
@@ -1784,6 +1822,8 @@ export function ExpenseFormDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="sr-only">{t.description}</DialogDescription>
         </DialogHeader>
+
+        {isDraftEditMode ? <OcrWarnings locale={locale} warnings={initialExpense?.ocrWarnings} className="shrink-0" testId="expense-form-ocr-warnings" /> : null}
 
         {mode === 'create' ? (
           <div className="flex items-center gap-2 -mt-1">
@@ -2160,7 +2200,7 @@ export function ExpenseFormDialog({
               </Label>
               <p className="text-xs text-muted-foreground">{t.categoryRequiredHint}</p>
               </div>
-              <span className="rounded-full border border-amber-300/70 bg-amber-100/70 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-900 dark:border-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+              <span className="rounded-full border border-amber-300/70 bg-amber-100/70 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-amber-900 dark:border-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
                 {t.requiredBadge}
               </span>
             </div>
@@ -2208,7 +2248,6 @@ export function ExpenseFormDialog({
                   }));
                 }}
                 noneLabel={t.noneOption}
-                enabled={open}
                 testId="expense-project"
               />
             </div>
@@ -2217,21 +2256,9 @@ export function ExpenseFormDialog({
           {/* === Supplier flow: supplier === */}
           {isSupplierFlow ? (
             <div className="space-y-1.5">
-              <Label>{t.supplier}</Label>
+              <Label htmlFor="expense-supplier">{t.supplier}</Label>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <select
-                  className={cn(selectClassName, 'sm:flex-1')}
-                  value={values.supplierId}
-                  onChange={(event) => handleSupplierSelectionChange(event.target.value)}
-                >
-                  <option value="">{t.selectPlaceholder}</option>
-                  <option value={ADD_SUPPLIER_OPTION_VALUE}>{t.addSupplierOption}</option>
-                  {supplierOptions.map((supplier) => (
-                    <option key={supplier._id} value={supplier._id}>
-                      {supplier.fullName}
-                    </option>
-                  ))}
-                </select>
+                {supplierPicker}
                 <Button
                   type="button"
                   variant="outline"
@@ -2371,19 +2398,8 @@ export function ExpenseFormDialog({
           {/* === Client/Project flow: client + project === */}
           {isClientProjectFlow ? (
             <div className="space-y-1.5">
-              <Label>{t.client}</Label>
-              <select
-                className={selectClassName}
-                value={values.clientId}
-                onChange={(event) => updateField('clientId', event.target.value)}
-              >
-                <option value="">{t.noneOption}</option>
-                {clients.map((client) => (
-                  <option key={client._id} value={client._id}>
-                    {client.fullName}
-                  </option>
-                ))}
-              </select>
+              <Label htmlFor="expense-client">{t.client}</Label>
+              {clientPicker}
             </div>
           ) : null}
 
@@ -2432,19 +2448,8 @@ export function ExpenseFormDialog({
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label>{t.client}</Label>
-                    <select
-                      className={selectClassName}
-                      value={values.clientId}
-                      onChange={(event) => updateField('clientId', event.target.value)}
-                    >
-                      <option value="">{t.noneOption}</option>
-                      {clients.map((client) => (
-                        <option key={client._id} value={client._id}>
-                          {client.fullName}
-                        </option>
-                      ))}
-                    </select>
+                    <Label htmlFor="expense-client">{t.client}</Label>
+                    {clientPicker}
                   </div>
 
                   <div className="space-y-1.5">
@@ -2598,21 +2603,9 @@ export function ExpenseFormDialog({
               {isManualFlow ? (
                 <div className="space-y-3">
                   <div className="space-y-1.5">
-                    <Label>{t.supplier}</Label>
+                    <Label htmlFor="expense-supplier">{t.supplier}</Label>
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                      <select
-                        className={cn(selectClassName, 'sm:flex-1')}
-                        value={values.supplierId}
-                        onChange={(event) => handleSupplierSelectionChange(event.target.value)}
-                      >
-                        <option value="">{t.selectPlaceholder}</option>
-                        <option value={ADD_SUPPLIER_OPTION_VALUE}>{t.addSupplierOption}</option>
-                        {supplierOptions.map((supplier) => (
-                          <option key={supplier._id} value={supplier._id}>
-                            {supplier.fullName}
-                          </option>
-                        ))}
-                      </select>
+                      {supplierPicker}
                       <Button
                         type="button"
                         variant="outline"
@@ -2659,21 +2652,9 @@ export function ExpenseFormDialog({
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
-                      <Label>{t.supplier}</Label>
+                      <Label htmlFor="expense-supplier">{t.supplier}</Label>
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                        <select
-                          className={cn(selectClassName, 'sm:flex-1')}
-                          value={values.supplierId}
-                          onChange={(event) => handleSupplierSelectionChange(event.target.value)}
-                        >
-                          <option value="">{t.selectPlaceholder}</option>
-                          <option value={ADD_SUPPLIER_OPTION_VALUE}>{t.addSupplierOption}</option>
-                          {supplierOptions.map((supplier) => (
-                            <option key={supplier._id} value={supplier._id}>
-                              {supplier.fullName}
-                            </option>
-                          ))}
-                        </select>
+                        {supplierPicker}
                         <Button
                           type="button"
                           variant="outline"
@@ -3107,6 +3088,37 @@ export function ExpenseFormDialog({
           </DialogContent>
         </Dialog>
 
+        <AlertDialog open={ocrConfirm !== null} onOpenChange={(next) => (next ? undefined : setOcrConfirm(null))}>
+          <AlertDialogContent data-testid="ocr-confirm-dialog">
+            <AlertDialogHeader>
+              <AlertDialogTitle>{translate(locale, 'purchasing.ocrWarnings.confirmTitle')}</AlertDialogTitle>
+              <AlertDialogDescription>{translate(locale, 'purchasing.ocrWarnings.confirmText')}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <OcrWarnings locale={locale} warnings={ocrConfirm} testId="ocr-confirm-warnings" />
+            <AlertDialogFooter className="gap-3">
+              <AlertDialogCancel asChild>
+                <Button type="button" variant="outline" className="h-auto min-h-11 w-full whitespace-normal px-3 py-2 text-center sm:min-h-8 sm:w-auto" disabled={saving}>
+                  {translate(locale, 'purchasing.ocrWarnings.back')}
+                </Button>
+              </AlertDialogCancel>
+              <AlertDialogAction asChild>
+                <Button
+                  type="button"
+                  className="h-auto min-h-11 w-full bg-amber-700 px-3 py-2 text-center whitespace-normal text-white hover:bg-amber-800 hover:text-white sm:min-h-8 sm:w-auto"
+                  disabled={saving}
+                  onClick={() => {
+                    setOcrConfirm(null);
+                    void submit('activate', undefined, true);
+                  }}
+                  data-testid="ocr-confirm-validate"
+                >
+                  {translate(locale, 'purchasing.ocrWarnings.confirmAction')}
+                </Button>
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
         {mode === 'edit' ? (
           <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
             <AlertDialogContent>
@@ -3147,7 +3159,7 @@ export function ExpenseFormDialog({
                     className={cn(
                       'h-auto w-full whitespace-normal px-3 py-2 text-center sm:h-8 sm:w-auto sm:whitespace-nowrap',
                       confirmTarget !== 'activate' && hasPaidFinancialImpactChange
-                        ? 'bg-amber-600 text-white hover:bg-amber-700 hover:text-white'
+                        ? 'bg-amber-700 text-white hover:bg-amber-800 hover:text-white'
                         : undefined
                     )}
                     disabled={saving}

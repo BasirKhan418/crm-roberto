@@ -1103,7 +1103,7 @@ export default function CollectionTab({
             <div className="flex items-center gap-2">
               <span
                 className={cn(
-                  'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold',
+                  'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold',
                   done
                     ? 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
                     : unlocked
@@ -1117,7 +1117,7 @@ export default function CollectionTab({
                 {title}
               </p>
               {done ? (
-                <Badge className="border-0 bg-emerald-100 text-[10px] uppercase tracking-wider text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+                <Badge className="border-0 bg-emerald-100 text-xs uppercase tracking-wider text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
                   {t('reminders.legalRecovery.steps.stepDone')}
                 </Badge>
               ) : null}
@@ -1230,27 +1230,27 @@ export default function CollectionTab({
                     <Button
                       type="button"
                       size={isCompact ? 'sm' : 'default'}
-                      className="w-full min-w-0 sm:w-auto"
+                      className="h-auto min-h-9 w-full min-w-0 py-2 text-left sm:w-auto"
                       disabled={!step2Unlocked || !canGenerateLegalRecoveryDocuments || downloadingLegalRecoveryKind !== null || savingLegalRecoveryCourt}
                       onClick={() => void downloadLegalRecoveryArtifact('payment-order')}
                     >
                       {downloadingLegalRecoveryKind === 'payment-order'
                         ? <Loader2Icon className={(isCompact ? 'size-3.5' : 'size-4') + ' animate-spin'} />
                         : <DownloadIcon className={isCompact ? 'size-3.5' : 'size-4'} />}
-                      <span className="truncate">{t('reminders.actions.downloadPaymentOrder')}</span>
+                      <span className="min-w-0 whitespace-normal">{t('reminders.actions.downloadPaymentOrder')}</span>
                     </Button>
                     <Button
                       type="button"
                       size={isCompact ? 'sm' : 'default'}
                       variant="outline"
-                      className="w-full min-w-0 sm:w-auto"
+                      className="h-auto min-h-9 w-full min-w-0 py-2 text-left sm:w-auto"
                       disabled={!step2Unlocked || !canGenerateLegalRecoveryDocuments || downloadingLegalRecoveryKind !== null || savingLegalRecoveryCourt}
                       onClick={() => void downloadLegalRecoveryArtifact('recovery-file')}
                     >
                       {downloadingLegalRecoveryKind === 'recovery-file'
                         ? <Loader2Icon className={(isCompact ? 'size-3.5' : 'size-4') + ' animate-spin'} />
                         : <DownloadIcon className={isCompact ? 'size-3.5' : 'size-4'} />}
-                      <span className="truncate">{t('reminders.actions.downloadRecoveryFile')}</span>
+                      <span className="min-w-0 whitespace-normal">{t('reminders.actions.downloadRecoveryFile')}</span>
                     </Button>
                   </div>
                 </div>
@@ -1289,14 +1289,14 @@ export default function CollectionTab({
                       type="button"
                       size={isCompact ? 'sm' : 'default'}
                       variant="outline"
-                      className="w-full min-w-0 sm:w-auto"
+                      className="h-auto min-h-9 w-full min-w-0 py-2 text-left sm:w-auto"
                       disabled={!step3Unlocked || markingLegalRecoverySent || downloadingLegalRecoveryKind !== null}
                       onClick={() => openRegisteredMailModal()}
                     >
                       {markingLegalRecoverySent
                         ? <Loader2Icon className={(isCompact ? 'size-3.5' : 'size-4') + ' animate-spin'} />
                         : <CheckCircle2Icon className={isCompact ? 'size-3.5' : 'size-4'} />}
-                      <span className="truncate">{t('reminders.legalRecovery.markSentToCourt')}</span>
+                      <span className="min-w-0 whitespace-normal">{t('reminders.legalRecovery.markSentToCourt')}</span>
                     </Button>
                   </div>
                 )}
@@ -1433,7 +1433,7 @@ export default function CollectionTab({
               <div className="space-y-1.5">
                 <Label htmlFor="registered-mail-number">
                   {t('reminders.legalRecovery.confirmRegisteredMail.numberLabel')}
-                  <span className="ml-0.5 text-rose-600">*</span>
+                  <span className="ml-0.5 text-rose-700">*</span>
                 </Label>
                 <Input
                   id="registered-mail-number"
@@ -1448,7 +1448,7 @@ export default function CollectionTab({
               <div className="space-y-1.5">
                 <Label htmlFor="registered-mail-date">
                   {t('reminders.legalRecovery.confirmRegisteredMail.dateLabel')}
-                  <span className="ml-0.5 text-rose-600">*</span>
+                  <span className="ml-0.5 text-rose-700">*</span>
                 </Label>
                 <Input
                   id="registered-mail-date"
@@ -1466,15 +1466,15 @@ export default function CollectionTab({
                 {t('reminders.legalRecovery.confirmRegisteredMail.findHint')}
               </p>
               <div className="mt-2 flex justify-center">
-                <div className="rounded-md border border-border/70 bg-background p-3 text-center text-[11px] text-muted-foreground">
+                <div className="rounded-md border border-border/70 bg-background p-3 text-center text-xs text-muted-foreground">
                   <div className="flex items-center justify-center gap-2">
                     <span className="inline-flex h-7 w-7 items-center justify-center rounded bg-yellow-300 font-bold text-black">R</span>
                     <div className="text-left leading-tight">
-                      <p className="text-[10px] font-semibold text-foreground">LUXEMBOURG</p>
-                      <p className="text-[10px]">0205 30267</p>
+                      <p className="text-xs font-semibold text-foreground">LUXEMBOURG</p>
+                      <p className="text-xs">0205 30267</p>
                     </div>
                   </div>
-                  <div className="mt-2 inline-block rounded border border-blue-500 px-2 py-0.5 font-mono text-[11px] font-semibold text-foreground">
+                  <div className="mt-2 inline-block rounded border border-blue-500 px-2 py-0.5 font-mono text-xs font-semibold text-foreground">
                     RR 0205 30267 LU
                   </div>
                 </div>

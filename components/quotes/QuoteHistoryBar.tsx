@@ -138,9 +138,9 @@ export default function QuoteHistoryBar({ history, currentStatus, locale, conver
               <div className="mt-2 flex flex-col items-center gap-0.5 text-center">
                 <span className={`text-xs ${colors.label}`}>{getQuoteStatusLabel(locale, stepStatus)}</span>
                 {date ? (
-                  <span className="text-[10px] text-muted-foreground">{formatDate(date, locale)}</span>
+                  <span className="text-xs text-muted-foreground">{formatDate(date, locale)}</span>
                 ) : (
-                  <span className="text-[10px] text-transparent select-none">–</span>
+                  <span className="text-xs text-transparent select-none">–</span>
                 )}
               </div>
             </div>

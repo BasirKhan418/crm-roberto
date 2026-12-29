@@ -13,7 +13,7 @@ import { translate } from '@/lib/i18n/messages';
 import StructuredLinesTable from '@/components/quotes/StructuredLinesTable';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { formatStructuredAddress as formatAddr } from '@/lib/address';
-import { applyGlobalDiscountToLines, computeQuoteLine, isStructuredLineList, normalizeQuoteLineKind } from '@/lib/quote-calculations';
+import { computeQuoteLine, isStructuredLineList, normalizeQuoteLineKind } from '@/lib/quote-calculations';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { withClientWord } from "@/lib/terminology-client";
 import { companyLogoSrc } from '@/lib/storage/public-asset';
@@ -139,9 +139,9 @@ function DisclosureSection({
         <div className="flex items-start justify-between gap-3 sm:gap-4">
           <div className="min-w-0 flex-1">
             <p className="text-[13px] font-semibold text-slate-950 sm:text-sm">{title}</p>
-            <p className="mt-0.5 text-xs leading-5 text-slate-500 sm:mt-1 sm:text-sm sm:leading-6">{description}</p>
+            <p className="mt-0.5 text-xs leading-5 text-slate-600 sm:mt-1 sm:text-sm sm:leading-6">{description}</p>
           </div>
-          <span className="shrink-0 rounded-full border border-slate-200 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:px-3 sm:py-1 sm:text-xs">
+          <span className="shrink-0 rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-slate-600 sm:px-3 sm:py-1">
             {openLabel}
           </span>
         </div>
@@ -154,7 +154,7 @@ function DisclosureSection({
 function DetailRow({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-3 border-b border-slate-100 py-2.5 last:border-b-0 last:pb-0 first:pt-0 sm:gap-4 sm:py-3">
-      <span className="shrink-0 text-xs text-slate-500 sm:text-sm">{label}</span>
+      <span className="shrink-0 text-xs text-slate-600 sm:text-sm">{label}</span>
       <span className="min-w-0 wrap-anywhere text-right text-xs font-medium text-slate-900 sm:text-sm">{value}</span>
     </div>
   );
@@ -668,8 +668,6 @@ export default function SignPage() {
       ),
     [quote?.lineItems]
   );
-  // Client report 18 Dec 2026 B3: the lines as printed on the quote and its PDF: the overall discount on each line.
-  const displayedLines = useMemo(() => applyGlobalDiscountToLines(computedLines, quote?.globalDiscountPercent ?? 0), [computedLines, quote?.globalDiscountPercent]);
   const formatDay = (value?: string | null) =>
     value ? new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(value)) : null;
   const formatPercent = (value: number) =>
@@ -849,7 +847,7 @@ export default function SignPage() {
     return (
       <section className="overflow-hidden rounded-2xl border border-rose-200 bg-white shadow-xl shadow-slate-950/5 sm:rounded-3xl">
         <div className="border-b border-rose-100 bg-rose-50 px-4 py-4 sm:px-6 sm:py-5 md:px-8 md:py-6">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-rose-700 sm:text-xs">{t.errorUnableToContinue}</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-rose-700">{t.errorUnableToContinue}</p>
           <h1 className="mt-2 text-xl font-semibold tracking-tight text-slate-950 sm:mt-3 sm:text-2xl md:text-3xl">{t.errorPageUnavailable}</h1>
         </div>
         <div className="px-4 py-4 sm:px-6 sm:py-5 md:px-8 md:py-6">
@@ -865,7 +863,7 @@ export default function SignPage() {
     return (
       <section className="overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-xl shadow-slate-950/5 sm:rounded-3xl">
         <div className="border-b border-emerald-100 bg-emerald-50 px-4 py-4 sm:px-6 sm:py-5 md:px-8 md:py-6">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-700 sm:text-xs">{t.alreadySignedBadge}</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">{t.alreadySignedBadge}</p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-emerald-950 sm:mt-3 sm:text-3xl md:text-4xl">{t.alreadySignedTitle}</h1>
           <p className="mt-2 text-xs leading-5 text-emerald-900/80 sm:mt-3 sm:text-sm sm:leading-6 md:text-base">
             {t.alreadySignedBody(signerName, companyName, formattedSignedAt)}
@@ -874,19 +872,19 @@ export default function SignPage() {
 
         <div className="grid gap-4 px-4 py-4 sm:px-6 sm:py-6 md:px-8 md:py-8 lg:grid-cols-[1fr_minmax(0,0.82fr)]">
           <div className="min-w-0 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:rounded-3xl sm:p-5 md:p-6">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500 sm:text-xs">{t.recordedReference}</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600">{t.recordedReference}</p>
             {quote ? (
               <div className="mt-3 grid grid-cols-1 gap-2.5 min-[400px]:grid-cols-2 sm:mt-4 sm:gap-3">
                 <div className="min-w-0 min-[400px]:col-span-2 rounded-xl border border-slate-200 bg-white p-3 sm:rounded-2xl sm:p-4">
-                  <p className="text-[10px] uppercase tracking-wide text-slate-500 sm:text-xs">{t.quote}</p>
+                  <p className="text-xs uppercase tracking-wide text-slate-600">{t.quote}</p>
                   <p className="mt-1 wrap-break-word text-base font-semibold text-slate-950 sm:mt-2 sm:text-lg">{quote.quoteNumber}</p>
                 </div>
                 <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:rounded-2xl sm:p-4">
-                  <p className="text-[10px] uppercase tracking-wide text-slate-500 sm:text-xs">{t.date}</p>
+                  <p className="text-xs uppercase tracking-wide text-slate-600">{t.date}</p>
                   <p className="mt-1 text-base font-semibold text-slate-950 sm:mt-2 sm:text-lg">{formattedDate}</p>
                 </div>
                 <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:rounded-2xl sm:p-4">
-                  <p className="text-[10px] uppercase tracking-wide text-slate-500 sm:text-xs">{t.totalInclTax}</p>
+                  <p className="text-xs uppercase tracking-wide text-slate-600">{t.totalInclTax}</p>
                   <p className="mt-1 truncate text-base font-semibold text-slate-950 sm:mt-2 sm:text-lg">
                     <PriceDisplay cents={quote.totalIncludingTax} locale={locale} />
                   </p>
@@ -901,7 +899,7 @@ export default function SignPage() {
 
           <div className="min-w-0 space-y-3 sm:space-y-4">
             <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:rounded-3xl sm:p-5 md:p-6">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500 sm:text-xs">{t.whatHappensNext}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600">{t.whatHappensNext}</p>
               <div className="mt-3 space-y-2.5 text-xs leading-5 text-slate-600 sm:mt-4 sm:space-y-3 sm:text-sm sm:leading-6">
                 <p>{t.alreadySignedNext1(companyName)}</p>
                 <p>{t.alreadySignedNext2}</p>
@@ -911,7 +909,7 @@ export default function SignPage() {
 
             {quote?.company?.email || quote?.company?.phone ? (
               <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:rounded-3xl sm:p-5 md:p-6">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500 sm:text-xs">{t.needHelp}</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600">{t.needHelp}</p>
                 <div className="mt-3 space-y-2 sm:mt-4 sm:space-y-3">
                   {quote.company?.email ? <DetailRow label={t.email} value={quote.company.email} /> : null}
                   {quote.company?.phone ? <DetailRow label={t.phone} value={quote.company.phone} /> : null}
@@ -943,7 +941,7 @@ export default function SignPage() {
     return (
       <section className="overflow-hidden rounded-2xl border border-orange-200 bg-white shadow-xl shadow-slate-950/5 sm:rounded-3xl">
         <div className="border-b border-orange-100 bg-orange-50 px-4 py-4 sm:px-6 sm:py-5 md:px-8 md:py-6">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-orange-700 sm:text-xs">{t.alreadyRejectedBadge}</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-orange-700">{t.alreadyRejectedBadge}</p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-orange-950 sm:mt-3 sm:text-3xl md:text-4xl">{t.alreadyRejectedTitle}</h1>
           <p className="mt-2 text-xs leading-5 text-orange-900/80 sm:mt-3 sm:text-sm sm:leading-6 md:text-base">
             {t.alreadyRejectedBody(clientName, companyName)}
@@ -953,19 +951,19 @@ export default function SignPage() {
         <div className="space-y-4 px-4 py-4 sm:px-6 sm:py-6 md:px-8 md:py-8">
           {rejComment ? (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:rounded-3xl sm:p-5">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500 sm:text-xs">{t.yourRejectionComment}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600">{t.yourRejectionComment}</p>
               <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700 sm:mt-3">{rejComment}</p>
             </div>
           ) : null}
 
           <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:rounded-3xl sm:p-5">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500 sm:text-xs">{t.conversation}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600">{t.conversation}</p>
               {displayMessages.length > 2 ? (
                 <button
                   type="button"
                   onClick={() => setConversationExpanded(v => !v)}
-                  className="flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-700 sm:text-xs"
+                  className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-700"
                 >
                   {conversationExpanded
                     ? (localeKey === 'fr' ? 'Réduire' : 'Collapse')
@@ -1004,11 +1002,11 @@ export default function SignPage() {
                             : 'rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4'
                         }
                       >
-                        <p className={`text-[10px] font-semibold uppercase tracking-[0.15em] sm:text-[11px] ${msg.role === 'admin' ? 'text-orange-600' : 'text-slate-500'}`}>
+                        <p className={`text-xs font-semibold uppercase tracking-[0.15em] sm:text-xs ${msg.role === 'admin' ? 'text-orange-700' : 'text-slate-600'}`}>
                           {msg.role === 'admin' ? t.adminMessage(companyName) : t.clientMessageLabel}
                         </p>
                         <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-slate-800">{msg.text}</p>
-                        {msg.sentAt ? <p className="mt-1 text-[10px] text-slate-400">{new Date(msg.sentAt).toLocaleString(locale)}</p> : null}
+                        {msg.sentAt ? <p className="mt-1 text-xs text-slate-400">{new Date(msg.sentAt).toLocaleString(locale)}</p> : null}
                       </div>
                     ))
                   : null}
@@ -1022,11 +1020,11 @@ export default function SignPage() {
                         : 'rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4'
                     }
                   >
-                    <p className={`text-[10px] font-semibold uppercase tracking-[0.15em] sm:text-[11px] ${msg.role === 'admin' ? 'text-orange-600' : 'text-slate-500'}`}>
+                    <p className={`text-xs font-semibold uppercase tracking-[0.15em] sm:text-xs ${msg.role === 'admin' ? 'text-orange-700' : 'text-slate-600'}`}>
                       {msg.role === 'admin' ? t.adminMessage(companyName) : t.clientMessageLabel}
                     </p>
                     <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-slate-800">{msg.text}</p>
-                    {msg.sentAt ? <p className="mt-1 text-[10px] text-slate-400">{new Date(msg.sentAt).toLocaleString(locale)}</p> : null}
+                    {msg.sentAt ? <p className="mt-1 text-xs text-slate-400">{new Date(msg.sentAt).toLocaleString(locale)}</p> : null}
                   </div>
                 ))}
               </div>
@@ -1037,7 +1035,7 @@ export default function SignPage() {
 
           {hasAdminReplied ? (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:rounded-3xl sm:p-5">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500 sm:text-xs">{t.replyToVendor(companyName)}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600">{t.replyToVendor(companyName)}</p>
               <div className="mt-3 space-y-3">
                 <textarea
                   value={clientReplyText}
@@ -1049,11 +1047,11 @@ export default function SignPage() {
                   className="w-full resize-none rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm leading-6 text-slate-900 placeholder:text-slate-400 focus:border-orange-300 focus:outline-none focus:ring-2 focus:ring-orange-200 disabled:opacity-60 sm:px-4 sm:py-3"
                 />
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-[10px] text-slate-400 sm:text-xs">{clientReplyText.length}/2000</span>
+                  <span className="text-xs text-slate-400">{clientReplyText.length}/2000</span>
                   <button
                     onClick={handleClientReply}
                     disabled={isSendingClientReply || !clientReplyText.trim()}
-                    className="rounded-xl bg-orange-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-400 focus:ring-offset-1 disabled:opacity-50 sm:px-5 sm:py-2.5 sm:text-sm"
+                    className="rounded-xl bg-orange-700 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-400 focus:ring-offset-1 disabled:opacity-50 sm:px-5 sm:py-2.5 sm:text-sm"
                   >
                     {isSendingClientReply ? t.sendingClientReply : t.sendClientReply}
                   </button>
@@ -1063,7 +1061,7 @@ export default function SignPage() {
           ) : null}
 
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:rounded-3xl sm:p-5">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500 sm:text-xs">{t.whatHappensNext}</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600">{t.whatHappensNext}</p>
             <div className="mt-3 space-y-2 text-xs leading-5 text-slate-600 sm:mt-4 sm:space-y-3 sm:text-sm sm:leading-6">
               <p>{t.alreadyRejectedNext1(companyName)}</p>
               <p>{t.alreadyRejectedNext2}</p>
@@ -1072,7 +1070,7 @@ export default function SignPage() {
 
           {quote?.company?.email || quote?.company?.phone ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:rounded-3xl sm:p-5">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500 sm:text-xs">{t.needHelp}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600">{t.needHelp}</p>
               <div className="mt-3 space-y-2 sm:mt-4 sm:space-y-3">
                 {quote.company?.email ? <DetailRow label={t.email} value={quote.company.email} /> : null}
                 {quote.company?.phone ? <DetailRow label={t.phone} value={quote.company.phone} /> : null}
@@ -1091,7 +1089,7 @@ export default function SignPage() {
       <div className="mx-auto w-full max-w-5xl">
         {isLoading ? (
           <div className="flex min-h-[50dvh] flex-col items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-10 text-center shadow-xl shadow-slate-950/5 sm:rounded-3xl sm:px-6 sm:py-12">
-            <Loader2Icon className="size-5 animate-spin text-slate-500 sm:size-6" />
+            <Loader2Icon className="size-5 animate-spin text-slate-600 sm:size-6" />
             <p className="text-xs text-slate-600 sm:text-sm">{t.loadingQuoteDetails}</p>
           </div>
         ) : isAlreadySignedState ? (
@@ -1103,7 +1101,7 @@ export default function SignPage() {
         ) : rejected ? (
           <section className="overflow-hidden rounded-2xl border border-orange-200 bg-white shadow-xl shadow-slate-950/5 sm:rounded-3xl">
             <div className="border-b border-orange-100 bg-orange-50 px-4 py-4 sm:px-6 sm:py-5 md:px-8 md:py-6">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-orange-700 sm:text-xs">{t.rejectionSubmittedBadge}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-orange-700">{t.rejectionSubmittedBadge}</p>
               <h1 className="mt-2 text-2xl font-semibold tracking-tight text-orange-950 sm:mt-3 sm:text-3xl md:text-4xl">{t.rejectionSubmittedTitle}</h1>
               <p className="mt-2 text-xs leading-5 text-orange-900/80 sm:mt-3 sm:text-sm sm:leading-6 md:text-base">
                 {t.rejectionSubmittedBody(quote?.clientSnapshot.fullName || t.clientFallback, companyName)}
@@ -1112,7 +1110,7 @@ export default function SignPage() {
             <div className="px-4 py-4 sm:px-6 sm:py-6 md:px-8 md:py-8">
               {rejectionComment.trim() ? (
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:rounded-3xl sm:p-5">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500 sm:text-xs">{t.yourComment}</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600">{t.yourComment}</p>
                   <p className="mt-2 text-sm leading-6 text-slate-700 sm:mt-3">{rejectionComment.trim()}</p>
                 </div>
               ) : null}
@@ -1122,7 +1120,7 @@ export default function SignPage() {
          
           <section className="overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-xl shadow-slate-950/5 sm:rounded-3xl">
             <div className="border-b border-emerald-100 bg-emerald-50 px-4 py-4 sm:px-6 sm:py-5 md:px-8 md:py-6">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-700 sm:text-xs">{t.signatureCompletedBadge}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">{t.signatureCompletedBadge}</p>
               <h1 className="mt-2 text-2xl font-semibold tracking-tight text-emerald-950 sm:mt-3 sm:text-3xl md:text-4xl">{t.signatureCompletedTitle}</h1>
               <p className="mt-2 text-xs leading-5 text-emerald-900/80 sm:mt-3 sm:text-sm sm:leading-6 md:text-base">
                 {t.signatureCompletedBody(signedBy || quote?.clientSnapshot.fullName || t.clientFallback, formattedSignedAt)}
@@ -1136,19 +1134,19 @@ export default function SignPage() {
 
             <div className="grid gap-4 px-4 py-4 sm:px-6 sm:py-6 md:px-8 md:py-8 lg:grid-cols-[1fr_minmax(0,0.82fr)]">
               <div className="min-w-0 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:rounded-3xl sm:p-5 md:p-6">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500 sm:text-xs">{t.recordedReference}</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600">{t.recordedReference}</p>
                 <div className="mt-3 grid grid-cols-1 gap-2.5 min-[400px]:grid-cols-2 sm:mt-4 sm:gap-3">
                   <div className="min-w-0 min-[400px]:col-span-2 rounded-xl border border-slate-200 bg-white p-3 sm:rounded-2xl sm:p-4">
-                    <p className="text-[10px] uppercase tracking-wide text-slate-500 sm:text-xs">{t.quote}</p>
+                    <p className="text-xs uppercase tracking-wide text-slate-600">{t.quote}</p>
                     {/* Client report 16 Dec 2026: the quote number gets a full-width card so it is never cut or split. */}
                     <p className="mt-1 wrap-break-word text-base font-semibold text-slate-950 sm:mt-2 sm:text-lg">{quote?.quoteNumber}</p>
                   </div>
                   <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:rounded-2xl sm:p-4">
-                    <p className="text-[10px] uppercase tracking-wide text-slate-500 sm:text-xs">{t.date}</p>
+                    <p className="text-xs uppercase tracking-wide text-slate-600">{t.date}</p>
                     <p className="mt-1 text-base font-semibold text-slate-950 sm:mt-2 sm:text-lg">{formattedDate}</p>
                   </div>
                   <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:rounded-2xl sm:p-4">
-                    <p className="text-[10px] uppercase tracking-wide text-slate-500 sm:text-xs">{t.totalInclTax}</p>
+                    <p className="text-xs uppercase tracking-wide text-slate-600">{t.totalInclTax}</p>
                     <p className="mt-1 truncate text-base font-semibold text-slate-950 sm:mt-2 sm:text-lg">
                       <PriceDisplay cents={quote?.totalIncludingTax ?? 0} locale={locale} />
                     </p>
@@ -1158,7 +1156,7 @@ export default function SignPage() {
 
               <div className="min-w-0 space-y-3 sm:space-y-4">
                 <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:rounded-3xl sm:p-5 md:p-6">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500 sm:text-xs">{t.whatHappensNext}</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600">{t.whatHappensNext}</p>
                   <div className="mt-3 space-y-2.5 text-xs leading-5 text-slate-600 sm:mt-4 sm:space-y-3 sm:text-sm sm:leading-6">
                     <p>{t.signedNext1(companyName)}</p>
                     <p>{t.signedNext2(companyName)}</p>
@@ -1168,7 +1166,7 @@ export default function SignPage() {
 
                 {quote?.company?.email || quote?.company?.phone ? (
                   <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:rounded-3xl sm:p-5 md:p-6">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500 sm:text-xs">{t.needHelp}</p>
+                    <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600">{t.needHelp}</p>
                     <div className="mt-3 space-y-2 sm:mt-4 sm:space-y-3">
                       {quote.company?.email ? <DetailRow label={t.email} value={quote.company.email} /> : null}
                       {quote.company?.phone ? <DetailRow label={t.phone} value={quote.company.phone} /> : null}
@@ -1195,11 +1193,11 @@ export default function SignPage() {
                       />
                     ) : null}
                     <div className="min-w-0">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500 sm:text-xs">{t.issuedBy}</p>
+                      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600">{t.issuedBy}</p>
                       <p className="mt-0.5 truncate text-sm font-semibold text-slate-950 sm:mt-1 sm:text-base">{companyName}</p>
                     </div>
                   </div>
-                  <div className="inline-flex shrink-0 self-start rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-600 sm:self-auto sm:px-3 sm:py-1 sm:text-xs">
+                  <div className="inline-flex shrink-0 self-start rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-[0.18em] text-slate-600 sm:self-auto sm:px-3 sm:py-1">
                     {t.secureSigningPage}
                   </div>
                 </div>
@@ -1209,7 +1207,7 @@ export default function SignPage() {
 
                 <section className="min-w-0 space-y-4 sm:space-y-5">
                   <div className="space-y-3 sm:space-y-4">
-                    <div className="inline-flex rounded-full bg-slate-950 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-white sm:px-3 sm:py-1 sm:text-xs">
+                    <div className="inline-flex rounded-full bg-slate-950 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-[0.18em] text-white sm:px-3 sm:py-1">
                       {t.finalStep}
                     </div>
                     <div className="min-w-0">
@@ -1225,17 +1223,17 @@ export default function SignPage() {
                   {/* Stats grid */}
                   <div className="grid grid-cols-1 gap-2.5 min-[400px]:grid-cols-3 sm:gap-3">
                     <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:rounded-2xl sm:p-4">
-                      <p className="text-[10px] uppercase tracking-wide text-slate-500 sm:text-xs">{t.totalInclTax}</p>
+                      <p className="text-xs uppercase tracking-wide text-slate-600">{t.totalInclTax}</p>
                       <p className="mt-1 truncate text-lg font-semibold text-slate-950 sm:mt-2 sm:text-xl">
                         <PriceDisplay cents={quote.totalIncludingTax} locale={locale} />
                       </p>
                     </div>
                     <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:rounded-2xl sm:p-4">
-                      <p className="text-[10px] uppercase tracking-wide text-slate-500 sm:text-xs">{t.issuedOn}</p>
+                      <p className="text-xs uppercase tracking-wide text-slate-600">{t.issuedOn}</p>
                       <p className="mt-1 truncate text-lg font-semibold text-slate-950 sm:mt-2 sm:text-xl">{formattedDate}</p>
                     </div>
                     <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:rounded-2xl sm:p-4">
-                      <p className="text-[10px] uppercase tracking-wide text-slate-500 sm:text-xs">{t.client}</p>
+                      <p className="text-xs uppercase tracking-wide text-slate-600">{t.client}</p>
                       <p className="mt-1 truncate text-lg font-semibold text-slate-950 sm:mt-2 sm:text-xl">{quote.clientSnapshot.companyName || quote.clientSnapshot.fullName}</p>
                     </div>
                   </div>
@@ -1243,7 +1241,7 @@ export default function SignPage() {
                   {/* v3 I4/I26: the terms of the work, as on the PDF. */}
                   {termRows.length > 0 ? (
                     <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 sm:rounded-3xl sm:p-4 md:p-5" data-testid="sign-terms">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500 sm:text-xs">{t.termsTitle}</p>
+                      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600">{t.termsTitle}</p>
                       <div className="mt-2 space-y-1">
                         {termRows.map((row) => (
                           <DetailRow key={row.label} label={row.label} value={row.value} />
@@ -1260,7 +1258,7 @@ export default function SignPage() {
 
                 <section className="min-w-0 lg:sticky lg:top-6">
                   <div className="overflow-hidden rounded-2xl bg-slate-950 p-4 text-white shadow-xl shadow-slate-950/15 sm:rounded-3xl sm:p-5 md:p-6">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-300 sm:text-xs">{t.signThisQuote}</p>
+                    <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-300">{t.signThisQuote}</p>
                     <h2 className="mt-2 text-xl font-semibold tracking-tight sm:mt-3 sm:text-2xl">{t.completeAgreement}</h2>
                     <p className="mt-2 text-xs leading-5 text-slate-300 sm:mt-3 sm:text-sm sm:leading-6">
                       {t.drawSignatureHelp}
@@ -1269,12 +1267,12 @@ export default function SignPage() {
                     <div className="mt-4 overflow-hidden rounded-xl border border-white/10 bg-white/5 p-3 sm:mt-5 sm:rounded-2xl sm:p-4">
                       <div className="flex items-center justify-between gap-2 sm:gap-3">
                         <div className="min-w-0 flex-1">
-                          <p className="text-[10px] uppercase tracking-[0.18em] text-slate-400 sm:text-xs">{t.quoteTotal}</p>
+                          <p className="text-xs uppercase tracking-[0.18em] text-slate-400">{t.quoteTotal}</p>
                           <p className="mt-1 truncate text-xl font-semibold text-white sm:mt-2 sm:text-2xl">
                             <PriceDisplay cents={quote.totalIncludingTax} locale={locale} className="text-white" />
                           </p>
                         </div>
-                        <div className="shrink-0 rounded-full border border-white/10 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-200 sm:px-3 sm:py-1 sm:text-xs">
+                        <div className="shrink-0 rounded-full border border-white/10 bg-white/10 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-slate-200 sm:px-3 sm:py-1">
                           {t.itemsCount(itemCount)}
                         </div>
                       </div>
@@ -1338,7 +1336,7 @@ export default function SignPage() {
                       <span className="font-semibold">{t.approvalLabel}</span>
                     </label>
 
-                    <p className="mt-3 text-[10px] leading-4 text-slate-400 sm:mt-4 sm:text-xs sm:leading-5">
+                    <p className="mt-3 text-xs leading-4 text-slate-400 sm:mt-4 sm:leading-5">
                       {t.signatureConsent}
                     </p>
 
@@ -1387,7 +1385,7 @@ export default function SignPage() {
                     onClick={(e) => e.stopPropagation()}
                   >
                     <div className="border-b border-slate-200 px-5 py-4 sm:px-6 sm:py-5">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-red-600 sm:text-xs">{t.rejectQuoteBadge}</p>
+                      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-700">{t.rejectQuoteBadge}</p>
                       <h2 className="mt-1 text-base font-semibold text-slate-950 sm:mt-2 sm:text-lg">{t.rejectQuoteTitle}</h2>
                       <p className="mt-1 text-xs leading-5 text-slate-600 sm:mt-2 sm:text-sm sm:leading-6">
                         {t.rejectQuoteDescription(companyName)}
@@ -1400,7 +1398,7 @@ export default function SignPage() {
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs" htmlFor="rejection-comment">
+                        <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600" htmlFor="rejection-comment">
                           {t.rejectReasonLabel}
                         </label>
                         <textarea
@@ -1414,7 +1412,7 @@ export default function SignPage() {
                           aria-required="true"
                           className="mt-2 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-950 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none sm:rounded-2xl sm:px-4 sm:py-3"
                         />
-                        <p className="mt-1 text-right text-[10px] text-slate-400 sm:text-xs">{rejectionComment.length}/1000</p>
+                        <p className="mt-1 text-right text-xs text-slate-400">{rejectionComment.length}/1000</p>
                       </div>
 
                       <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 sm:rounded-2xl sm:px-4 sm:py-3">
@@ -1422,7 +1420,7 @@ export default function SignPage() {
                           type="checkbox"
                           checked={confirmRejectIntent}
                           onChange={(e) => setConfirmRejectIntent(e.target.checked)}
-                          className="mt-0.5 h-4 w-4 rounded border-slate-300 text-red-600 focus:ring-red-500"
+                          className="mt-0.5 h-4 w-4 rounded border-slate-300 text-red-700 focus:ring-red-500"
                         />
                         <span className="text-xs leading-5 text-slate-700 sm:text-sm sm:leading-6">
                           {t.rejectAcknowledgement}
@@ -1467,7 +1465,7 @@ export default function SignPage() {
                   <div className="overflow-x-auto">
                     <StructuredLinesTable
                       lines={(quote.lineItems ?? []).map((item) => ({ ...item, vatRate: item.vatRate ?? 0 }))}
-                      computed={displayedLines}
+                      computed={computedLines}
                       locale={localeKey}
                       labels={{ no: 'N°', description: t.description, qty: t.qty, unitExcl: t.unitExcl, discount: t.discountPercent, discountHt: t.discountAmount, vatRate: t.vat, lineTotal: t.lineTotal }}
                     />
@@ -1476,11 +1474,10 @@ export default function SignPage() {
                 <>
                 <div className="space-y-3 md:hidden">
                   {(quote.lineItems ?? []).map((item, index) => {
-                    const shown = globalDiscount > 0 ? displayedLines[index] : undefined;
-                    const discountPct = shown?.discountPercentage ?? item.discountPercentage ?? 0;
-                    const discountAmount = shown?.discountAmountExcludingTax ?? item.discountAmountExcludingTax ?? 0;
+                    const discountPct = item.discountPercentage ?? 0;
+                    const discountAmount = item.discountAmountExcludingTax ?? 0;
                     const vatRate = item.vatRate ?? 0;
-                    const lineTotal = shown?.totalExcludingTax ?? item.totalExcludingTax;
+                    const lineTotal = item.totalExcludingTax;
                     const discountLabel =
                       discountPct > 0 || discountAmount > 0
                         ? `${formatDiscountPercent(discountPct, locale)}${discountAmount > 0 ? ` (-${currencyFormatter.format(discountAmount / 100)})` : ''}`
@@ -1515,11 +1512,10 @@ export default function SignPage() {
                     </thead>
                     <tbody>
                       {(quote.lineItems ?? []).map((item, index) => {
-                        const shown = globalDiscount > 0 ? displayedLines[index] : undefined;
-                        const discountPct = shown?.discountPercentage ?? item.discountPercentage ?? 0;
-                        const discountAmount = shown?.discountAmountExcludingTax ?? item.discountAmountExcludingTax ?? 0;
+                        const discountPct = item.discountPercentage ?? 0;
+                        const discountAmount = item.discountAmountExcludingTax ?? 0;
                         const vatRate = item.vatRate ?? 0;
-                        const lineTotal = shown?.totalExcludingTax ?? item.totalExcludingTax;
+                        const lineTotal = item.totalExcludingTax;
 
                         return (
                           <tr key={item._id ?? `${item.name}-${index}`} className="border-b border-slate-200 last:border-b-0">
@@ -1584,7 +1580,7 @@ export default function SignPage() {
 
                 {quote.notes ? (
                   <div className="mt-4 rounded-xl border border-slate-200 bg-white p-3 sm:mt-5 sm:rounded-2xl sm:p-4 md:p-5">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500 sm:text-xs">{t.notes}</p>
+                    <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600">{t.notes}</p>
                     <p className="mt-2 whitespace-pre-wrap wrap-break-word text-xs leading-5 text-slate-600 sm:mt-3 sm:text-sm sm:leading-6">{quote.notes}</p>
                   </div>
                 ) : null}

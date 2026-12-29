@@ -46,8 +46,7 @@ test.describe("quotes (regression)", () => {
 
     // Line 1: 2 × 150.00, VAT 17%.  Line 2: 1 × 450.00 with 10% discount, VAT 17%.
     for (let i = 0; i < 2; i += 1) {
-      await page.getByRole("button", { name: "Add a line" }).click();
-      await page.getByRole("button", { name: "Add custom line" }).click();
+      await page.getByTestId("line-add-custom").click();
     }
     const names = page.getByTestId("quote-line-name");
     await expect(names).toHaveCount(2);

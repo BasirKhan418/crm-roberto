@@ -69,6 +69,7 @@ const M06_ROUTES: Record<string, M06Class> = {
   "/api/purchase-orders/[id]/receipts/[receiptId]/photo": "company",
   "/api/purchase-orders/[id]/receipts/[receiptId]/signature": "company",
   "/api/purchase-orders/open-for-receipt": "company",
+  "/api/purchase-orders/delivery-preview": "company",
   "/api/cron/delivery-risks": "cron",
   "/api/projects/[id]/media": "company",
   "/api/projects/[id]/media/presign": "company",

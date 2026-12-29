@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import EmptyState from '@/components/ui/EmptyState';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/input';
+import { UnitInput } from '@/components/ui/unit-input';
 import { Label } from '@/components/ui/label';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -186,14 +187,15 @@ export function WorkItemsTab({ projectId, canEdit, canAdd = false, canSetPrices 
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="work-item-add-unit">{t('unit')}</Label>
-                <Input
+                <UnitInput
                   id="work-item-add-unit"
-                  data-testid="work-item-add-unit"
+                  testId="work-item-add-unit"
                   className="min-h-11"
+                  locale={locale}
                   maxLength={20}
                   placeholder={t('unitPlaceholder')}
                   value={addDraft.unit}
-                  onChange={(event) => setAddDraft((draft) => ({ ...draft, unit: event.target.value }))}
+                  onChange={(unit) => setAddDraft((draft) => ({ ...draft, unit }))}
                 />
               </div>
             </div>

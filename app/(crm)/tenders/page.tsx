@@ -30,7 +30,7 @@ import { effectiveResponseStatus, type TenderResponseStatus } from '@/lib/tender
 const PAGE_SIZE = 20;
 
 /**
- * Where a tender row leads: its quote once validated; « Répondre à l'AO » once the positions are read (client spec
+ * Where a tender row leads: its quote once validated; « Chiffrer l'appel d'offres » once the positions are read (client spec
  * 21 Dec 2026 §2.1: two steps, the answer before the quote); otherwise the review screen (progress / failure).
  */
 function tenderHref(tender: TenderListItem): string {
@@ -66,7 +66,7 @@ export default function TendersPage() {
 
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<TenderStatus | ''>('');
+  const [status, setStatus] = useState<TenderStatus | 'checked' | ''>('');
   const [page, setPage] = useState(1);
   const [uploadOpen, setUploadOpen] = useState(false);
 
@@ -82,7 +82,7 @@ export default function TendersPage() {
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  const { tenders, pagination, isLoading, error, mutate } = useTenders({ search, status, page, limit: PAGE_SIZE }, canView && !authLoading);
+  const { tenders, pagination, isLoading, error, mutate } = useTenders({ search, status: status === 'checked' ? 'review' : status, check: status === 'review' ? 'to_check' : status === 'checked' ? 'checked' : '', page, limit: PAGE_SIZE }, canView && !authLoading);
   const hasFilters = Boolean(search || status);
   const title = translate(locale, 'tenders.title');
 
@@ -145,17 +145,19 @@ export default function TendersPage() {
               className="h-10 w-full rounded-md border bg-background px-2 text-sm"
               value={status}
               onChange={(event) => {
-                setStatus(event.target.value as TenderStatus | '');
+                setStatus(event.target.value as TenderStatus | 'checked' | '');
                 setPage(1);
               }}
               data-testid="tender-status-filter"
             >
               <option value="">{t('allStatuses')}</option>
-              {TENDER_STATUSES.filter((value) => value !== 'uploaded').map((value) => (
+              {TENDER_STATUSES.filter((value) => value !== 'uploaded').flatMap((value) => [
                 <option key={value} value={value}>
                   {value === 'extracting' ? t('extractingFilter') : translate(locale, `tenders.statuses.${value}`)}
-                </option>
-              ))}
+                </option>,
+                // Client report 28 Dec 2026 BUG-02: « À vérifier » lists only the tenders with lines left to check.
+                ...(value === 'review' ? [<option key="checked" value="checked">{t('checkedBadge')}</option>] : []),
+              ])}
             </select>
           </div>
         </div>
@@ -183,7 +185,7 @@ export default function TendersPage() {
                   <li key={tender._id} data-testid={`tender-row-${tender._id}`} className="space-y-2 rounded-2xl border bg-card p-4 shadow-sm">
                     <div className="flex items-start justify-between gap-2">
                       <Link href={tenderHref(tender)} className="min-w-0 hover:text-primary">
-                        <p className="truncate text-sm font-semibold">{tender.title}</p>
+                        <p className="line-clamp-2 text-sm font-semibold break-words" title={tender.title}>{tender.title}</p>
                         <p className="truncate text-xs text-muted-foreground">{tender.client?.name || tender.original.fileName}</p>
                       </Link>
                       <div className="flex shrink-0 flex-col items-end gap-1">
@@ -224,12 +226,12 @@ export default function TendersPage() {
                     {tenders.map((tender) => (
                       <TableRow key={tender._id} data-testid={`tender-row-${tender._id}`}>
                         <TableCell className="max-w-72">
-                          <Link href={tenderHref(tender)} className="block truncate font-semibold hover:text-primary">
+                          <Link href={tenderHref(tender)} className="line-clamp-2 font-semibold break-words whitespace-normal hover:text-primary" title={tender.title}>
                             {tender.title}
                           </Link>
-                          <span className="block truncate text-xs text-muted-foreground">{tender.original.fileName}</span>
+                          <span className="block truncate text-xs text-muted-foreground" title={tender.original.fileName}>{tender.original.fileName}</span>
                         </TableCell>
-                        <TableCell className="max-w-48 truncate">{tender.client?.name || t('notSet')}</TableCell>
+                        <TableCell className="max-w-48 break-words whitespace-normal">{tender.client?.name || t('notSet')}</TableCell>
                         <TableCell>
                           <TenderSourceLabel sourceType={tender.sourceType} />
                         </TableCell>

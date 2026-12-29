@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import useSWR from 'swr';
 
 import { useLocale } from '@/components/providers/locale-provider';
+import { RemainingAfter } from '@/components/purchasing/RemainingAfter';
 import SignatureCanvas from '@/components/sign/SignatureCanvas';
 import { Button } from '@/components/ui/button';
 import { useAuthMe } from '@/hooks/useAuthMe';
@@ -280,6 +281,7 @@ export function GoodsReceiptDialog({
                           <Label htmlFor={`goods-receipt-qty-${line._id}`} className="block min-w-0 flex-1 text-sm font-normal">
                             <span className="block break-words">{line.description}</span>
                             <span className="block text-xs text-muted-foreground">{t('remaining', { quantity: formatQuantityWithUnit(locale, line.remaining, line.unit) })}</span>
+                            <RemainingAfter id={`goods-receipt-after-${line._id}`} remaining={line.remaining} text={quantityText(line)} unit={line.unit} />
                           </Label>
                           <Input
                             id={`goods-receipt-qty-${line._id}`}

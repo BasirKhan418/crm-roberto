@@ -345,7 +345,7 @@ export function ContactsDirectory({ category }: { category: Exclude<ContactCateg
             <Users className="size-4 text-white" strokeWidth={2.5} />
           </div>
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-primary/60 dark:text-primary/50">{title}</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-primary/60 dark:text-primary/50">{title}</p>
             <p className="text-2xl font-bold leading-tight text-primary dark:text-primary/80">{pagination.total}</p>
           </div>
         </div>
@@ -411,7 +411,7 @@ export function ContactsDirectory({ category }: { category: Exclude<ContactCateg
                     ? type === 'company'
                       ? 'bg-indigo-600 text-white shadow-sm'
                       : type === 'individual'
-                      ? 'bg-emerald-600 text-white shadow-sm'
+                      ? 'bg-emerald-700 text-white shadow-sm'
                       : 'bg-primary text-primary-foreground shadow-sm'
                     : 'bg-background text-muted-foreground hover:bg-muted hover:text-foreground'
                 }`}
@@ -524,7 +524,7 @@ export function ContactsDirectory({ category }: { category: Exclude<ContactCateg
                           </div>
                         </TableCell>
                         <TableCell>
-                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
                             client.clientType === 'individual'
                               ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
                               : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300'
@@ -532,12 +532,12 @@ export function ContactsDirectory({ category }: { category: Exclude<ContactCateg
                             {client.clientType === 'individual' ? t.typeIndividual : t.typeCompany}
                           </span>
                         </TableCell>
-                        <TableCell className="max-w-55 truncate">{client.email || t.noData}</TableCell>
+                        <TableCell className="max-w-55 truncate" title={client.email || undefined}>{client.email || t.noData}</TableCell>
                         <TableCell>{client.phone || t.noData}</TableCell>
                         <TableCell className="text-right font-medium">
                           <PriceDisplay cents={client.totalInvoiced ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} />
                         </TableCell>
-                        <TableCell className={`text-right font-medium ${(client.totalDue ?? 0) > 0 ? 'text-rose-600 dark:text-rose-400' : ''}`}>
+                        <TableCell className={`text-right font-medium ${(client.totalDue ?? 0) > 0 ? 'text-rose-700 dark:text-rose-400' : ''}`}>
                           <PriceDisplay cents={client.totalDue ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} />
                         </TableCell>
                         <TableCell>
@@ -549,7 +549,7 @@ export function ContactsDirectory({ category }: { category: Exclude<ContactCateg
                           })}
                         </TableCell>
                         <TableCell>
-                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${
                             status === 'due'
                               ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'
                               : status === 'paid'
@@ -595,7 +595,7 @@ export function ContactsDirectory({ category }: { category: Exclude<ContactCateg
                           <p className="truncate text-sm font-bold text-foreground transition-colors group-hover:text-primary dark:group-hover:text-primary/80">
                             {client.fullName}
                           </p>
-                          <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
                             client.clientType === 'individual'
                               ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
                               : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300'
@@ -642,7 +642,7 @@ export function ContactsDirectory({ category }: { category: Exclude<ContactCateg
 
                     {/* Test report v3 I11: accepted revenue and projects, and the last quote's status said as such. */}
                     {(client.lastQuoteStatus || (client.totalRevenue ?? 0) > 0 || (client.projectCount ?? 0) > 0) ? (
-                      <div className="space-y-1.5 rounded-lg border border-border/60 px-2.5 py-2 text-[11px]" data-testid={`client-card-figures-${client._id}`}>
+                      <div className="space-y-1.5 rounded-lg border border-border/60 px-2.5 py-2 text-xs" data-testid={`client-card-figures-${client._id}`}>
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-muted-foreground">{t.acceptedRevenue}</span>
                           <span className="font-semibold text-emerald-700 dark:text-emerald-400">
@@ -662,10 +662,10 @@ export function ContactsDirectory({ category }: { category: Exclude<ContactCateg
 
                     {/* Footer */}
                     <div className="flex items-center justify-between pt-3">
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         {new Date(client.createdAt).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric', timeZone: BUSINESS_TIME_ZONE })}
                       </p>
-                      <span className="flex items-center gap-0.5 text-[11px] font-medium text-muted-foreground transition-colors group-hover:text-primary/80 dark:group-hover:text-primary/70">
+                      <span className="flex items-center gap-0.5 text-xs font-medium text-muted-foreground transition-colors group-hover:text-primary/80 dark:group-hover:text-primary/70">
                         {t.viewProfile} <ChevronRight className="size-3 shrink-0" />
                       </span>
                     </div>

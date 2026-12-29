@@ -6,7 +6,7 @@ import type { MaterialRequirementStatus } from '@/lib/materials/constants';
 import { translate, type TranslationLocale } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 
-const PILL = 'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold';
+const PILL = 'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold';
 
 /** M06/F1: "Low stock" pill (red, with text and an icon: colour is never the only signal). */
 export function LowStockBadge({ locale, testId }: { locale: TranslationLocale; testId?: string }) {

@@ -112,3 +112,40 @@ export function prefillFrom(candidates: ReadonlyArray<RecipientSuggestion>, opti
   const cc = suggestions.filter((entry) => entry.email !== to && ccSources.has(entry.source)).map((entry) => entry.email);
   return { to, cc, suggestions };
 }
+
+/** What is still typed (not yet a chip) in the À and Cc inputs, next to the confirmed recipients. */
+export type TypedRecipients = { value: SendRecipients; toText: string; ccText: string };
+export type TypedRecipientsResult = TypedRecipients & { error: { field: 'to' | 'cc'; messageKey: string; email: string } | null };
+
+function mergeTypedCc(value: SendRecipients, emails: ReadonlyArray<string>): TypedRecipientsResult {
+  const cc = [...value.cc];
+  const invalid: string[] = [];
+  const duplicates: string[] = [];
+  for (const raw of emails) {
+    const email = normalizeEmail(raw);
+    if (!email) continue;
+    if (!isEmailAddress(email)) invalid.push(email);
+    else if (email === value.to || cc.includes(email)) duplicates.push(email);
+    else cc.push(email);
+  }
+  const problem = invalid.length ? { messageKey: 'sendDialog.errors.invalid', email: invalid.join(', ') } : duplicates.length ? { messageKey: 'sendDialog.errors.duplicate', email: duplicates.join(', ') } : null;
+  return { value: cc.length === value.cc.length ? value : { ...value, cc }, toText: '', ccText: invalid.join(', '), error: problem ? { field: 'cc', ...problem } : null };
+}
+
+/**
+ * Client report 27 Dec 2026 (one click must send): turns the typed text into recipients at once. The send button calls
+ * it in the click itself, so an address typed but not confirmed with Enter is part of the first click.
+ * Several addresses in « À »: the first is the main recipient, the others are copies.
+ */
+export function mergeTypedRecipients(input: TypedRecipients): TypedRecipientsResult {
+  let value = input.value;
+  const typedCc = splitEmails(input.ccText);
+  const typedTo = splitEmails(input.toText);
+  if (typedTo.length) {
+    const [first, ...rest] = typedTo;
+    if (!isEmailAddress(first)) return { value, toText: typedTo.join(', '), ccText: input.ccText, error: { field: 'to', messageKey: 'sendDialog.errors.invalid', email: first } };
+    value = { to: first, cc: value.cc.filter((entry) => entry !== first) };
+    typedCc.unshift(...rest.filter((entry) => entry !== first && !value.cc.includes(entry)));
+  }
+  return mergeTypedCc(value, typedCc);
+}

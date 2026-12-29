@@ -86,7 +86,7 @@ export function FleetOverview({ clientId, canEdit }: { clientId: string; canEdit
                         <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                           {vehicle.label ? <span>{vehicle.label}</span> : null}
                           {vehicle.roles.map((role) => (
-                            <Badge key={role} variant="outline" className="px-1.5 py-0 text-[11px]">
+                            <Badge key={role} variant="outline" className="px-1.5 py-0 text-xs">
                               {t(`roles.${role}`)}
                             </Badge>
                           ))}

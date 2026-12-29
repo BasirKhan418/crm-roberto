@@ -131,7 +131,7 @@ export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>)
                 />
                 <div className="space-y-1">
                   <p className="text-xs font-semibold uppercase tracking-[0.24em] text-sidebar-foreground/70">{t.brand}</p>
-                  <p className="text-[11px] text-muted-foreground">{t.tagline}</p>
+                  <p className="text-xs text-muted-foreground">{t.tagline}</p>
                 </div>
               </div>
             </SidebarMenuButton>

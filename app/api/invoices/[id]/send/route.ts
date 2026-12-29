@@ -4,6 +4,7 @@ import ConnectDb from '@/db/connectDb';
 import Invoice from '@/db/models/Invoice';
 import Payment from '@/db/models/Payment';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
+import { withSendLock } from '@/db/repository/send-lock';
 import { getCompanyProfileByUserId } from '@/db/repository/cprofile';
 import { resolveLocaleFromValue } from '@/lib/i18n/locale';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
@@ -118,7 +119,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
 
-    const result = await sendInvoiceDocument({
+    // Client report 27 Dec 2026: a second request for the same invoice while the first one is sending is refused.
+    const send = await withSendLock('invoice', id, () => sendInvoiceDocument({
       tenant: auth.tenant,
       companyId: auth.companyId,
       userId: auth.user.id,
@@ -127,7 +129,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       input: { email, subject, message, locale, sendMode, to: recipients.data.to, cc: recipients.data.cc, historyDocType: (body as { asStatement?: unknown })?.asStatement === true ? 'decompte' : 'invoice' },
       appUrl: process.env.NEXT_PUBLIC_APP_URL || request.nextUrl.origin,
       timer,
-    });
+    }));
+    if (!send.ran) {
+      return NextResponse.json({ success: false, code: 'already_sending', message: createI18nKey('sendDialog.errors.alreadySending') }, { status: 409 });
+    }
+    const result = send.result;
     timer.report('POST /api/invoices/[id]/send', id);
     if (!result.ok) {
       if (result.response) return result.response;

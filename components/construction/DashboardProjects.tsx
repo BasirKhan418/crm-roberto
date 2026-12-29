@@ -89,7 +89,7 @@ export function ProjectProgress({ row, locale, t }: { row: DashboardProjectRow; 
         </div>
         <span className="w-12 shrink-0 text-right text-xs font-semibold tabular-nums">{t('table.progressText', { actual })}</span>
       </div>
-      <p className="flex flex-wrap gap-x-2 text-[11px] leading-tight">
+      <p className="flex flex-wrap gap-x-2 text-xs leading-tight">
         {expected !== null ? <span className="text-muted-foreground">{t('table.planText', { expected })}</span> : null}
         {row.scheduleStatus !== 'on_track' ? <span className={cn('font-semibold', SCHEDULE_TEXT[row.scheduleStatus])}>{t(`table.${SCHEDULE_LABEL[row.scheduleStatus]}`)}</span> : null}
       </p>
@@ -110,7 +110,7 @@ function TeamCell({ row, t }: { row: DashboardProjectRow; t: Translate }) {
         {row.teamCount === 1 ? t('table.teamCountOne') : t('table.teamCount', { count: row.teamCount })}
       </span>
       {row.absentCount > 0 ? (
-        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-900/60 dark:text-amber-100">
+        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-900/60 dark:text-amber-100">
           {t('table.absentBadge', { count: row.absentCount })}
         </span>
       ) : null}
@@ -157,10 +157,10 @@ function buildColumns(locale: Locale, t: Translate, hasMoney: boolean): Array<Co
       meta: { sort: 'name' },
       cell: ({ row }) => (
         <div className="min-w-40 max-w-52 space-y-1">
-          <Link href={row.original.href} tabIndex={-1} className="block truncate font-semibold hover:text-primary" onClick={(event) => event.stopPropagation()}>
+          <Link href={row.original.href} tabIndex={-1} className="line-clamp-2 font-semibold break-words whitespace-normal hover:text-primary" title={row.original.name} onClick={(event) => event.stopPropagation()}>
             {row.original.name}
           </Link>
-          <p className="truncate text-xs text-muted-foreground">
+          <p className="text-xs break-words whitespace-normal text-muted-foreground">
             <span className="font-mono">{row.original.number}</span> · {row.original.clientName ?? t('table.noClient')}
           </p>
           <ProjectStatusBadge status={row.original.status} step={row.original.workflowStep} />
@@ -175,9 +175,9 @@ function buildColumns(locale: Locale, t: Translate, hasMoney: boolean): Array<Co
           {row.original.supervisor ? (
             <span className="flex items-center gap-1.5 whitespace-nowrap">
               <Avatar className="size-6" aria-hidden>
-                <AvatarFallback className="bg-sky-100 text-[10px] font-semibold text-sky-900 dark:bg-sky-900 dark:text-sky-100">{initials(row.original.supervisor.name)}</AvatarFallback>
+                <AvatarFallback className="bg-sky-100 text-xs font-semibold text-sky-900 dark:bg-sky-900 dark:text-sky-100">{initials(row.original.supervisor.name)}</AvatarFallback>
               </Avatar>
-              <span className="max-w-32 truncate">{row.original.supervisor.name}</span>
+              <span className="max-w-32 break-words whitespace-normal">{row.original.supervisor.name}</span>
             </span>
           ) : (
             <span className="text-xs text-muted-foreground">{t('table.noSupervisor')}</span>
@@ -291,8 +291,8 @@ function ProjectCards({ rows, locale, t }: { rows: DashboardProjectRow[]; locale
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold">{row.name}</p>
-                <p className="truncate text-xs text-muted-foreground">
+                <p className="text-sm font-semibold break-words">{row.name}</p>
+                <p className="text-xs break-words text-muted-foreground">
                   <span className="font-mono">{row.number}</span> · {row.clientName ?? t('table.noClient')}
                 </p>
               </div>
@@ -303,7 +303,7 @@ function ProjectCards({ rows, locale, t }: { rows: DashboardProjectRow[]; locale
             <div className="flex flex-wrap items-center gap-2">
               <TeamCell row={row} t={t} />
               {row.alertsCount > 0 ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800 dark:bg-red-900/60 dark:text-red-100">
+                <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800 dark:bg-red-900/60 dark:text-red-100">
                   <AlertTriangleIcon className="size-3" aria-hidden />
                   {row.alertsCount === 1 ? t('table.alertsBadgeOne') : t('table.alertsBadge', { count: row.alertsCount })}
                 </span>

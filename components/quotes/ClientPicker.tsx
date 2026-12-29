@@ -9,10 +9,14 @@ import AddClientModal from '@/components/modals/AddClientModal';
 import { useLocale } from '@/components/providers/locale-provider';
 import { useClients, type ClientOption } from '@/hooks/useClients';
 import { Input } from '@/components/ui/input';
+import { matchesSearch } from '@/lib/contacts/record-options';
 import { companyText } from '@/lib/i18n/company-text';
 import { noAutofill } from '@/lib/no-autofill';
 
 const INLINE_DROPDOWN_STYLE: CSSProperties = { position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, maxHeight: 288 };
+
+/** The list scrolls; beyond this many the person types more of the name. */
+const SHOWN = 50;
 
 interface ClientPickerProps {
   value: string;
@@ -80,11 +84,12 @@ export default function ClientPicker({
   }[locale], locale);
 
   const listId = useId();
-  const { clients, loading, refetch } = useClients();
+  const [search, setSearch] = useState('');
+  // Client report 28 Dec 2026 UX-24: the search runs among all the clients, not among the first 100.
+  const { clients, loading, refetch } = useClients({ search: value ? '' : search, selectedId: value || null });
   useEffect(() => {
     if (refreshKey > 0) void refetch();
   }, [refreshKey, refetch]);
-  const [search, setSearch] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [dropdownStyle, setDropdownStyle] = useState<CSSProperties | null>(null);
@@ -175,18 +180,11 @@ export default function ClientPicker({
     : null;
   const inputValue = selectedClient ? (isOpen ? search : selectedClient.fullName) : search;
 
-  const filtered = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    if (!term) {
-      return clients;
-    }
-
-    return clients.filter(
-      (client) =>
-        client.fullName.toLowerCase().includes(term) ||
-        (client.companyName || '').toLowerCase().includes(term)
-    );
-  }, [clients, search]);
+  // What was just typed narrows the list at once; the server's answer follows with the clients that were not in it.
+  const filtered = useMemo(
+    () => clients.filter((client) => matchesSearch(search, client.fullName, client.companyName, client.email, client.phone, client.address, client.vatNumber, client.rcsNumber, client.matriculeNumber)),
+    [clients, search],
+  );
 
   useEffect(() => {
     return () => {
@@ -231,10 +229,16 @@ export default function ClientPicker({
     }
   }, [isOpen]);
 
+  // The list is read again at each search: the same client is announced once, not at every answer.
+  const announced = useRef<{ record: string; to: typeof onClientSelected } | null>(null);
   useEffect(() => {
     if (selectedClient) {
+      const record = JSON.stringify(selectedClient);
+      if (announced.current?.record === record && announced.current.to === onClientSelected) return;
+      announced.current = { record, to: onClientSelected };
       onClientSelected(selectedClient);
     } else if (!value) {
+      announced.current = null;
       onClientSelected(null);
     }
   }, [selectedClient, value, onClientSelected]);
@@ -291,12 +295,12 @@ export default function ClientPicker({
               style={inline ? INLINE_DROPDOWN_STYLE : dropdownStyle ?? undefined}
             >
               <div id={listId} className="min-h-0 overflow-auto overscroll-contain">
-                {loading ? (
+                {loading && filtered.length === 0 ? (
                   <p className="px-2 py-2 text-xs text-muted-foreground">{t.loading}</p>
                 ) : filtered.length === 0 ? (
                   <p className="px-2 py-2 text-xs text-muted-foreground">{t.noClients}</p>
                 ) : (
-                  filtered.slice(0, 8).map((client) => (
+                  filtered.slice(0, SHOWN).map((client) => (
                     <button
                       key={client._id}
                       type="button"

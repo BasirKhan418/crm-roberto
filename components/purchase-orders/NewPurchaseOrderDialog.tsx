@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { MaterialCombobox, SupplierCombobox, type PickedMaterial } from '@/components/materials/pickers';
 import { StateDialog } from '@/components/materials/StateDialog';
 import { useLocale } from '@/components/providers/locale-provider';
+import { OrderWarnings } from '@/components/purchasing/OrderWarnings';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -16,9 +17,12 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ProjectSelect, useCanPickProject } from '@/components/projects/ProjectSelect';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
-import type { PurchaseOrderItem } from '@/hooks/usePurchaseOrders';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { useDeliveryPreview, type PurchaseOrderItem } from '@/hooks/usePurchaseOrders';
 import { translate } from '@/lib/i18n/messages';
+import { purchaseOrdersUiAccess } from '@/lib/materials/ui-access';
 import { parseQuantityText } from '@/lib/materials/ui-format';
+import { canValidateAndSend } from '@/lib/materials/ui-po';
 import { createPurchaseOrderSchema, PURCHASE_ORDER_ADDRESS_MAX } from '@/validators/purchase-order.schema';
 
 /**
@@ -37,16 +41,24 @@ export function NewPurchaseOrderDialog({ onOpenChange }: { onOpenChange: (open: 
   // Test report v3 I6: the chantier and where to deliver (empty = the chantier's site address, filled by the server).
   const canPickProject = useCanPickProject();
   const [projectId, setProjectId] = useState('');
-  const [address, setAddress] = useState('');
+  // Client report 27 Dec 2026 UX-20: null = the usual address, shown prefilled; a text = typed for this order.
+  const [typedAddress, setTypedAddress] = useState<string | null>(null);
   // Client spec 21 Dec 2026 §5.4: « Livrer à » the depot (company address) or the site (address + site lead).
   const [target, setTarget] = useState<'depot' | 'project'>('depot');
   const effectiveTarget = projectId ? target : 'depot';
+  const { preview, error: previewError } = useDeliveryPreview(projectId);
+  const delivery = preview ? (effectiveTarget === 'project' ? preview.project : preview.depot) : null;
+  const usualAddress = delivery?.address ?? '';
+  const address = typedAddress ?? usualAddress;
+  const addressChanged = typedAddress !== null && typedAddress.trim() !== usualAddress.trim();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<'draft' | 'finalise' | null>(null);
+  // Client report 27 Dec 2026 UX-21: who may approve goes straight on to « Valider et envoyer » (recipients, warnings).
+  const { user } = useAuthMe();
+  const canFinalise = canValidateAndSend({ status: 'draft', hasReceipts: false, submittedById: null, userId: user?.id ?? null, role: user?.role ?? null, rights: purchaseOrdersUiAccess(user) });
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function save(then: 'draft' | 'finalise') {
     setErrors({});
     setFormError(null);
     const parsed = parseQuantityText(quantityText);
@@ -55,7 +67,8 @@ export function NewPurchaseOrderDialog({ onOpenChange }: { onOpenChange: (open: 
       lines: [{ materialId: material?._id ?? '', quantity: typeof parsed === 'number' ? parsed : quantityText }],
       expectedDeliveryDate: expected,
       projectId: projectId || null,
-      deliveryAddress: address,
+      // Untouched or emptied: the server takes the usual address itself.
+      deliveryAddress: addressChanged ? address : '',
       deliveryTarget: effectiveTarget,
     };
     const check = createPurchaseOrderSchema.safeParse(body);
@@ -69,9 +82,9 @@ export function NewPurchaseOrderDialog({ onOpenChange }: { onOpenChange: (open: 
       setErrors(next);
       return;
     }
-    setSaving(true);
+    setSaving(then);
     const result = await sendBusinessRequest<{ item: PurchaseOrderItem }>('/api/purchase-orders', 'POST', check.data);
-    setSaving(false);
+    setSaving(null);
     if (!result.ok) {
       const fields = apiFieldErrors(locale, result.errors);
       setErrors(fields);
@@ -80,7 +93,7 @@ export function NewPurchaseOrderDialog({ onOpenChange }: { onOpenChange: (open: 
     }
     toast.success(t('draftCreated', { number: result.data.item.number }));
     onOpenChange(false);
-    router.push(`/purchase-orders/${result.data.item._id}`);
+    router.push(`/purchase-orders/${result.data.item._id}${then === 'finalise' ? '?finalise=1' : ''}`);
   }
 
   const error = (field: string, id: string) =>
@@ -92,7 +105,14 @@ export function NewPurchaseOrderDialog({ onOpenChange }: { onOpenChange: (open: 
 
   return (
     <StateDialog open onOpenChange={onOpenChange} title={t('newTitle')} description={t('newDescription')} testId="po-new-dialog" className="sm:max-w-lg">
-      <form className="space-y-3" onSubmit={submit} noValidate>
+      <form
+        className="space-y-3"
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          void save('draft');
+        }}
+        noValidate
+      >
         <div className="space-y-1.5">
           <Label htmlFor="po-new-supplier">{t('supplier')}</Label>
           <SupplierCombobox inputId="po-new-supplier" selected={supplier} onSelect={(picked) => setSupplier(picked ? { id: picked.id, label: picked.label } : null)} testId="po-new-supplier" />
@@ -172,15 +192,28 @@ export function NewPurchaseOrderDialog({ onOpenChange }: { onOpenChange: (open: 
             rows={2}
             maxLength={PURCHASE_ORDER_ADDRESS_MAX}
             value={address}
-            onChange={(event) => setAddress(event.target.value)}
+            onChange={(event) => setTypedAddress(event.target.value)}
             aria-describedby="po-new-address-hint"
             data-testid="po-new-address"
           />
           <p id="po-new-address-hint" className="text-xs text-muted-foreground">
-            {t('deliveryAddressHint')}
+            {!address.trim() || previewError
+              ? t('deliveryAddressHint')
+              : translate(locale, addressChanged ? 'purchasing.delivery.changed' : effectiveTarget === 'project' ? 'purchasing.delivery.fromSite' : 'purchasing.delivery.fromDepot')}
           </p>
+          {addressChanged && usualAddress ? (
+            <Button type="button" variant="link" size="sm" className="h-auto min-h-11 px-0 sm:min-h-0" onClick={() => setTypedAddress(null)} data-testid="po-new-address-default">
+              {translate(locale, 'purchasing.delivery.useDefault')}
+            </Button>
+          ) : null}
+          {effectiveTarget === 'project' && delivery?.contact ? (
+            <p className="text-xs text-muted-foreground" data-testid="po-new-contact">
+              {translate(locale, 'purchasing.delivery.siteLead', { name: delivery.contact.name ?? '–', phone: delivery.contact.phone ?? '–' })}
+            </p>
+          ) : null}
           {error('deliveryAddress', 'po-new-address-error')}
         </div>
+        {delivery ? <OrderWarnings address={address.trim() || usualAddress || null} contact={delivery.contact} toSite={effectiveTarget === 'project'} overOrders={[]} /> : null}
         {formError ? (
           <p className="text-sm text-red-700 dark:text-red-300" role="alert">
             {formError}
@@ -190,10 +223,16 @@ export function NewPurchaseOrderDialog({ onOpenChange }: { onOpenChange: (open: 
           <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => onOpenChange(false)}>
             {t('cancel')}
           </Button>
-          <Button type="submit" className="min-h-11 sm:min-h-9" disabled={saving} data-testid="po-new-submit">
-            {saving ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
+          <Button type="submit" variant={canFinalise ? 'outline' : 'default'} className="min-h-11 sm:min-h-9" disabled={saving !== null} data-testid="po-new-submit">
+            {saving === 'draft' ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
             {t('createDraft')}
           </Button>
+          {canFinalise ? (
+            <Button type="button" className="min-h-11 sm:min-h-9" disabled={saving !== null} onClick={() => void save('finalise')} data-testid="po-new-finalise">
+              {saving === 'finalise' ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
+              {t('actions.validateSend')}
+            </Button>
+          ) : null}
         </DialogFooter>
       </form>
     </StateDialog>

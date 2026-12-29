@@ -8,6 +8,7 @@ import Invoice from '@/db/models/Invoice';
 import Payment from '@/db/models/Payment';
 import Quote from '@/db/models/Quote';
 import { createActivityLog } from '@/db/repository/activity';
+import { documentIdsWithFailedLastSend, latestSendsByDocument } from '@/db/repository/document-send';
 import { ensureInvoiceIndexes } from '@/db/repository/ensureInvoiceIndexes';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { numberingConflictResponse } from '@/lib/numbering/http';
@@ -16,6 +17,7 @@ import { isInvoicePastDue } from '@/lib/invoices/overdue';
 import { projectWriteRefusal } from '@/lib/projects/write-guard';
 import { invoiceBucketFilter, invoiceTotalsStages, readInvoiceTotals, type InvoiceMoneyTotals } from '@/lib/invoices/list-stats';
 import { isCreditNote } from '@/lib/invoices/kind';
+import { INVOICE_SENDS, invoiceSendState, isInvoiceSendFilter } from '@/lib/invoices/send-state';
 import { payableTotalOf, remainingDueOf, type InvoiceRetention } from '@/lib/construction/retention';
 import { createDraftInvoice } from '@/lib/invoice-number';
 import { quoteToDraftInvoicePayload } from '@/lib/invoices/from-quote';
@@ -110,6 +112,7 @@ type InvoiceListQueryResult = {
   quoteId?: mongoose.Types.ObjectId | null;
   quoteNumber?: string | null;
   sentAt?: Date | null;
+  sendHistory?: Array<{ sentAt?: Date | null; to?: string[]; cc?: string[] }>;
   date: Date;
   dueDate?: Date | null;
   status: string;
@@ -275,6 +278,15 @@ export async function GET(request: NextRequest) {
       conditions.push(...cfFilters.conditions);
     }
 
+    // Client report 27 Dec 2026: sending status, apart from the payment tabs. A draft is not sendable: in no group.
+    const sendStatusParam = request.nextUrl.searchParams.get('sendStatus');
+    if (isInvoiceSendFilter(sendStatusParam)) {
+      conditions.push({ status: { $ne: 'draft' } });
+      if (sendStatusParam === 'sent') conditions.push({ sentAt: { $ne: null } });
+      if (sendStatusParam === 'not_sent') conditions.push({ sentAt: null });
+      if (sendStatusParam === 'failed') conditions.push({ _id: { $in: await documentIdsWithFailedLastSend(auth.companyId, INVOICE_SENDS) } });
+    }
+
     if (contactIdParam) {
       const contactId = new mongoose.Types.ObjectId(contactIdParam);
       conditions.push({ $or: [{ clientId: contactId }, { ownerClientId: contactId }] });
@@ -292,7 +304,7 @@ export async function GET(request: NextRequest) {
     }
 
     const LIST_FIELDS =
-      '_id invoiceNumber quoteId quoteNumber sentAt date dueDate status totalExcludingTax totalVat totalIncludingTax depositPercentage depositAmount recurrence.isActive reminderState clientId clientSnapshot.fullName clientSnapshot.email clientSnapshot.address clientSnapshot.addressDetails customFields workflowStep invoiceKind creditedAmountExclTax creditedAmountInclTax retention projectId';
+      '_id invoiceNumber quoteId quoteNumber sentAt sendHistory date dueDate status totalExcludingTax totalVat totalIncludingTax depositPercentage depositAmount recurrence.isActive reminderState clientId clientSnapshot.fullName clientSnapshot.email clientSnapshot.address clientSnapshot.addressDetails customFields workflowStep invoiceKind creditedAmountExclTax creditedAmountInclTax retention projectId';
     const findPage = (filter: Record<string, unknown>, sortBy: Record<string, 1 | -1>, from: number, count: number) =>
       count <= 0
         ? Promise.resolve([] as InvoiceListQueryResult[])
@@ -365,8 +377,10 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const sendsByInvoiceId = await latestSendsByDocument(auth.companyId, INVOICE_SENDS, paymentInvoiceIds);
+
     const data = items.map((invoice) => {
-      const normalized = withComputedInvoiceStatus(invoice);
+      const { sendHistory, ...normalized } = withComputedInvoiceStatus(invoice);
       const invoiceId = String(normalized._id);
       const depositTarget = depositTargetByInvoiceId.get(invoiceId) ?? 0;
       // Client report 17 Dec 2026 (I15): a credit note has nothing to pay (no paid %, no remaining); an invoice owes
@@ -386,6 +400,7 @@ export async function GET(request: NextRequest) {
         _id: invoiceId,
         quoteId: normalized.quoteId ? String(normalized.quoteId) : null,
         sentAt: normalized.sentAt ? new Date(normalized.sentAt).toISOString() : null,
+        sendState: invoiceSendState({ sentAt: normalized.sentAt, sendHistory, sends: sendsByInvoiceId.get(invoiceId) }),
         clientId: String(normalized.clientId),
         depositAmount: depositTarget > 0 ? depositTarget : null,
         depositPaidAt: depositTarget > 0 ? depositPaidAtByInvoiceId.get(invoiceId) ?? null : null,
@@ -498,6 +513,7 @@ export async function POST(request: NextRequest) {
           dueDate: convertedDueDate,
           subject: parsed.data.subject,
           notes: parsed.data.notes,
+          locale: auth.user.locale === 'en' ? 'en' : 'fr',
           customFields: convertedCustomFields.value,
         })
       );

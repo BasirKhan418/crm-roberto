@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 
 import { StateDialog } from '@/components/materials/StateDialog';
 import { useLocale } from '@/components/providers/locale-provider';
+import { RemainingAfter } from '@/components/purchasing/RemainingAfter';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -165,6 +166,7 @@ export function PoReceiveDialog({
                     <p className="text-xs text-muted-foreground">
                       {t('remainingOf', { remaining: formatQuantityWithUnit(locale, remaining, line.unit), ordered: formatQuantityWithUnit(locale, line.quantity, line.unit) })}
                     </p>
+                    {(inputs[line._id] ?? '').trim() ? <RemainingAfter id={`po-receive-after-${index}`} remaining={remaining} text={inputs[line._id]} unit={line.unit} /> : null}
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor={`po-receive-qty-${index}`}>{t('receivedNow', { unit: line.unit })}</Label>

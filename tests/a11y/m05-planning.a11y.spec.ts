@@ -9,6 +9,7 @@
  */
 import { randomUUID } from "crypto";
 
+import { pickRecord } from "../setup/pick-record";
 import { TEST_BASE_URL } from "../setup/test-env";
 import { authFile, expect, expectToast, seedIds, test } from "../e2e/fixtures";
 import { A11Y_VIEWPORTS, expectNoSeriousViolations, tabUntilFocused } from "../e2e/m05/axe";
@@ -71,7 +72,7 @@ test.describe("M05 planning keyboard", () => {
       await expect(dialog).toBeVisible();
       for (const testId of ["booking-project", `booking-person-${EMPLOYEE.id}`, "booking-start-date", "booking-end-date", "booking-submit"]) {
         expect(await tabUntilFocused(page, testId), `Tab reaches ${testId}`).toBe(true);
-        if (testId === "booking-project") await page.getByTestId(testId).selectOption(projectId);
+        if (testId === "booking-project") await pickRecord(page, testId, projectId);
         if (testId.startsWith("booking-person-")) await page.keyboard.press("Space");
         if (testId === "booking-start-date") await page.getByTestId(testId).fill(monday);
         if (testId === "booking-end-date") await page.getByTestId(testId).fill(monday);

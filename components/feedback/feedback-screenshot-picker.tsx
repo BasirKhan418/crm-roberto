@@ -79,7 +79,7 @@ export function FeedbackScreenshotPicker({
         <p className="text-xs font-semibold">
           {t('screenshots')} <span className="font-normal text-muted-foreground">({t('optional')})</span>
         </p>
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {screenshots.length}/{FEEDBACK_MAX_SCREENSHOTS}
         </p>
       </div>
@@ -101,7 +101,7 @@ export function FeedbackScreenshotPicker({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={shot.previewUrl} alt={shot.file.name} className="aspect-[5/3] w-full object-cover" />
               <div className="flex items-center justify-between gap-1 px-2 py-1">
-                <span className="min-w-0 truncate text-[10px] text-muted-foreground">{formatBytes(shot.file.size)}</span>
+                <span className="min-w-0 truncate text-xs text-muted-foreground">{formatBytes(shot.file.size)}</span>
                 <button
                   type="button"
                   className="inline-flex size-7 items-center justify-center rounded-md text-destructive hover:bg-destructive/10"
@@ -134,7 +134,7 @@ export function FeedbackScreenshotPicker({
             <span className="block text-xs font-semibold">
               {t('addScreenshot')} <span className="font-normal text-muted-foreground">({t('optional')})</span>
             </span>
-            <span className="block text-[10px] leading-tight text-muted-foreground">{t('screenshotHint', { max: FEEDBACK_MAX_SCREENSHOTS, size: MAX_MB })}</span>
+            <span className="block text-xs leading-tight text-muted-foreground">{t('screenshotHint', { max: FEEDBACK_MAX_SCREENSHOTS, size: MAX_MB })}</span>
           </span>
           <CameraIcon className="size-4 shrink-0 text-primary" />
         </button>

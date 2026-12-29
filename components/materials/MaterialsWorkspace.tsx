@@ -386,7 +386,7 @@ export function MaterialsWorkspace({ access, canPickSupplier, canOrder = false }
                       <TableCell className="text-xs">
                         {unitText(material.unit)}
                         {looksLikeQuantity(material.unit) ? (
-                          <span className="mt-0.5 block text-[11px] font-medium text-amber-800 dark:text-amber-200" data-testid={`materials-unit-warning-${material._id}`}>
+                          <span className="mt-0.5 block text-xs font-medium text-amber-800 dark:text-amber-200" data-testid={`materials-unit-warning-${material._id}`}>
                             {t('unitIsQuantityWarning', { unit: material.unit })}
                           </span>
                         ) : null}

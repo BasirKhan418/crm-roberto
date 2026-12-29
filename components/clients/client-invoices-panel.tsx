@@ -79,7 +79,10 @@ export default function ClientInvoicesPanel({ clientId }: ClientInvoicesPanelPro
       paymentProgress: 'Paid',
       depositAmount: 'Deposit',
       depositPaymentDate: 'Deposit paid',
-      status: 'Status',
+      status: 'Payment',
+      validation: 'Validation',
+      sending: 'Sending',
+      resendInvoice: 'Resend invoice',
       actions: 'Actions',
       quickActions: 'Main action',
       view: 'View',
@@ -134,7 +137,10 @@ export default function ClientInvoicesPanel({ clientId }: ClientInvoicesPanelPro
       paymentProgress: 'Payé',
       depositAmount: 'Acompte',
       depositPaymentDate: 'Acompte payé',
-      status: 'Statut',
+      status: 'Paiement',
+      validation: 'Validation',
+      sending: 'Envoi',
+      resendInvoice: 'Renvoyer la facture',
       actions: 'Actions',
       quickActions: 'Action principale',
       view: 'Voir',
@@ -329,31 +335,31 @@ export default function ClientInvoicesPanel({ clientId }: ClientInvoicesPanelPro
             <TabsList className="inline-flex h-auto min-w-max items-center gap-1 rounded-lg border border-border/80 bg-muted/10 p-1 shadow-xs">
               <TabsTrigger value="all" className="min-h-6 rounded-md border border-transparent px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                 <span>{t.tabAll}</span>
-                <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-600 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-600 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                   {allCount > 99 ? '99+' : allCount}
                 </span>
               </TabsTrigger>
               <TabsTrigger value="unpaid" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                 <span>{t.tabUnpaid}</span>
-                <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-500 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-600 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                   {unpaidCount > 99 ? '99+' : unpaidCount}
                 </span>
               </TabsTrigger>
               <TabsTrigger value="partial_paid" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                 <span>{t.tabPartialPaid}</span>
-                <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-600 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-700 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                   {partialPaidCount > 99 ? '99+' : partialPaidCount}
                 </span>
               </TabsTrigger>
               <TabsTrigger value="paid" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                 <span>{t.tabPaid}</span>
-                <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-green-600 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-green-700 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                   {paidCount > 99 ? '99+' : paidCount}
                 </span>
               </TabsTrigger>
               <TabsTrigger value="overdue" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                 <span>{t.tabOverdue}</span>
-                <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                   {overdueCount > 99 ? '99+' : overdueCount}
                 </span>
               </TabsTrigger>
@@ -387,6 +393,9 @@ export default function ClientInvoicesPanel({ clientId }: ClientInvoicesPanelPro
               depositAmount: t.depositAmount,
               depositPaymentDate: t.depositPaymentDate,
               status: t.status,
+              validation: t.validation,
+              sending: t.sending,
+              resendInvoice: t.resendInvoice,
               actions: t.actions,
               quickActions: t.quickActions,
               view: t.view,
@@ -452,6 +461,9 @@ export default function ClientInvoicesPanel({ clientId }: ClientInvoicesPanelPro
           clientEmail={sendTarget.clientSnapshot.email}
           clientName={sendTarget.clientSnapshot.fullName}
           clientAddressMissing={clientAddressMissing(sendTarget.clientSnapshot)}
+          dueDate={sendTarget.dueDate}
+          alreadySent={sendTarget.sendState?.sentBefore ?? Boolean(sendTarget.sentAt)}
+          noOnlinePayment={sendTarget.status === 'paid' || sendTarget.invoiceKind === 'credit_note'}
           locale={locale as 'en' | 'fr'}
           onSent={() => {
             refetch();

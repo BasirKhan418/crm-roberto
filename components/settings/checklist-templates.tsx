@@ -254,7 +254,7 @@ export function ChecklistTemplates({ canManage }: { canManage: boolean }) {
               data-testid={`checklist-template-${template._id}`}
             >
               {template.name}
-              {template.isDefault ? <span className="text-[10px] font-semibold uppercase opacity-80">· {t('default')}</span> : null}
+              {template.isDefault ? <span className="text-xs font-semibold uppercase opacity-80">· {t('default')}</span> : null}
             </Button>
           ))}
         </div>

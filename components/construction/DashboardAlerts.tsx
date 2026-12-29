@@ -71,12 +71,12 @@ export default function DashboardAlerts({ alerts, asOf }: DashboardAlertsProps) 
     const when = alertWhen(locale, asOf, alert);
     return (
       <div className="flex min-w-0 items-start gap-2 rounded-lg border bg-card p-2.5" data-testid={testId} data-kind={alert.kind}>
-        <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold', severity.tone)}>
+        <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold', severity.tone)}>
           <Icon className="size-3.5" aria-hidden="true" />
           {t(`severity.${alert.kind}`)}
         </span>
         <div className="min-w-0 flex-1 text-sm">
-          <Link href={alert.href} className="block truncate font-medium text-foreground underline-offset-2 hover:underline focus-visible:underline">
+          <Link href={alert.href} className="block font-medium break-words text-foreground underline-offset-2 hover:underline focus-visible:underline">
             {alert.projectNumber ? `${alert.projectNumber} · ${alert.projectName}` : alert.projectName}
           </Link>
           <p className="wrap-break-word text-muted-foreground">
@@ -134,7 +134,7 @@ export default function DashboardAlerts({ alerts, asOf }: DashboardAlertsProps) 
   };
 
   const badge = (count: number, tone: string) => (
-    <span className={cn('inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums', tone)}>{count}</span>
+    <span className={cn('inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold tabular-nums', tone)}>{count}</span>
   );
 
   return (

@@ -164,7 +164,7 @@ export function AccountantPortalShell({ children, featureFlags, userName, userEm
                       <div className="min-w-0 flex-1 space-y-1">
                         <p className="truncate text-sm font-semibold text-slate-950 dark:text-slate-50">{displayName}</p>
                         {userEmail ? <p className="truncate text-xs text-muted-foreground">{userEmail}</p> : null}
-                        <p className="text-xs font-medium uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">{t.role}</p>
+                        <p className="text-xs font-medium uppercase tracking-[0.18em] text-slate-600 dark:text-slate-400">{t.role}</p>
                       </div>
                     </div>
                   </div>

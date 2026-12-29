@@ -24,6 +24,8 @@ export type OfferLetterPdfData = {
   signature: string;
   /** Client report 24 Dec 2026 P3-02: the person who signs and the place of the signature. */
   signatory?: string | null;
+  /** Client report 28 Dec 2026: the position of that person. */
+  signatoryTitle?: string | null;
   signatureLabel?: string;
   footer: string;
 };
@@ -57,6 +59,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 9, fontWeight: 700, letterSpacing: 0.6, textTransform: "uppercase", color: "#334155", marginBottom: 4, marginTop: 6 },
   signature: { marginTop: 24, marginLeft: "55%", fontSize: 10 },
   signatory: { marginTop: 3 },
+  signatoryTitle: { marginTop: 1, fontSize: 9, color: "#475569" },
   signatureSpace: { height: 46, borderBottomWidth: 0.75, borderBottomColor: "#94a3b8" },
   signatureLabel: { marginTop: 3, fontSize: 8, color: "#475569" },
   footer: { position: "absolute", bottom: 22, left: 48, right: 48, fontSize: 7, color: "#64748b", textAlign: "center" },
@@ -146,6 +149,7 @@ export function TenderOfferLetterPdf({ data }: { data: OfferLetterPdfData }) {
         <View style={styles.signature} wrap={false}>
           <Text>{data.signature}</Text>
           {data.signatory ? <Text style={styles.signatory}>{data.signatory}</Text> : null}
+          {data.signatory && data.signatoryTitle ? <Text style={styles.signatoryTitle}>{data.signatoryTitle}</Text> : null}
           <View style={styles.signatureSpace} />
           <Text style={styles.signatureLabel}>{data.signatureLabel ?? ""}</Text>
         </View>

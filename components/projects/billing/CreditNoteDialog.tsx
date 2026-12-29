@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
+import { useDefaultNotes } from '@/hooks/useCompanyDefaults';
 import { issueCreditNote, previewCreditNote, useCreditNoteContext, type CreditNoteBody, type CreditNoteContext, type CreditNotePreview } from '@/hooks/useProjectBilling';
 import { CREDIT_NOTE_REASON_MAX } from '@/lib/construction/constants';
 import { formatCents, parseEurosToCents, parsePositiveQuantityText, type UiLocale } from '@/lib/construction/billing-ui';
@@ -53,6 +54,10 @@ export function CreditNoteDialog({ invoiceId, invoiceNumber, locale, onOpenChang
   const [amountText, setAmountText] = useState('');
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [reason, setReason] = useState('');
+  // Client report 27 Dec 2026: the company's default notes of a credit note, editable until it is issued.
+  const defaultNotes = useDefaultNotes('creditNote', true);
+  const [typedNotes, setTypedNotes] = useState<string | null>(null);
+  const notes = typedNotes ?? defaultNotes ?? '';
   const [preview, setPreview] = useState<CreditNotePreview | null>(null);
   const [busy, setBusy] = useState<'preview' | 'issue' | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -101,7 +106,7 @@ export function CreditNoteDialog({ invoiceId, invoiceNumber, locale, onOpenChang
     setFormError(null);
     const body = currentBody();
     if (!body) return;
-    const check = creditNoteSchema.safeParse({ ...body, reason });
+    const check = creditNoteSchema.safeParse({ ...body, reason, notes });
     if (!check.success) {
       const next: Record<string, string> = {};
       for (const issueItem of check.error.issues) {
@@ -244,6 +249,21 @@ export function CreditNoteDialog({ invoiceId, invoiceNumber, locale, onOpenChang
                   data-testid="creditnote-reason"
                 />
                 {fieldError('reason')}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="creditnote-notes">{locale === 'fr' ? 'Notes / conditions (facultatif)' : 'Notes / conditions (optional)'}</Label>
+                <Textarea
+                  id="creditnote-notes"
+                  rows={3}
+                  maxLength={2000}
+                  value={notes}
+                  onChange={(event) => setTypedNotes(event.target.value)}
+                  aria-invalid={Boolean(errors.notes)}
+                  aria-describedby={errors.notes ? 'creditnote-notes-error' : undefined}
+                  data-testid="creditnote-notes"
+                />
+                {fieldError('notes')}
               </div>
 
               {preview ? (

@@ -244,7 +244,10 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const isQuoteBasedInvoice = Boolean(existing.quoteId);
     const isSentInvoice = Boolean(existing.sentAt);
     const isEditableManualInvoice = !isQuoteBasedInvoice && !isSentInvoice;
-    if (updatesEditableFields && !isEditableManualInvoice) {
+    // Client report 27 Dec 2026: the notes of every draft stay editable until it is validated, also on an invoice made
+    // from a quote (its lines, subject and amounts remain those of the signed quote).
+    const updatesOnlyNotes = 'notes' in parsed.data && !('subject' in parsed.data) && !('dueDate' in parsed.data) && !('lineItems' in parsed.data) && !updatesVehicle;
+    if (updatesEditableFields && !isEditableManualInvoice && !(updatesOnlyNotes && !isSentInvoice)) {
       return NextResponse.json(
         { success: false, message: createI18nKey("serverMessages.onlyUnsentManualInvoicesCanBeEdited") },
         { status: 403 }

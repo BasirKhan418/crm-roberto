@@ -29,11 +29,14 @@ export type StructuredPdfLine = {
   mention?: string | null;
 };
 
-/** Client report 18 Dec 2026 B3: a discount with fixed decimals (« 3,00 % » / "3.00%"), as the quote page prints it. */
+/**
+ * A discount with fixed decimals (« 3,00 % » / "3.00%"), as the quote page prints it. Client report 27 Dec 2026
+ * (BUG-03): a no-break space, so the « % » never goes to the next line.
+ */
 export function formatPdfDiscountPercent(value: number, locale: 'en' | 'fr', decimals?: number): string {
   if (decimals === undefined) return formatPdfPercent(value, locale);
   const text = (Number.isFinite(value) ? value : 0).toFixed(decimals);
-  return locale === 'fr' ? `${text.replace('.', ',')} %` : `${text}%`;
+  return locale === 'fr' ? `${text.replace('.', ',')}\u00a0%` : `${text}%`;
 }
 
 type TableStyles = {
@@ -128,7 +131,7 @@ export function StructuredLineRows({
   formatPrice: (cents: number) => string;
   /** v3 I27: keeps the last row on the page of what follows it in the same parent (the totals). */
   lastRowPresenceAhead?: number;
-  /** Client report 18 Dec 2026 B3: fixed decimals of the discount column (quotes with an overall discount: 2). */
+  /** Fixed decimals of the discount column (undefined = as few as needed). */
   discountDecimals?: number;
 }) {
   const labels = LABELS[locale] ?? LABELS.en;

@@ -19,6 +19,7 @@ import WorkItem from "@/db/models/WorkItem";
 import { createAssignmentsForProjectTeam } from "@/db/repository/assignment";
 import { recordAuditLog } from "@/db/repository/audit";
 import { createLinkedDocument } from "@/db/repository/document";
+import { datasheetCategoryId, fileTenderDatasheets, type DatasheetAttachment } from "@/db/repository/tender-datasheets";
 import { answerFilesToFile } from "@/lib/tenders/answer-files";
 import {
   announceCreatedProject,
@@ -460,12 +461,13 @@ export async function createProjectFromQuote(params: {
 
   const tender = quote.tenderDocumentId
     ? await TenderDocument.findOne({ _id: quote.tenderDocumentId, companyId, deletedAt: null })
-        .select("_id title projectId original companyId answerSendId")
-        .lean<{ _id: ObjectIdT; companyId: ObjectIdT; answerSendId?: ObjectIdT | null; title: string; projectId?: ObjectIdT | null; original: { storageKey: string; fileName: string; mimeType: string; sizeBytes: number; sha256: string } } | null>()
+        .select("_id title projectId original companyId answerSendId response.attachments rows.rowId rows.number")
+        .lean<{ _id: ObjectIdT; companyId: ObjectIdT; answerSendId?: ObjectIdT | null; response?: { attachments?: DatasheetAttachment[] } | null; rows?: Array<{ rowId: string; number?: string | null }>; title: string; projectId?: ObjectIdT | null; original: { storageKey: string; fileName: string; mimeType: string; sizeBytes: number; sha256: string } } | null>()
     : null;
 
   // Client report 24 Dec 2026 P2-05: read before the transaction (storage).
   const answerFiles = tender ? await answerFilesToFile(tender) : [];
+  const datasheetsCategory = tender ? await datasheetCategoryId(companyId) : null;
 
   let materialsPlan: ReturnType<typeof materialsPlanFromQuoteLines> | undefined;
   let catalogueProductIds: ObjectIdT[] = [];
@@ -620,6 +622,8 @@ export async function createProjectFromQuote(params: {
         for (const file of answerFiles) {
           await createLinkedDocument({ companyId, userId: params.userId, projectId: project._id, clientId: quote.clientId, name: file.fileName, category: "plan", file, session });
         }
+        // Client report 28 Dec 2026 BUG-09: the datasheets of the positions, under « Fiches techniques ».
+        await fileTenderDatasheets({ companyId, userId: params.userId, projectId: project._id, clientId: quote.clientId, attachments: tender.response?.attachments, rows: tender.rows, categoryId: datasheetsCategory, session });
       }
       // The audit records every work item created; the count shown to people is the articles (visibleOutcome).
       return { kind, project, workItemCount: drafts.length, documentId, documentCreated };

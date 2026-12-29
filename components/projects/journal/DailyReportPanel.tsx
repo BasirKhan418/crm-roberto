@@ -48,7 +48,7 @@ import {
   validateDailyReport,
   type DailyReportDetailItem,
 } from "@/hooks/useDailyReports";
-import { reportWorkItemLabel, temperatureText } from "@/lib/daily-reports/helpers";
+import { dayScreen, reportWorkItemLabel, temperatureText } from "@/lib/daily-reports/helpers";
 import type { TranslationLocale } from "@/lib/i18n/messages";
 
 type UserOption = { _id: string; name: string };
@@ -130,35 +130,55 @@ function DayContent({
   const { locale } = useLocale();
   const t = journalT(locale);
   const { item, loaded, error, mutate } = useDailyReport(projectId, day);
+  // Client report 28 Dec 2026 BUG-12: once the form is on screen it stays there until it is saved. The day is read again
+  // by itself (photos being processed, network back, a colleague's report): a failed or different answer used to take
+  // the form away with everything typed, while the question about the unsaved changes was open.
   const [editing, setEditing] = useState(false);
+  /** The form was opened on a day without a report (a report that appears meanwhile is somebody else's). */
+  const [openedOnReport, setOpenedOnReport] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const startedEmpty = !openedOnReport && !saved;
   const [confirm, setConfirm] = useState<"validate" | "delete" | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (error)
-    return <ErrorMessage message={apiMessageText(locale, error.message)} />;
-  if (!loaded) return <Skeleton className="h-64 w-full" />;
-
-  if (!item || editing) {
-    if (!canWrite || isFuture)
-      return (
-        <p className="pt-2 text-sm text-muted-foreground">
-          {isFuture ? t("ui.futureDay") : t("notFound")}
-        </p>
-      );
+  const screen = dayScreen({ failed: Boolean(error), loaded, hasReport: Boolean(item), writing: editing, canWrite, isFuture });
+  // A day without a report opens on the form: from then on it is being written, whatever the next refresh answers.
+  if (screen === "form" && !editing) setEditing(true);
+  if (screen === "error")
+    return <ErrorMessage message={apiMessageText(locale, error?.message ?? null)} />;
+  if (screen === "loading") return <Skeleton className="h-64 w-full" />;
+  if (screen === "form")
     return (
-      <DailyReportForm
-        projectId={projectId}
-        day={day}
-        initial={item}
-        users={users}
-        onSaved={async () => {
-          setEditing(false);
-          await mutate();
-          onChanged();
-        }}
-      />
+      <>
+        {item && startedEmpty ? (
+          <p
+            role="status"
+            className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+            data-testid="daily-report-meanwhile"
+          >
+            {t("ui.writtenMeanwhile", { name: item.author?.name || "?" })}
+          </p>
+        ) : null}
+        <DailyReportForm
+          projectId={projectId}
+          day={day}
+          initial={item}
+          users={users}
+          onSaved={async () => {
+            setSaved(true);
+            await mutate();
+            setEditing(false);
+            onChanged();
+          }}
+        />
+      </>
     );
-  }
+  if (screen === "none" || !item)
+    return (
+      <p className="pt-2 text-sm text-muted-foreground">
+        {isFuture ? t("ui.futureDay") : t("notFound")}
+      </p>
+    );
 
   async function run(action: "validate" | "unlock" | "delete") {
     setBusy(true);
@@ -207,7 +227,10 @@ function DayContent({
           <Button
             type="button"
             className="min-h-11"
-            onClick={() => setEditing(true)}
+            onClick={() => {
+              setOpenedOnReport(true);
+              setEditing(true);
+            }}
             data-testid="daily-report-edit"
           >
             <PencilIcon className="size-4" aria-hidden />

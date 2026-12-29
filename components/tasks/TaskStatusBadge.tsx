@@ -37,5 +37,5 @@ export function useTaskStatusLabel(): (status: TaskStatus) => string {
 
 export function TaskStatusBadge({ status, className }: { status: TaskStatus; className?: string }) {
   const label = useTaskStatusLabel();
-  return <span className={cn('inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold', TASK_STATUS_STYLES[status], className)}>{label(status)}</span>;
+  return <span className={cn('inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold', TASK_STATUS_STYLES[status], className)}>{label(status)}</span>;
 }

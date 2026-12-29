@@ -5,9 +5,11 @@ import { PdfVehicleBlock } from '@/lib/pdf/PdfVehicleBlock';
 import type { SupplySplit } from '@/lib/vehicles/supply-split';
 import type { VehicleSnapshot } from '@/lib/vehicles/format';
 import { insuranceLines } from '@/lib/pdf/company-data';
-import { PDF_FOOTER_NOTE_MAX, PDF_PAGE_FOOTER_RESERVE, PdfPageFooter } from '@/lib/pdf/PdfPageFooter';
+import { PDF_FOOTER_NOTE_MAX, PDF_PAGE_FOOTER_RESERVE, PdfPageFooter, pdfPageFooterReserve } from '@/lib/pdf/PdfPageFooter';
 import { StructuredLineRows } from '@/lib/pdf/StructuredLineRows';
+import { formatPdfPercent } from '@/lib/pdf/pdf-format';
 import { isStructuredLineList } from '@/lib/quote-calculations';
+import { amountCentsToWords } from '@/lib/reminders/amount-in-words';
 
 import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 import { getPaymentMethodLabel, getPaymentTypeLabel } from '@/lib/payments';
@@ -110,7 +112,11 @@ interface InvoiceData {
   subject?: string | null;
   lineItems: InvoiceLineItem[];
   totalExcludingTaxBeforeDiscount: number;
+  /** Line discounts + the overall discount below. */
   totalDiscountExcludingTax: number;
+  /** Client report 27 Dec 2026 (BUG-03): overall discount of the source quote, printed on its own row (absent when none). */
+  globalDiscountExcludingTax?: number | null;
+  globalDiscountPercent?: number | null;
   totalExcludingTax: number;
   totalVat: number;
   totalIncludingTax: number;
@@ -173,6 +179,7 @@ const translations = {
     colTotal: 'Total HT',
     totalExcl: 'Total excl. tax',
     totalDiscount: 'Discount',
+    globalDiscount: 'Overall discount',
     totalNet: 'Total excl. tax (net)',
     totalVat: 'VAT',
     lateFees: 'Late fees',
@@ -243,6 +250,7 @@ const translations = {
     colTotal: 'Total HT',
     totalExcl: 'Total HT',
     totalDiscount: 'Remise',
+    globalDiscount: 'Remise globale',
     totalNet: 'Total HT (net)',
     totalVat: 'TVA',
     lateFees: 'Pénalités de retard',
@@ -278,6 +286,13 @@ const translations = {
 } as const;
 
 const PAGE_INSET = 34;
+/**
+ * Client report 27 Dec 2026 (pagination): a text up to this length stays in one piece; a longer one may break across
+ * two pages. It used to move to the next page as a whole and leave a blank area (or a page more).
+ */
+const SHORT_TEXT = 400;
+/** A title keeps at least its first lines with it. */
+const TITLE_PRESENCE = 44;
 
 const styles = StyleSheet.create({
   page: {
@@ -338,6 +353,15 @@ const styles = StyleSheet.create({
   },
   section: {
     marginBottom: 8,
+  },
+  // No bottom margin on the block of the lines: react-pdf counts it as room the block needs, so a table that just
+  // fitted the page was moved to the next one as a whole and left the first page nearly empty (27 Dec 2026). The
+  // block after it has the space instead (afterLines).
+  linesSection: {
+    marginBottom: 0,
+  },
+  afterLines: {
+    marginTop: 16,
   },
   sectionTitle: {
     fontSize: 9,
@@ -922,6 +946,7 @@ const billingTranslations = {
 
 const billingStyles = StyleSheet.create({
   projectLine: { fontSize: 9, color: '#334155', marginBottom: 8 },
+  amountInWords: { fontSize: 9.5, lineHeight: 1.35, color: '#0f172a' },
   creditRef: { fontSize: 10, fontWeight: 'bold', marginBottom: 2 },
   pColNo: { width: '7%' },
   pColDesc: { width: '25%' },
@@ -933,8 +958,11 @@ const billingStyles = StyleSheet.create({
   deductionRow: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#e2e8f0' },
   dColRate: { width: '30%' },
   dColAmount: { width: '35%' },
-  summaryBox: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, padding: 8, marginTop: 10 },
-  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 2 },
+  summaryBox: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, padding: 7, marginTop: 8 },
+  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 1 },
+  summaryText: { fontSize: 8.5, color: '#0f172a' },
+  summaryColumns: { flexDirection: 'row', gap: 22 },
+  summaryColumn: { flex: 1 },
   summaryStrong: { fontWeight: 'bold' },
 });
 
@@ -943,7 +971,7 @@ function formatQuantity(value: number, locale: 'en' | 'fr'): string {
 }
 
 function formatPercent(value: number, locale: 'en' | 'fr'): string {
-  return `${new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { maximumFractionDigits: 2 }).format(value || 0).replace(/[  ]/g, ' ')} %`;
+  return `${new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { maximumFractionDigits: 2 }).format(value || 0).replace(/[  ]/g, ' ')}\u00a0%`;
 }
 
 function billingTitle(billing: ProjectBillingPdfData, locale: 'en' | 'fr'): string {
@@ -960,7 +988,7 @@ function ProgressTable({ billing, locale }: { billing: ProjectBillingPdfData; lo
   const bt = billingTranslations[locale];
   const cell = [styles.cell, billingStyles.smallCell];
   return (
-    <View style={styles.section}>
+    <View style={styles.linesSection}>
       <Text style={styles.sectionTitle}>{bt.progressTable}</Text>
       <View style={styles.table}>
         <View style={styles.tableHeader} fixed>
@@ -1001,7 +1029,7 @@ function AdvanceDeduction({ billing, locale }: { billing: ProjectBillingPdfData;
   const recovery = billing.advanceRecovery;
   if (!recovery) return null;
   return (
-    <View style={styles.notesSection} wrap={false}>
+    <View style={[styles.notesSection, styles.afterLines]} wrap={false}>
       <Text style={styles.sectionTitle}>{bt.advanceDeductionTitle}</Text>
       <View style={styles.table}>
         <View style={styles.tableHeader}>
@@ -1025,35 +1053,31 @@ function ContractSummary({ billing, locale }: { billing: ProjectBillingPdfData; 
   const bt = billingTranslations[locale];
   const contract = billing.contract;
   if (!contract) return null;
-  const rows: Array<[string, number, boolean]> = [
-    [bt.contractOriginal, contract.original, false],
-    [bt.contractAmendments, contract.amendments, false],
-    [bt.contractTotal, contract.total, true],
-    [bt.invoicedToDate, contract.invoicedToDate, false],
-    [bt.remainingToInvoice, contract.remaining, true],
-  ];
+  const row = (label: string, value: string, strong = false) => (
+    <View key={label} style={billingStyles.summaryRow}>
+      <Text style={strong ? [billingStyles.summaryText, billingStyles.summaryStrong] : billingStyles.summaryText}>{label}</Text>
+      <Text style={strong ? [billingStyles.summaryText, billingStyles.summaryStrong] : billingStyles.summaryText}>{value}</Text>
+    </View>
+  );
+  // Client report 27 Dec 2026 (pagination): the contract at the left, what is invoiced at the right (one column took
+  // twice the height and often ended up alone on a second page).
   return (
     <View style={billingStyles.summaryBox} wrap={false}>
       <Text style={styles.sectionTitle}>{bt.contractSummary}</Text>
-      {rows.map(([label, value, strong]) => (
-        <View key={label} style={billingStyles.summaryRow}>
-          <Text style={strong ? [styles.value, billingStyles.summaryStrong] : styles.value}>{label}</Text>
-          <Text style={strong ? [styles.value, billingStyles.summaryStrong] : styles.value}>{formatPrice(value)}</Text>
+      <View style={billingStyles.summaryColumns}>
+        <View style={billingStyles.summaryColumn}>
+          {row(bt.contractOriginal, formatPrice(contract.original))}
+          {row(bt.contractAmendments, formatPrice(contract.amendments))}
+          {row(bt.contractTotal, formatPrice(contract.total), true)}
         </View>
-      ))}
-      {/* Client spec 21 Dec 2026 §4.2: overall % progress and the retentions withheld to date. */}
-      {typeof billing.overallPercent === 'number' ? (
-        <View style={billingStyles.summaryRow}>
-          <Text style={[styles.value, billingStyles.summaryStrong]}>{bt.overallProgress}</Text>
-          <Text style={[styles.value, billingStyles.summaryStrong]}>{formatPercent(billing.overallPercent, locale)}</Text>
+        <View style={billingStyles.summaryColumn}>
+          {row(bt.invoicedToDate, formatPrice(contract.invoicedToDate))}
+          {row(bt.remainingToInvoice, formatPrice(contract.remaining), true)}
+          {/* Client spec 21 Dec 2026 §4.2: overall % progress and the retentions withheld to date. */}
+          {typeof billing.overallPercent === 'number' ? row(bt.overallProgress, formatPercent(billing.overallPercent, locale), true) : null}
+          {typeof billing.retentionCumulative === 'number' && billing.retentionCumulative > 0 ? row(bt.retentionCumulative, formatPrice(billing.retentionCumulative)) : null}
         </View>
-      ) : null}
-      {typeof billing.retentionCumulative === 'number' && billing.retentionCumulative > 0 ? (
-        <View style={billingStyles.summaryRow}>
-          <Text style={styles.value}>{bt.retentionCumulative}</Text>
-          <Text style={styles.value}>{formatPrice(billing.retentionCumulative)}</Text>
-        </View>
-      ) : null}
+      </View>
     </View>
   );
 }
@@ -1110,6 +1134,19 @@ function BillingTotals({ invoice, billing, locale }: { invoice: InvoiceData; bil
 }
 
 /**
+ * Client report 27 Dec 2026 (BUG-11): the amount of an advance / progress / final invoice in words, under its totals.
+ * It is the last figure of the totals: net to pay when a retention is deducted, else the total incl. VAT. A credit
+ * note has nothing to pay, so it prints none.
+ */
+export function billingAmountInWords(billing: ProjectBillingPdfData, totalIncludingTax: number, locale: 'en' | 'fr'): string | null {
+  if (billing.kind === 'credit_note') return null;
+  const words = amountCentsToWords(Math.max(0, Math.round(totalIncludingTax - (billing.retention?.amount ?? 0))), locale);
+  if (locale === 'en') return `Amount in words: ${words} (${billing.retention ? 'net to pay' : 'total incl. tax'}).`;
+  const document = billing.asStatement ? 'Arrêté le présent décompte' : billing.kind === 'progress' ? 'Arrêtée la présente situation' : 'Arrêtée la présente facture';
+  return `${document} à la somme de : ${words} (${billing.retention ? 'net à payer' : 'montant TTC'}).`;
+}
+
+/**
  * Client report 17 Dec 2026 (R7): the « Total HT » before discount and the « Remise » rows only print when there is
  * a discount: on the lines, or the overall discount of the source quote (render-invoice folds it into
  * totalDiscountExcludingTax; it is also read here in case a caller passes it apart).
@@ -1136,6 +1173,9 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
   const retainedAmount = billing?.retention && !billing.retention.released ? Math.max(0, Math.round(billing.retention.amount)) : 0;
   const creditedAmount = Math.max(0, Math.round(invoice.creditedAmountInclTax ?? 0));
   const remainingAmount = Math.max(0, grandTotalWithLateFees - retainedAmount - creditedAmount - totalPaidAmount);
+  const globalDiscount = Math.max(0, invoice.globalDiscountExcludingTax ?? 0);
+  const lineDiscount = Math.max(0, invoice.totalDiscountExcludingTax - globalDiscount);
+  const amountInWords = billing ? billingAmountInWords(billing, invoice.totalIncludingTax, locale) : null;
   const statusPresentation = getStatusPresentation(invoice.status, t);
   const footerText = invoice.footerText?.trim() ?? '';
   const shortFooterText = footerText && footerText.length <= PDF_FOOTER_NOTE_MAX ? footerText : null;
@@ -1171,7 +1211,7 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
 
   return (
     <Document>
-      <Page size="A4" style={styles.page}>
+      <Page size="A4" style={[styles.page, { paddingBottom: pdfPageFooterReserve(shortFooterText) }]}>
         <View style={styles.topHeader}>
           <PdfLogo logoUrl={company?.logoUrl} companyName={company?.companyName || company?.ownerName} />
 
@@ -1265,7 +1305,7 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
         {billing && (billing.kind === 'progress' || billing.kind === 'final') && billing.progressLines.length > 0 ? (
           <ProgressTable billing={billing} locale={locale} />
         ) : (
-        <View style={styles.section}>
+        <View style={styles.linesSection}>
           <Text style={styles.sectionTitle}>{t.lineItems}</Text>
           <View style={styles.table}>
             <View style={styles.tableHeader} fixed>
@@ -1326,7 +1366,7 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
 
         {billing ? <AdvanceDeduction billing={billing} locale={locale} /> : null}
 
-        <View style={styles.financialRow} wrap={false}>
+        <View style={billing?.advanceRecovery ? styles.financialRow : [styles.financialRow, styles.afterLines]} wrap={false} {...(amountInWords ? { minPresenceAhead: 40 } : {})}>
           {/* Client report 16 Dec 2026: no empty bordered box beside a credit note's totals (nothing to collect). */}
           {billing?.kind === 'credit_note' ? <View style={{ flex: 1 }} /> : (
           <View style={styles.paymentBox}>
@@ -1381,10 +1421,18 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
                   <Text style={styles.totalLabel}>{t.totalExcl}</Text>
                   <Text style={styles.totalValue}>{formatPrice(invoice.totalExcludingTaxBeforeDiscount)}</Text>
                 </View>
-                <View style={styles.totalRow}>
-                  <Text style={styles.totalLabel}>{t.totalDiscount}</Text>
-                  <Text style={styles.totalValue}>- {formatPrice(invoice.totalDiscountExcludingTax)}</Text>
-                </View>
+                {lineDiscount > 0 ? (
+                  <View style={styles.totalRow}>
+                    <Text style={styles.totalLabel}>{t.totalDiscount}</Text>
+                    <Text style={styles.totalValue}>- {formatPrice(lineDiscount)}</Text>
+                  </View>
+                ) : null}
+                {globalDiscount > 0 ? (
+                  <View style={styles.totalRow}>
+                    <Text style={styles.totalLabel}>{(invoice.globalDiscountPercent ?? 0) > 0 ? `${t.globalDiscount} ${formatPdfPercent(invoice.globalDiscountPercent ?? 0, locale)}` : t.globalDiscount}</Text>
+                    <Text style={styles.totalValue}>- {formatPrice(globalDiscount)}</Text>
+                  </View>
+                ) : null}
               </>
             ) : null}
             <View style={styles.totalRow}>
@@ -1410,6 +1458,12 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
           )}
         </View>
 
+        {amountInWords ? (
+          <View style={styles.notesSection} wrap={false}>
+            <Text style={billingStyles.amountInWords}>{amountInWords}</Text>
+          </View>
+        ) : null}
+
         {billing ? <ContractSummary billing={billing} locale={locale} /> : null}
 
         {payments.length > 0 ? (
@@ -1434,7 +1488,14 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
           </View>
         ) : null}
 
-        {invoice.notes ? (
+        {invoice.notes && invoice.notes.length > SHORT_TEXT ? (
+          <>
+            <Text style={[styles.sectionTitle, { marginTop: 8 }]} minPresenceAhead={TITLE_PRESENCE}>{t.notes}</Text>
+            <View style={styles.notesBox}>
+              <Text style={styles.notesText}>{invoice.notes}</Text>
+            </View>
+          </>
+        ) : invoice.notes ? (
           <View style={styles.notesSection} wrap={false}>
             <Text style={styles.sectionTitle}>{t.notes}</Text>
             <View style={styles.notesBox}>
@@ -1457,7 +1518,7 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
 
         {/* M02/B4: company document texts (B6), printed only when provided. R-02: small print under a rule. */}
         {invoice.legalMentions ? (
-          <View style={styles.legalSection} wrap={false}>
+          <View style={styles.legalSection} wrap={invoice.legalMentions.length > SHORT_TEXT}>
             <Text style={styles.legalTitle}>{t.legalMentions}</Text>
             <Text style={styles.legalText}>{invoice.legalMentions}</Text>
           </View>
@@ -1465,7 +1526,7 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
 
         {/* A long company footer text stays in the page flow; a short one is repeated in the footer of every page. */}
         {invoice.footerText && !shortFooterText ? (
-          <View style={styles.legalSection} wrap={false}>
+          <View style={styles.legalSection} wrap={invoice.footerText.length > SHORT_TEXT}>
             <Text style={styles.legalText}>{invoice.footerText}</Text>
           </View>
         ) : null}

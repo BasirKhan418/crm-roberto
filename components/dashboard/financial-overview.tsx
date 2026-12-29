@@ -526,7 +526,7 @@ export function FinancialOverviewFoundation({ showTodaySnapshot = true }: { show
                       <p className="mt-1 text-xs text-muted-foreground">{t.currentPeriod}</p>
                     </div>
                     <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                      {biggestDelta.deltaCents >= 0 ? <ArrowUpRight className="size-4 text-emerald-600" /> : <ArrowDownRight className="size-4 text-red-600" />}
+                      {biggestDelta.deltaCents >= 0 ? <ArrowUpRight className="size-4 text-emerald-700" /> : <ArrowDownRight className="size-4 text-red-700" />}
                       <span>{formatCurrencyFromCents(Math.abs(biggestDelta.deltaCents), locale === 'fr' ? 'fr-FR' : 'en-IE')}</span>
                     </div>
                   </div>

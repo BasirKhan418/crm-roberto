@@ -2,6 +2,7 @@
 
 import useSWR from 'swr';
 
+import type { DocumentNotesKind } from '@/lib/company-settings/document-notes';
 import { fetchJson, type ApiError } from '@/hooks/useCustomFields';
 
 type Localized = { en: string | null; fr: string | null };
@@ -22,6 +23,10 @@ export type CompanyDefaultsResponse = {
     invoiceFooter: Localized;
     legalMentions: Localized;
     termsAndConditions: Localized;
+    /** Notes a new quote / invoice / credit note starts with. */
+    quoteNotes: Localized;
+    invoiceNotes: Localized;
+    creditNoteNotes: Localized;
   };
   emailTemplates: {
     quoteSend: { subject: Localized; body: Localized };
@@ -46,6 +51,18 @@ export function useCompanyDefaults(enabled = true) {
     shouldRetryOnError: false,
   });
   return { data, error: error as ApiError | undefined, isLoading, mutate };
+}
+
+/**
+ * Client report 27 Dec 2026: the default notes of a new quote / invoice / credit note, for every user who can work on
+ * that document (no settings right needed). undefined while loading.
+ */
+export function useDefaultNotes(kind: DocumentNotesKind, enabled = true): string | null | undefined {
+  const { data, error } = useSWR<{ success: boolean; notes: string | null }>(enabled ? `/api/document-notes?kind=${kind}` : null, fetchJson, {
+    revalidateOnFocus: false,
+    shouldRetryOnError: false,
+  });
+  return error ? null : data?.notes;
 }
 
 /** Date (YYYY-MM-DD) plus a number of days, in UTC like the server default (date + paymentTermsDays). */

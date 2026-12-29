@@ -299,7 +299,7 @@ export default function StripeSettingsPage({ embedded = false, onStatusChange }:
                 <p className="text-xs text-muted-foreground">{t.chargesEnabled}</p>
                 <p
                   className={`text-sm font-semibold ${
-                    status?.chargesEnabled ? 'text-emerald-600' : 'text-amber-600'
+                    status?.chargesEnabled ? 'text-emerald-700' : 'text-amber-700'
                   }`}
                 >
                   {status?.chargesEnabled ? t.yes : t.no}
@@ -309,7 +309,7 @@ export default function StripeSettingsPage({ embedded = false, onStatusChange }:
                 <p className="text-xs text-muted-foreground">{t.payoutsEnabled}</p>
                 <p
                   className={`text-sm font-semibold ${
-                    status?.payoutsEnabled ? 'text-emerald-600' : 'text-amber-600'
+                    status?.payoutsEnabled ? 'text-emerald-700' : 'text-amber-700'
                   }`}
                 >
                   {status?.payoutsEnabled ? t.yes : t.no}
@@ -336,7 +336,7 @@ export default function StripeSettingsPage({ embedded = false, onStatusChange }:
           {mode === 'connected' ? (
             <>
               <Button className="h-11 min-w-52" variant="secondary" disabled>
-                <CheckCircle2Icon className="size-4 text-emerald-600" />
+                <CheckCircle2Icon className="size-4 text-emerald-700" />
                 {t.activeTitle}
               </Button>
               <Button

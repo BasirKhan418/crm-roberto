@@ -39,7 +39,7 @@ function ProgressChips({ locale, requirement }: { locale: TranslationLocale; req
     <div className="space-y-1.5">
       <ul className="flex flex-wrap gap-1" aria-label={translate(locale, 'materials.ui.progressLabel')}>
         {chips.map((chip) => (
-          <li key={chip.key} className={cn('rounded-md border px-1.5 py-0.5 text-[11px] whitespace-nowrap', chip.key === 'requiredQty' ? 'bg-muted font-semibold' : 'bg-background')}>
+          <li key={chip.key} className={cn('rounded-md border px-1.5 py-0.5 text-xs whitespace-nowrap', chip.key === 'requiredQty' ? 'bg-muted font-semibold' : 'bg-background')}>
             {translate(locale, `materials.ui.progress.${chip.key}`)} {formatQuantity(locale, chip.value)}
             {unit ? ` ${unit}` : ''}
           </li>
@@ -55,7 +55,7 @@ function ProgressChips({ locale, requirement }: { locale: TranslationLocale; req
 function ShortagePill({ locale, requirement }: { locale: TranslationLocale; requirement: RequirementItem }) {
   if (requirement.shortage <= 0 || requirement.status === 'cancelled') return null;
   return (
-    <span className="inline-flex items-center whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-900 dark:bg-red-950 dark:text-red-100" data-testid={`req-shortage-${requirement._id}`}>
+    <span className="inline-flex items-center whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-900 dark:bg-red-950 dark:text-red-100" data-testid={`req-shortage-${requirement._id}`}>
       {translate(locale, 'materials.ui.shortageOf', { quantity: formatQuantityWithUnit(locale, requirement.shortage, displayUnit(requirement.material?.unit)) })}
     </span>
   );

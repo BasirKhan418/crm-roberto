@@ -378,7 +378,7 @@ export function NotificationsBell() {
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
           <div>
             <p className="text-sm font-semibold text-slate-900">{t.title}</p>
-            <p className="text-xs text-slate-500">{unreadCount} {t.unread}</p>
+            <p className="text-xs text-slate-600">{unreadCount} {t.unread}</p>
           </div>
           <div className="flex items-center gap-1">
             <Button
@@ -433,10 +433,10 @@ export function NotificationsBell() {
         </div>
 
         <div className="max-h-[min(70vh,24rem)] overflow-y-auto px-2 py-2">
-          {loading ? <p className="px-2 py-4 text-sm text-slate-500">{t.loading}</p> : null}
+          {loading ? <p className="px-2 py-4 text-sm text-slate-600">{t.loading}</p> : null}
 
           {!loading && items.length === 0 ? (
-            <p className="px-2 py-4 text-sm text-slate-500">{activeTab === 'read' ? t.readEmpty : t.unreadEmpty}</p>
+            <p className="px-2 py-4 text-sm text-slate-600">{activeTab === 'read' ? t.readEmpty : t.unreadEmpty}</p>
           ) : null}
 
           {!loading
@@ -459,12 +459,12 @@ export function NotificationsBell() {
                     <button type="button" className="w-full text-left" onClick={() => void handleOpen(item)}>
                       <div className="flex items-start gap-2.5">
                         <div className={cn('mt-0.5 rounded-full p-1.5', item.isRead ? 'bg-slate-100' : 'bg-blue-100')}>
-                          <FileText className={cn('size-3.5', item.isRead ? 'text-slate-400' : 'text-blue-600')} />
+                          <FileText className={cn('size-3.5', item.isRead ? 'text-slate-400' : 'text-blue-700')} />
                         </div>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-semibold text-slate-900">{headline}</p>
                           <p className="truncate text-xs text-slate-600">{entityName || '-'}</p>
-                          <p className="mt-1 text-[11px] text-slate-500">{formatActivityRelativeTime(locale, item.createdAt)}</p>
+                          <p className="mt-1 text-xs text-slate-600">{formatActivityRelativeTime(locale, item.createdAt)}</p>
                         </div>
                         {!item.isRead ? <span className="mt-1 size-2.5 shrink-0 rounded-full bg-blue-500" aria-hidden /> : null}
                       </div>
@@ -476,7 +476,7 @@ export function NotificationsBell() {
                           type="button"
                           size="sm"
                           variant="ghost"
-                          className="h-7 rounded-full px-2 text-[11px] text-slate-500 hover:text-slate-700"
+                          className="h-7 rounded-full px-2 text-xs text-slate-600 hover:text-slate-700"
                           onClick={() => void markOneAsRead(item._id)}
                           disabled={activeReadId === item._id}
                         >
@@ -491,7 +491,7 @@ export function NotificationsBell() {
                         type="button"
                         size="sm"
                         variant="outline"
-                        className="h-7 rounded-full px-2 text-[11px]"
+                        className="h-7 rounded-full px-2 text-xs"
                         disabled={!itemPath}
                         onClick={() => void handleOpen(item)}
                       >

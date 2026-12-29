@@ -25,14 +25,15 @@ type TenderBadgeStats = { itemCount?: number; issueCount?: number; rowCount?: nu
 
 /**
  * v3 I24: what the list shows for a tender. A tender read without any article is a reading failure, not "to
- * check"; a tender in review says how many lines still need a look ("À vérifier (3)").
+ * check"; a tender in review says how many lines still need a look ("À vérifier (3)"), and « Lignes vérifiées » once
+ * there is none left (client report 28 Dec 2026 BUG-02).
  */
 export function tenderDisplay(status: TenderStatus, stats: TenderBadgeStats, settled = false): { style: TenderStatus; key: string; vars?: Record<string, number> } | null {
   // Client report 24 Dec 2026 P3-04: nothing is « to check » on an offer the general contractor already accepted.
   if (status !== 'review' || !stats || settled) return null;
   if ((stats.itemCount ?? 0) === 0) return { style: 'failed', key: 'tenders.ui.noArticles' };
   if (stats.issueCount) return { style: 'review', key: 'tenders.ui.toCheckBadge', vars: { count: stats.issueCount } };
-  return null;
+  return { style: 'validated', key: 'tenders.ui.checkedBadge' };
 }
 
 /** M04/F1: tender status pill (text + colour, never colour alone). "Extracting x%" while the job runs. */
@@ -60,7 +61,7 @@ export function TenderStatusBadge({
   const noArticles = display?.key === 'tenders.ui.noArticles';
   return (
     <span
-      className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold', STATUS_STYLES[display?.style ?? status], className)}
+      className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold', STATUS_STYLES[display?.style ?? status], className)}
       data-testid={testId}
       data-status={status}
       data-display={noArticles ? 'no_articles' : undefined}

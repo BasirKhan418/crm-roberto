@@ -22,7 +22,7 @@ import { normalizeSpaces, type RawLine, type SourceRef } from "@/lib/tenders/ext
 import { isNumberingGap, lotNumberOf, numberingLevel, numberingParts, splitNumbering } from "@/lib/tenders/numbering";
 import { isIncludedToken, isMemoToken, isNumberToken, isPlaceholderToken, parseMoney, parsePercent, parseQuantity, parseSignedMoney } from "@/lib/tenders/parse-number";
 import { findOpenPositions, FOLLOW_UP_PATTERN, type OpenPosition } from "@/lib/tenders/positions";
-import { DATASHEET_PATTERN, isDottedField, PRICE_IN_WORDS_PATTERN, PROPOSED_PRODUCT_PATTERN, subtotalKindOf, type TenderSubtotalKind } from "@/lib/tenders/zones";
+import { DATASHEET_PATTERN, isDottedField, PRICE_IN_WORDS_PATTERN, productText, PROPOSED_PRODUCT_PATTERN, subtotalKindOf, type TenderSubtotalKind } from "@/lib/tenders/zones";
 import { isAcceptedUnit, isUnitToken, normalizeUnit } from "@/lib/tenders/units";
 
 export const LOW_OCR_CONFIDENCE = 0.75;
@@ -397,11 +397,12 @@ function readProposedProduct(row: DraftRow, text: string): void {
   row.openProductText = open ? text : null;
   const typed = text
     .replace(PROPOSED_PRODUCT_PATTERN, "")
-    .replace(/\(\s*fiche\s+technique[^)]*\)?/iu, "")
+    .replace(/\(\s*fiches?\s+techniques?[^)]*\)?/iu, "")
     .replace(/[.…_·]{3,}/g, " ")
     .trim();
-  row.proposedProduct = typed && !isDottedField(typed) ? typed.slice(0, 300) : null;
-  row.requiresDatasheet = DATASHEET_PATTERN.test(text) || /fiche\s+technique/iu.test(text);
+  // Client report 27 Dec 2026: « … (fiche technique à joindre) : » left its « : » as if it were a product.
+  row.proposedProduct = productText(typed)?.slice(0, 300) ?? null;
+  row.requiresDatasheet = DATASHEET_PATTERN.test(text) || /fiches?\s+techniques?/iu.test(text);
 }
 
 /** Client spec 21 Dec 2026 §2.3: « À reporter » / « Report » (page carry-overs of a bordereau). */

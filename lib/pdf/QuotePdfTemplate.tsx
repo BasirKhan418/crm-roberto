@@ -12,9 +12,9 @@ import { PdfVehicleBlock } from '@/lib/pdf/PdfVehicleBlock';
 import type { SupplySplit } from '@/lib/vehicles/supply-split';
 import type { VehicleSnapshot } from '@/lib/vehicles/format';
 import { insuranceLines } from '@/lib/pdf/company-data';
-import { PDF_FOOTER_NOTE_MAX, PDF_PAGE_FOOTER_RESERVE, PdfPageFooter } from '@/lib/pdf/PdfPageFooter';
+import { PDF_FOOTER_NOTE_MAX, PDF_PAGE_FOOTER_RESERVE, PdfPageFooter, pdfPageFooterReserve } from '@/lib/pdf/PdfPageFooter';
 import { formatPdfPercent } from '@/lib/pdf/pdf-format';
-import { formatPdfDiscountPercent, StructuredLineRows } from '@/lib/pdf/StructuredLineRows';
+import { StructuredLineRows } from '@/lib/pdf/StructuredLineRows';
 import { vatOfCents } from '@/lib/money';
 import { quoteExpiryDate, scheduleAmounts } from '@/lib/quotes/terms';
 import { isStructuredLineList } from '@/lib/quote-calculations';
@@ -332,7 +332,7 @@ const TITLE_PRESENCE = 44;
  * Client list 23 Dec 2026 §2: the « Bon pour accord » never ends up alone on the last page. Only a SHORT block just
  * before it moves with it (a long one would leave the blank gap of report R6).
  */
-const AGREEMENT_PRESENCE = 230;
+const AGREEMENT_PRESENCE = 167;
 const SHORT_NOTES = 400;
 
 const styles = StyleSheet.create({
@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Helvetica',
     fontSize: 10,
     color: '#0f172a',
-    paddingTop: 32,
+    paddingTop: 26,
     paddingBottom: PDF_PAGE_FOOTER_RESERVE,
     paddingHorizontal: PAGE_INSET,
     backgroundColor: '#ffffff',
@@ -350,7 +350,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     gap: 16,
-    marginBottom: 12,
+    marginBottom: 8,
   },
   quoteIdentityCard: {
     width: '48%',
@@ -368,10 +368,10 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   quoteNumber: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: 700,
     color: '#0b1f5d',
-    marginBottom: 6,
+    marginBottom: 4,
   },
   quoteMetaRow: {
     flexDirection: 'row',
@@ -382,10 +382,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   partySection: {
-    marginBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
-    paddingBottom: 10,
+    marginBottom: 8,
   },
   partyRow: {
     flexDirection: 'row',
@@ -401,8 +398,14 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: '#0f172a',
   },
+  // No bottom margin on the block of the lines and totals: react-pdf counts it as room the block needs, so a quote
+  // whose totals just fitted the page was moved to the next one as a whole and left the first page nearly empty
+  // (client report 27 Dec 2026). A separate spacer follows it.
   section: {
-    marginBottom: 10,
+    marginBottom: 0,
+  },
+  afterLines: {
+    height: 10,
   },
   sectionCompact: {
     marginBottom: 8,
@@ -413,7 +416,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     textTransform: 'uppercase',
     color: '#334155',
-    marginBottom: 6,
+    marginBottom: 4,
   },
   partyBox: {
     flex: 1,
@@ -421,7 +424,7 @@ const styles = StyleSheet.create({
     borderColor: '#e2e8f0',
     borderRadius: 8,
     paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingVertical: 6,
     backgroundColor: '#ffffff',
     gap: 0,
   },
@@ -430,7 +433,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     borderBottomWidth: 1,
     borderBottomColor: '#e2e8f0',
-    paddingVertical: 3,
+    paddingVertical: 2,
   },
   infoRowLast: {
     borderBottomWidth: 0,
@@ -498,14 +501,15 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     fontSize: 9,
   },
-  colDesc: { width: '34%' },
+  colDesc: { width: '33%' },
   colQty: { width: '8%' },
   colUnitName: { width: '8%' },
   colUnit: { width: '14%' },
-  colDiscount: { width: '8%' },
+  // Client report 27 Dec 2026 (BUG-03): « 12,50 % » and « 100 % » fit on one line (8 % of the width was too narrow).
+  colDiscount: { width: '10%' },
   // Wide enough for « TVA % » on one line next to the unit column (v3 I27).
   colVat: { width: '9%' },
-  colTotal: { width: '19%' },
+  colTotal: { width: '18%' },
   right: {
     textAlign: 'right',
   },
@@ -522,7 +526,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderBottomWidth: 1,
     borderBottomColor: '#e2e8f0',
     backgroundColor: '#ffffff',
@@ -544,7 +548,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#e2e8f0',
     borderRadius: 8,
-    paddingVertical: 6,
+    paddingVertical: 5,
     paddingHorizontal: 8,
   },
   notesText: {
@@ -572,11 +576,11 @@ const styles = StyleSheet.create({
     color: '#475569',
   },
   agreementSection: {
-    marginTop: 12,
+    marginTop: 8,
     marginBottom: 0,
     borderTopWidth: 1,
     borderTopColor: '#e2e8f0',
-    paddingTop: 10,
+    paddingTop: 8,
   },
   agreementTitle: {
     fontSize: 9,
@@ -584,19 +588,24 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     textTransform: 'uppercase',
     color: '#334155',
-    marginBottom: 8,
+    marginBottom: 5,
   },
-  // Client report 17 Dec 2026 (R5): a wider frame (it was 60 % of the page) for a readable signature.
+  // Client report 17 Dec 2026 (R5): a wide frame for a readable signature. Client report 27 Dec 2026 (pagination): the
+  // name and the date sit at the left of the signature instead of above it, so the block is 40 pt lower and the
+  // signature keeps its size.
   agreementBox: {
-    width: '75%',
-    alignSelf: 'center',
+    width: '100%',
+    flexDirection: 'row',
+    gap: 14,
     borderWidth: 1,
     borderColor: '#cbd5e1',
     borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingTop: 8,
-    paddingBottom: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
     backgroundColor: '#ffffff',
+  },
+  agreementFields: {
+    width: '34%',
   },
   agreementLabel: {
     fontSize: 8,
@@ -640,6 +649,7 @@ const styles = StyleSheet.create({
     borderColor: '#cbd5e1',
     borderRadius: 4,
     borderStyle: 'dashed',
+    flex: 1,
     height: 120,
     justifyContent: 'center',
     alignItems: 'center',
@@ -650,12 +660,12 @@ const styles = StyleSheet.create({
     height: '100%',
     objectFit: 'contain',
   },
-  // The « Lu et approuvé » mention, inside the frame under the signature, in the text colour.
+  // The « Lu et approuvé » mention, inside the frame under the name and the date, in the text colour.
   approvalText: {
     marginTop: 6,
     fontSize: 8.5,
+    lineHeight: 1.35,
     color: '#0f172a',
-    textAlign: 'center',
   },
   signatureBoxHint: {
     fontSize: 8,
@@ -925,7 +935,7 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
 
   return (
     <Document>
-      <Page size="A4" style={styles.page}>
+      <Page size="A4" style={[styles.page, { paddingBottom: pdfPageFooterReserve(shortFooterText) }]}>
         <View style={styles.topHeader}>
           <PdfLogo logoUrl={company?.logoUrl} companyName={company?.companyName || company?.ownerName} />
 
@@ -1032,8 +1042,6 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
                 locale={locale}
                 formatPrice={formatPrice}
                 lastRowPresenceAhead={TOTALS_PRESENCE}
-                // Client report 18 Dec 2026 B3: with an overall discount each line prints it as « 3,00 % ».
-                discountDecimals={globalDiscount > 0 ? 2 : undefined}
               />
             ) : (
               quote.lineItems.map((item, index) => {
@@ -1070,7 +1078,7 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
                   <Text style={[styles.cell, styles.colUnitName]}>{item.unit ?? ''}</Text>
                   <Text style={[styles.cell, styles.colUnit, styles.right]}>{formatPrice(item.baseUnitPriceExcludingTax)}</Text>
                   <Text style={[styles.cell, styles.colDiscount, styles.right]}>
-                    {item.discountAmountExcludingTax > 0 ? formatPdfDiscountPercent(item.discountPercentage, locale, globalDiscount > 0 ? 2 : undefined) : '\u2014'}
+                    {item.discountAmountExcludingTax > 0 ? formatPdfPercent(item.discountPercentage, locale) : '\u2014'}
                   </Text>
                   <Text style={[styles.cell, styles.colVat, styles.right]}>{formatPdfPercent(item.vatRate, locale)}</Text>
                   <Text style={[styles.cell, styles.colTotal, styles.right]}>{formatPrice(item.totalExcludingTax)}</Text>
@@ -1135,6 +1143,8 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
           </View>
         </View>
 
+        <View style={styles.afterLines} />
+
         {scheduleRows.length > 0 ? (
           <>
             {/* A title directly on the page: inside its block, react-pdf cannot move it to the next page with its rows. */}
@@ -1178,7 +1188,7 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
         ) : quote.notes ? (
           <>
             <Text style={styles.sectionTitle} minPresenceAhead={TITLE_PRESENCE}>{t.notes}</Text>
-            <View style={[styles.notesBox, { marginBottom: 8 }]}>
+            <View style={styles.notesBox}>
               <Text style={styles.notesText}>{quote.notes}</Text>
             </View>
           </>
@@ -1222,6 +1232,7 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
         <View style={styles.agreementSection} wrap={false}>
           <Text style={styles.agreementTitle}>{t.agreementTitle}</Text>
           <View style={styles.agreementBox}>
+            <View style={styles.agreementFields}>
             <View style={styles.agreementInputRow}>
               <Text style={[styles.agreementLabel, styles.agreementLabelClient]}>{t.clientNameLabel}</Text>
               {signedClientName ? (
@@ -1240,6 +1251,13 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
               )}
             </View>
 
+            {isSigned ? (
+              <Text style={styles.approvalText}>
+                {[quote.approvalText || t.approvalDefault, quote.signerRole ? `${t.signedBy} ${signedClientName} (${quote.signerRole})` : null].filter(Boolean).join(' \u00b7 ')}
+              </Text>
+            ) : null}
+            </View>
+
             <View style={styles.signatureBox}>
               {signatureDataUrl ? (
                 // eslint-disable-next-line jsx-a11y/alt-text
@@ -1248,12 +1266,6 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
                 <Text style={styles.signatureBoxHint}>{t.signatureLabel}</Text>
               )}
             </View>
-
-            {isSigned ? (
-              <Text style={styles.approvalText}>
-                {[quote.approvalText || t.approvalDefault, quote.signerRole ? `${t.signedBy} ${signedClientName} (${quote.signerRole})` : null].filter(Boolean).join(' \u00b7 ')}
-              </Text>
-            ) : null}
           </View>
           {hasTerms ? (
             <View style={styles.tncRow}>

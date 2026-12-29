@@ -598,7 +598,7 @@ export function ClientImportDialog({ open, onOpenChange, defaultRole, onImported
           <div className="space-y-4" data-testid="client-import-summary">
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="rounded-lg bg-emerald-50 p-3 dark:bg-emerald-950/30">
-                <CheckCircle2Icon className="mx-auto mb-1 size-5 text-emerald-600" aria-hidden />
+                <CheckCircle2Icon className="mx-auto mb-1 size-5 text-emerald-700" aria-hidden />
                 <p className="text-2xl font-bold">{outcome.created}</p>
                 <p className="text-xs text-muted-foreground">{t.created_}</p>
               </div>

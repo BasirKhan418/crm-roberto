@@ -28,7 +28,7 @@ import { canAccessCrmPath, hasModuleActionAccess } from '@/lib/route-access';
 import { WorkflowStepControl } from '@/components/workflows/WorkflowStepControl';
 import { formatInvoiceDisplayNumber, getQuoteStatusLabel, resolveTranslatedError, translate } from '@/lib/i18n/messages';
 import { quoteExpiryDate, scheduleAmounts } from '@/lib/quotes/terms';
-import { applyGlobalDiscountToLines, computeQuoteLine, computeQuoteTotalsFromComputedLines, isStructuredLineList, keepIssuedTotals } from '@/lib/quote-calculations';
+import { computeQuoteLine, computeQuoteTotalsFromComputedLines, isStructuredLineList, keepIssuedTotals } from '@/lib/quote-calculations';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { Thumbnail } from '@/components/ui/thumbnail';
 import { StatusBadge, type QuoteStatus } from '@/components/ui/StatusBadge';
@@ -636,9 +636,6 @@ function QuoteDetailPageContent() {
       totalVat: totals.totalVat,
       totalIncludingTax: totals.totalIncludingTax,
       lineComputed,
-      // Client report 18 Dec 2026 B3: the lines as printed: the overall discount shown on each line (« 3,00 % »),
-      // line discounts adding up to it to the cent. Same array as lineComputed without an overall discount.
-      lineDisplayed: applyGlobalDiscountToLines(lineComputed, quote.globalDiscountPercent ?? 0),
     };
   }, [quote]);
 
@@ -709,13 +706,13 @@ function QuoteDetailPageContent() {
           {quote.status === 'rejected' ? (
             <section className="overflow-hidden rounded-xl border border-red-300 bg-red-50 print:hidden">
               <div className="border-b border-red-200 px-4 py-3 sm:px-5">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-red-700">{t.rejectionAlertTop}</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-red-700">{t.rejectionAlertTop}</p>
                 <p className="mt-1 text-sm leading-6 text-red-900">{t.rejectionBannerBody}</p>
               </div>
 
               {/* Rejection comment */}
               <div className="border-b border-red-200 px-4 py-3 sm:px-5">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-red-700">{t.rejectionComment}</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-red-700">{t.rejectionComment}</p>
                 {/* Client report 16 Dec 2026: a refusal recorded without a reason (before the reason was required) says
                     so instead of « - ». */}
                 <p className={`mt-1 whitespace-pre-wrap text-sm leading-relaxed ${quote.rejectionComment?.trim() ? 'text-red-950' : 'italic text-red-900/70'}`}>
@@ -732,12 +729,12 @@ function QuoteDetailPageContent() {
                 return (
                   <div className="border-b border-red-200 px-4 py-3 sm:px-5">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-red-700">{t.conversationThread}</p>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-red-700">{t.conversationThread}</p>
                       {older.length > 0 ? (
                         <button
                           type="button"
                           onClick={() => setThreadExpanded(v => !v)}
-                          className="flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-medium text-red-600 hover:bg-red-100 hover:text-red-800 sm:text-xs"
+                          className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-100 hover:text-red-800"
                         >
                           {threadExpanded
                             ? 'Collapse'
@@ -769,11 +766,11 @@ function QuoteDetailPageContent() {
                               key={`old-${i}`}
                               className={msg.role === 'admin' ? 'rounded-lg border border-slate-200 bg-white p-3' : 'rounded-lg border border-red-200 bg-red-100 p-3'}
                             >
-                              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
                                 {msg.role === 'admin' ? t.youLabel : t.clientLabel}
                               </p>
                               <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">{msg.text}</p>
-                              {msg.sentAt ? <p className="mt-0.5 text-[10px] text-slate-400">{new Date(msg.sentAt).toLocaleString()}</p> : null}
+                              {msg.sentAt ? <p className="mt-0.5 text-xs text-slate-400">{new Date(msg.sentAt).toLocaleString()}</p> : null}
                             </div>
                           ))
                         : null}
@@ -783,11 +780,11 @@ function QuoteDetailPageContent() {
                           key={`latest-${i}`}
                           className={msg.role === 'admin' ? 'rounded-lg border border-slate-200 bg-white p-3' : 'rounded-lg border border-red-200 bg-red-100 p-3'}
                         >
-                          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
                             {msg.role === 'admin' ? t.youLabel : t.clientLabel}
                           </p>
                           <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">{msg.text}</p>
-                          {msg.sentAt ? <p className="mt-0.5 text-[10px] text-slate-400">{new Date(msg.sentAt).toLocaleString()}</p> : null}
+                          {msg.sentAt ? <p className="mt-0.5 text-xs text-slate-400">{new Date(msg.sentAt).toLocaleString()}</p> : null}
                         </div>
                       ))}
                     </div>
@@ -797,7 +794,7 @@ function QuoteDetailPageContent() {
 
               {/* Admin reply section — always visible */}
               <div className="px-4 py-3 sm:px-5">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-red-700">{t.replyToClient}</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-red-700">{t.replyToClient}</p>
                 <div className="mt-2 space-y-2">
                   <textarea
                     rows={4}
@@ -809,7 +806,7 @@ function QuoteDetailPageContent() {
                     className="w-full resize-none rounded-lg border border-red-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-red-400 focus:outline-none focus:ring-1 focus:ring-red-400 disabled:opacity-50"
                   />
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="text-xs text-red-500/70">{replyMessage.length}/2000</p>
+                    <p className="text-xs text-red-700">{replyMessage.length}/2000</p>
                     <div className="flex flex-col gap-2 sm:flex-row">
                       <Button type="button" variant="outline" size="sm" className="h-9 w-full sm:w-auto" asChild>
                         <Link href={`/quotes/${quote._id}/edit`}>
@@ -1021,7 +1018,7 @@ function QuoteDetailPageContent() {
             <header className="mb-5 rounded-xl border border-border/60 bg-linear-to-b from-background to-secondary/15 p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t.quote}</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t.quote}</p>
                   <h1 className="font-heading text-3xl font-semibold tracking-tight">{quote.quoteNumber}</h1>
                 </div>
                 <StatusBadge status={quote.status} className="px-3 py-1 text-xs" />
@@ -1084,7 +1081,7 @@ function QuoteDetailPageContent() {
                 {structuredLines && derivedTotals ? (
                   <StructuredLinesTable
                     lines={quote.lineItems}
-                    computed={derivedTotals.lineDisplayed}
+                    computed={derivedTotals.lineComputed}
                     locale={locale as Locale}
                     labels={{ no: t.no, description: t.description, qty: t.qty, unitExcl: t.unitExcl, discount: t.discount, discountHt: t.discountHt, vatRate: t.vatRate, lineTotal: t.lineTotal }}
                   />
@@ -1106,7 +1103,7 @@ function QuoteDetailPageContent() {
                   <tbody>
                     {quote.lineItems.map((item, index) => (
                       (() => {
-                        const computed = derivedTotals?.lineDisplayed[index] ?? null;
+                        const computed = derivedTotals?.lineComputed[index] ?? null;
                         return (
                       <tr key={item._id || `${item.name}-${index}`} className="border-t border-border/60 odd:bg-background even:bg-secondary/10">
                         <td className="px-3 py-2">{index + 1}</td>

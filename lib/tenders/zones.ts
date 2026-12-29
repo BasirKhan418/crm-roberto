@@ -42,6 +42,8 @@ export const USER_DELETED = "user_deleted";
 export const ZONE_MIN_WIDTH = 12;
 export const ZONE_MIN_HEIGHT = 6;
 export const TENDER_ZONES_MAX = 5000;
+/** 2: fields placed from their label (lib/tenders/zones-labels.ts, client report 27 Dec 2026 P1-03). */
+export const TENDER_ZONES_VERSION = 2;
 
 /** Keeps a zone inside its page and above the minimum size (after a drag or a resize). */
 export function clampZoneBox(bbox: readonly number[], page: { width: number; height: number }): [number, number, number, number] {
@@ -62,12 +64,39 @@ export function isDottedField(text: string): boolean {
   return weight >= 3;
 }
 
-/** « P.u.e.t.l. » / « Pu en toutes lettres » / « Prix unitaire en toutes lettres ». */
-export const PRICE_IN_WORDS_PATTERN = /^\s*(p\.?\s*u\.?\s*e\.?\s*t\.?\s*l\.?|p\.?\s*u\.?\s+en\s+toutes\s+lettres|prix\s+unitaire\s+en\s+toutes\s+lettres)\s*:?/i;
+/**
+ * « P.u.e.t.l. » / « Pu en toutes lettres » / « Prix unitaire (en toutes lettres) » / « En toutes lettres ».
+ */
+export const PRICE_IN_WORDS_PATTERN =
+  /^\s*(?:p\.?\s*u\.?\s*e\.?\s*t\.?\s*l\.?(?=$|[\s:(.…_])|(?:p\.?\s*u\.?|prix(?:\s+unitaire)?)\s*\(?\s*en\s+(?:toutes\s+)?lettres\)?|en\s+toutes\s+lettres)\s*:?/i;
 
-/** « Marque et produit proposé : …… (fiche technique à joindre) ». */
-export const PROPOSED_PRODUCT_PATTERN = /^\s*marque\s+et\s+produit\s+propos[ée]s?\s*:?/i;
-export const DATASHEET_PATTERN = /fiche\s+technique\s+[àa]\s+joindre/i;
+const PRODUCT_WORD = "(?:marque|fabricant|produit|type|mod[èe]le|r[ée]f[ée]rence)";
+/**
+ * « Marque et produit proposé : …… (fiche technique à joindre) », and the other wordings of the same field (client
+ * report 27 Dec 2026: the field of some positions was not found): « Marque et type proposés », « Produit proposé ».
+ */
+export const PROPOSED_PRODUCT_PATTERN = new RegExp(`^\\s*(?:[-•–]\\s*)?(?:${PRODUCT_WORD}(?:\\s*(?:,|/|&|et|ou)\\s*(?:de\\s+|le\\s+|la\\s+)?${PRODUCT_WORD})*\\s+propos[ée]e?s?|marque\\s*(?:et|/)\\s*(?:produit|type|mod[èe]le)(?=\\s*(?:$|[:(.…_])))\\s*:?`, "i");
+export const DATASHEET_PATTERN = /fiches?\s+techniques?\s+(?:[àa]\s+joindre|jointes?)/i;
+
+/** What is typed after « Marque et produit proposé »; punctuation alone (« : ») is not a product. */
+export function productText(value: string | null | undefined): string | null {
+  const text = (value ?? "").replace(/^[\s:.…_·\-–—]+/u, "").trim();
+  return /[\p{L}\p{N}]/u.test(text) ? text : null;
+}
+
+/** « À reporter » / « Report : » alone on their line (with their dots, or « de la page 29 »), not a sentence starting with « Report ». */
+export function isCarryLabel(text: string): boolean {
+  return /^(?:[àa]\s+reporter|report)(?:\s+(?:de\s+la\s+)?page\s*\d*)?[\s:.…_·€]*$/i.test(text.trim());
+}
+
+/** « TOTAL », « TOTAL HTVA », « TOTAL CHAPITRE 8 »; never « Sous-total », the VAT or a total incl. VAT. `general`: names no chapter. */
+export function isTotalLabel(text: string, options: { general?: boolean } = {}): boolean {
+  const value = text.replace(/[.…_·]{2,}/g, " ").replace(/\s+/g, " ").trim();
+  if (!/^(?:montant\s+)?total\b/i.test(value) || value.split(" ").length > 9) return false;
+  if (/\bttc\b|t\.\s*t\.\s*c|toutes\s+taxes|tva\s+(?:comprise|incluse)|^(?:montant\s+)?total\s+(?:de\s+la\s+)?t\.?\s*v\.?\s*a/i.test(value)) return false;
+  if (!options.general) return true;
+  return /^(?:montant\s+)?total(?:\s+(?:g[ée]n[ée]ral|h\.?\s*t\.?(?:\s*v\.?\s*a\.?)?|hors\s+(?:taxes?|t\.?\s*v\.?\s*a\.?)|(?:du|de\s+la|de\s+l['’])\s*(?:bordereau|soumission|offre)|€|eur(?:os?)?))*\s*:?$/i.test(value);
+}
 
 /** « À REPORTER », « REPORT : », « TOTAL » (also « Sous-total »). */
 export function subtotalKindOf(text: string): TenderSubtotalKind | null {

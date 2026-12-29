@@ -132,7 +132,7 @@ export default function SettingsSubscriptionPage() {
       <Card data-testid="subscription-trial-card" className={cn(trial.phase === 'expired' && 'border-red-300')}>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            {trial.phase === 'expired' ? <LockIcon className="size-4 text-red-600" /> : <SparklesIcon className="size-4 text-sky-600" />}
+            {trial.phase === 'expired' ? <LockIcon className="size-4 text-red-700" /> : <SparklesIcon className="size-4 text-sky-700" />}
             {t('trialTitle')}
             {trial.phase !== 'none' ? (
               <Badge variant={trial.phase === 'expired' ? 'destructive' : 'secondary'} className="ml-1">
@@ -238,9 +238,9 @@ export default function SettingsSubscriptionPage() {
                     )}
                   </p>
                   <ul className="space-y-1.5 text-sm">
-                    <li className="flex items-center gap-2"><CheckIcon className="size-4 text-emerald-600" />{plan.maxUsers ? t('users', { count: plan.maxUsers }) : t('usersUnlimited')}</li>
-                    {plan.storageGb ? <li className="flex items-center gap-2"><CheckIcon className="size-4 text-emerald-600" />{t('storage', { count: plan.storageGb })}</li> : null}
-                    <li className="flex items-center gap-2"><CheckIcon className="size-4 text-emerald-600" />{t('modulesIncluded', { count: plan.includedModuleKeys.length })}</li>
+                    <li className="flex items-center gap-2"><CheckIcon className="size-4 text-emerald-700" />{plan.maxUsers ? t('users', { count: plan.maxUsers }) : t('usersUnlimited')}</li>
+                    {plan.storageGb ? <li className="flex items-center gap-2"><CheckIcon className="size-4 text-emerald-700" />{t('storage', { count: plan.storageGb })}</li> : null}
+                    <li className="flex items-center gap-2"><CheckIcon className="size-4 text-emerald-700" />{t('modulesIncluded', { count: plan.includedModuleKeys.length })}</li>
                   </ul>
                   <Button className="mt-auto" disabled={!isAdministrator || (isCurrent && trial.phase !== 'active' && trial.phase !== 'expired')} onClick={() => setChosen(plan)} data-testid={`subscription-choose-${plan.key}`}>
                     {t('choose')}

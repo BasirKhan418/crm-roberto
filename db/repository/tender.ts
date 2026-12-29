@@ -11,6 +11,7 @@ import Project from "@/db/models/Project";
 import TenderDocument from "@/db/models/TenderDocument";
 import { recordAuditLog } from "@/db/repository/audit";
 import { createLinkedDocument } from "@/db/repository/document";
+import { datasheetCategoryId, fileTenderDatasheets } from "@/db/repository/tender-datasheets";
 import { createQuote, type GeneralContractorRecord } from "@/db/repository/quote";
 import { emitActivityChanged } from "@/lib/activity-events";
 import { escapeRegex } from "@/lib/custom-fields/values";
@@ -35,6 +36,7 @@ import { buildSentOffer, offerKey, type SentOffer } from "@/lib/tenders/sent-off
 import { autoNumbers } from "@/lib/tenders/review-editor";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
+import type { PaymentStepType } from "@/lib/quotes/terms";
 import { createQuoteSchema } from "@/validators/quote.schema";
 import type { TenderListQuery } from "@/validators/tender.schema";
 
@@ -145,7 +147,8 @@ export type TenderResponseFields = {
   zones?: TenderZone[];
   zonesDetectedAt?: Date | null;
   zonesFilledAt?: Date | null;
-  pricing?: { adjustmentPercent?: number; vatRate?: number; validityDays?: number; leadTime?: string | null; reservations?: string | null; updatedAt?: Date | null } | null;
+  zonesVersion?: number | null;
+  pricing?: { adjustmentPercent?: number; vatRate?: number; validityDays?: number; leadTime?: string | null; reservations?: string | null; signatoryName?: string | null; signatoryTitle?: string | null; updatedAt?: Date | null } | null;
   pricedFile?: TenderStoredFile | null;
   offerLetter?: TenderStoredFile | null;
   /** Client report 24 Dec 2026 P1-05: prices of the last offer sent (lib/tenders/sent-offer.ts). */
@@ -153,7 +156,7 @@ export type TenderResponseFields = {
   sentOfferUnlockedAt?: Date | null;
   answeredAt?: Date | null;
   answerSendId?: ObjectIdT | null;
-  acceptance?: { channel?: TenderAcceptChannel | null; date?: Date | null; contactName?: string | null; note?: string | null; attachmentId?: string | null; recordedAt?: Date | null; recordedBy?: ObjectIdT | null } | null;
+  acceptance?: { channel?: TenderAcceptChannel | null; date?: Date | null; contactName?: string | null; contactPhone?: string | null; contactEmail?: string | null; location?: string | null; orderReference?: string | null; note?: string | null; attachmentId?: string | null; recordedAt?: Date | null; recordedBy?: ObjectIdT | null } | null;
   closure?: { reason?: string | null; at?: Date | null; by?: ObjectIdT | null } | null;
   responseHistory?: Array<{ status: TenderResponseStatus; at: Date; by: ObjectIdT | null }>;
 };
@@ -354,9 +357,12 @@ export async function listTenders(params: {
 }): Promise<{ items: TenderListItem[]; pagination: PaginationMeta }> {
   await ConnectDb();
   const companyId = oid(params.companyId);
-  const { status, clientId, projectId, search, page, limit } = params.query;
+  const { status, check, clientId, projectId, search, page, limit } = params.query;
   const filter: Record<string, unknown> = { companyId, deletedAt: null };
   if (status) filter.status = status;
+  // Client report 28 Dec 2026 BUG-02: same rule as the badge (an accepted offer has nothing left to check).
+  if (check === "to_check") Object.assign(filter, { status: "review", responseStatus: { $ne: "accepted" }, "stats.issueCount": { $gt: 0 } });
+  if (check === "checked") Object.assign(filter, { status: "review", "stats.itemCount": { $gt: 0 }, $and: [{ $or: [{ responseStatus: "accepted" }, { "stats.issueCount": { $in: [0, null] } }] }] });
   if (clientId) filter.clientId = oid(clientId);
   if (projectId) filter.projectId = oid(projectId);
   if (search) {
@@ -632,7 +638,17 @@ export async function resetTenderRow(params: {
 
 // ── validation → quote (M04/B5) ──────────────────────────────────────────────
 
+/** Client report 28 Dec 2026: payment terms, schedule and retention chosen in the conversion window (absent = not asked). */
+export type TenderConversionTerms = {
+  paymentTerms?: string | null;
+  paymentSchedule?: Array<{ label: string; percent: number; type?: PaymentStepType }>;
+  retentionPercent?: number;
+  retentionMonths?: number;
+};
+
 export type TenderQuoteDefaults = {
+  /** Client report 27 Dec 2026: the company's default notes of a new quote, printed after the conditions of the document. */
+  notes?: string | null;
   paymentTerms: string | null | undefined;
   validityDays: number | undefined;
   customFields?: Record<string, unknown>;
@@ -648,7 +664,8 @@ export function tenderValidityDays(pricing: TenderRecord["pricing"] | undefined,
  * address, other conditions as notes); the company defaults fill what the document does not say.
  */
 export function quoteTermsFromDocument(info: TenderDocumentInfo | null, defaults: TenderQuoteDefaults, answer?: Pick<TenderRecord, "pricing" | "response"> | null) {
-  const notes = info?.notes.filter(Boolean).join("\n").slice(0, 2000) || null;
+  const documentNotes = info?.notes.filter(Boolean).join("\n").slice(0, 2000) || null;
+  const notes = [documentNotes, defaults.notes?.trim()].filter(Boolean).join("\n\n") || null;
   const siteAddress = answer?.response?.siteLocation || info?.siteAddress || null;
   const plannedStart = answer?.response?.plannedStartDate ? answer.response.plannedStartDate.toISOString().slice(0, 10) : (info?.plannedStart ?? null);
   return {
@@ -800,7 +817,7 @@ async function generalContractorOf(tender: TenderRecord, scope: TenantScope): Pr
 }
 
 /**
- * POST /api/tenders/[id]/validate: creates a DRAFT quote (accepted at once when the offer already was) through the regular quote path (numbering, totals,
+ * POST /api/tenders/[id]/validate: creates a DRAFT quote (accepted at once when the offer already was, unless `asDraft`) through the regular quote path (numbering, totals,
  * workflow entry), links it to the tender (and to the project when given), and marks the tender validated.
  * The tender is claimed first (status review → validated at the reviewed updatedAt), so two concurrent calls
  * create one quote; a failed quote creation releases the claim. Already validated → 409 with the quoteId.
@@ -810,7 +827,7 @@ export async function validateTender(params: {
   scope: TenantScope;
   id: string;
   userId: string;
-  input: { clientId: string; date?: Date; defaultVatRate: number; title?: string | null; projectId?: string | null; billToClientId?: string | null };
+  input: { clientId: string; date?: Date; defaultVatRate: number; title?: string | null; projectId?: string | null; billToClientId?: string | null; terms?: TenderConversionTerms; asDraft?: boolean };
   quoteDefaults: TenderQuoteDefaults;
   ipAddress?: string | null;
 }): Promise<TenderResult<{ tender: TenderRecord; quote: { _id: string; quoteNumber: string } }>> {
@@ -849,6 +866,7 @@ export async function validateTender(params: {
     projectId = project._id;
   }
 
+  const chosenTerms = Object.fromEntries(Object.entries(params.input.terms ?? {}).filter(([, value]) => value !== undefined));
   const parsed = createQuoteSchema.safeParse({
     clientId: params.input.clientId,
     date: params.input.date,
@@ -856,6 +874,8 @@ export async function validateTender(params: {
     lineItems: lines,
     globalDiscountPercent,
     ...quoteTermsFromDocument(tender.documentInfo ?? null, params.quoteDefaults, tender),
+    // Client report 28 Dec 2026: the terms of the conversion window win over what the document says.
+    ...chosenTerms,
     // Client report 17 Dec 2026 B3/B4: « Facturer à » (the syndic of a copropriété), chosen in the dialog.
     ...(params.input.billToClientId && params.input.billToClientId !== params.input.clientId ? { billToClientId: params.input.billToClientId } : {}),
   });
@@ -886,7 +906,7 @@ export async function validateTender(params: {
       tenderDocumentId: tender._id,
       projectId,
       generalContractor: await generalContractorOf(tender, params.scope),
-      acceptedAt: tender.responseStatus === "accepted" ? (tender.acceptance?.date ?? now) : null,
+      acceptedAt: tender.responseStatus === "accepted" && !params.input.asDraft ? (tender.acceptance?.date ?? now) : null,
     });
   } catch (error) {
     await release();
@@ -910,6 +930,8 @@ export async function validateTender(params: {
     const contractor = await generalContractorOf(tender, params.scope);
     if (contractor) await Project.updateOne({ _id: projectId, companyId, generalContractor: null }, { $set: { generalContractor: contractor } });
     for (const file of await answerFilesToFile(tender)) await createLinkedDocument({ companyId, userId: params.userId, projectId, clientId, name: file.fileName, category: "plan", file, ipAddress: params.ipAddress });
+    // Client report 28 Dec 2026 BUG-09: the datasheets of the positions, under « Fiches techniques ».
+    await fileTenderDatasheets({ companyId, userId: params.userId, projectId, clientId, attachments: tender.response?.attachments, rows: tender.rows, categoryId: await datasheetCategoryId(companyId), ipAddress: params.ipAddress });
     await createLinkedDocument({
       companyId,
       userId: params.userId,

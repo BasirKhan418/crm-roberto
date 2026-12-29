@@ -40,7 +40,7 @@ export function ProfileNotes({ notes, total, dateFormatter, onAdd, onEdit }: { n
         <Card className="border-amber-200/70 bg-amber-50/40 dark:border-amber-900/30 dark:bg-amber-950/10">
           <CardHeader className="border-b border-amber-200/50 pb-2.5 dark:border-amber-900/30">
             <div className="flex items-center gap-2">
-              <CalendarClockIcon className="size-4 text-amber-600 dark:text-amber-400" />
+              <CalendarClockIcon className="size-4 text-amber-700 dark:text-amber-400" />
               <CardTitle className="text-sm text-amber-800 dark:text-amber-300">{t('pending')}</CardTitle>
             </div>
           </CardHeader>
@@ -50,11 +50,11 @@ export function ProfileNotes({ notes, total, dateFormatter, onAdd, onEdit }: { n
               return (
                 <div key={note._id} className={`flex items-start justify-between gap-3 rounded-lg border p-3 ${late ? 'border-red-200/60 bg-red-50/40 dark:border-red-900/30 dark:bg-red-950/10' : 'border-sky-200/60 bg-sky-50/40 dark:border-sky-900/30 dark:bg-sky-950/10'}`}>
                   <div className="flex items-center gap-2">
-                    {late ? <AlertTriangleIcon className="mt-0.5 size-3.5 shrink-0 text-red-500" /> : <ClockIcon className="mt-0.5 size-3.5 shrink-0 text-sky-500" />}
+                    {late ? <AlertTriangleIcon className="mt-0.5 size-3.5 shrink-0 text-red-700" /> : <ClockIcon className="mt-0.5 size-3.5 shrink-0 text-sky-700" />}
                     <div>
                       <p className="text-sm font-medium">{note.title}</p>
-                      <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                        <span className={`font-semibold ${late ? 'text-red-600 dark:text-red-400' : 'text-sky-600 dark:text-sky-400'}`}>{t(late ? 'overdue' : 'upcoming')}</span>· {dateFormatter.format(new Date(note.followUpDate!))}
+                      <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <span className={`font-semibold ${late ? 'text-red-700 dark:text-red-400' : 'text-sky-700 dark:text-sky-400'}`}>{t(late ? 'overdue' : 'upcoming')}</span>· {dateFormatter.format(new Date(note.followUpDate!))}
                       </p>
                     </div>
                   </div>
@@ -89,9 +89,9 @@ export function ProfileNotes({ notes, total, dateFormatter, onAdd, onEdit }: { n
                   {editButton(note)}
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] text-muted-foreground">{dateFormatter.format(new Date(note.createdAt))}</span>
+                  <span className="text-xs text-muted-foreground">{dateFormatter.format(new Date(note.createdAt))}</span>
                   {note.followUpDate ? (
-                    <span className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium ${late ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' : 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300'}`}>
+                    <span className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium ${late ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' : 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300'}`}>
                       {late ? <AlertTriangleIcon className="size-3" /> : <ClockIcon className="size-3" />}
                       {t('followUp')}{labelColon(locale)} {dateFormatter.format(new Date(note.followUpDate))}
                     </span>

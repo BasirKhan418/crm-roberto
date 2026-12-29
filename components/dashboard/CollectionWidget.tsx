@@ -71,7 +71,7 @@ export default function CollectionWidget() {
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          <AlertTriangleIcon className="size-4 text-amber-600" />
+          <AlertTriangleIcon className="size-4 text-amber-700" />
           {translate(locale, 'dashboard.collection.title')}
         </CardTitle>
       </CardHeader>

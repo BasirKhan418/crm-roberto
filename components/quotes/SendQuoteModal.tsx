@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import Link from 'next/link';
 
@@ -20,12 +20,14 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { RecipientsField } from '@/components/send/RecipientsField';
+import { RecipientsField, type RecipientsFieldHandle } from '@/components/send/RecipientsField';
 import { SendHistoryPanel, useSendHistory, useSendPrefill } from '@/components/send/SendHistoryPanel';
+import { SEND_WINDOW_CLASS } from '@/components/send/send-window';
 import { checkRecipients, type SendRecipients } from '@/lib/send/recipients';
 import { Label } from '@/components/ui/label';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
+import { cn } from '@/lib/utils';
 
 type Locale = 'en' | 'fr';
 type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'refused' | 'rejected';
@@ -226,13 +228,25 @@ export default function SendQuoteModal({
     onOpenChange(nextOpen);
   };
 
+  const recipientsRef = useRef<RecipientsFieldHandle>(null);
+  // Client report 27 Dec 2026: set in the click itself (the disabled state only comes with the next render).
+  const inFlight = useRef(false);
+
   async function handleSend() {
-    const checked = checkRecipients(recipients);
+    if (inFlight.current) return;
+    // An address typed but not confirmed yet is part of this click.
+    const typed = recipientsRef.current?.flush() ?? { ok: true as const, value: recipients };
+    if (!typed.ok) {
+      toast.error(typed.message);
+      return;
+    }
+    const checked = checkRecipients(typed.value);
     if (!checked.ok) {
       toast.error(checked.messageKey === 'sendDialog.errors.toRequired' ? t.emailRequired : translate(locale, checked.messageKey, { email: checked.email ?? '' }));
       return;
     }
 
+    inFlight.current = true;
     setSending(true);
     try {
       const response = await fetch(`/api/quotes/${quoteId}/send`, {
@@ -260,6 +274,7 @@ export default function SendQuoteModal({
     } catch (error) {
       toast.error(resolveTranslatedError(locale, error, t.error));
     } finally {
+      inFlight.current = false;
       setSending(false);
     }
   }
@@ -270,7 +285,7 @@ export default function SendQuoteModal({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex w-[calc(100vw-1rem)] max-w-lg max-h-[calc(100dvh-1rem-var(--app-safe-area-top)-var(--app-safe-area-bottom))] flex-col gap-2.5 scroll-pb-24 p-3.5 pb-3.5 [&_button[data-slot=button]]:focus-visible:ring-inset [&_input[data-slot=input]]:focus-visible:ring-inset [&_textarea]:focus-visible:ring-inset [&_textarea]:focus-visible:ring-offset-0 sm:max-h-[calc(100dvh-2rem-var(--app-safe-area-top)-var(--app-safe-area-bottom))] sm:p-4 sm:pb-4">
+      <DialogContent className={cn(SEND_WINDOW_CLASS, 'flex w-[calc(100vw-1rem)] max-w-lg max-h-[calc(100dvh-1rem-var(--app-safe-area-top)-var(--app-safe-area-bottom))] flex-col gap-2.5 scroll-pb-24 p-3.5 pb-3.5 [&_button[data-slot=button]]:focus-visible:ring-inset [&_input[data-slot=input]]:focus-visible:ring-inset [&_textarea]:focus-visible:ring-inset [&_textarea]:focus-visible:ring-offset-0 sm:max-h-[calc(100dvh-2rem-var(--app-safe-area-top)-var(--app-safe-area-bottom))] sm:p-4 sm:pb-4')}>
         <DialogHeader className="gap-1 pr-8">
           <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
             <SendIcon className="size-4" />
@@ -281,7 +296,7 @@ export default function SendQuoteModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="relative min-h-0 flex-1 overflow-y-auto pr-1 text-sm">
+        <div className="relative min-h-0 flex-1 overflow-y-auto px-1 text-sm">
           {showSuccessState ? (
             <div className="space-y-3">
               {signUrl ? (
@@ -332,6 +347,7 @@ export default function SendQuoteModal({
               ) : null}
               <div className="grid gap-3">
                 <RecipientsField
+                  ref={recipientsRef}
                   value={recipients}
                   onChange={(next) => {
                     setRecipientsEdited(true);
@@ -387,7 +403,7 @@ export default function SendQuoteModal({
               <Button type="button" variant="outline" className="h-10 text-sm sm:h-9" onClick={() => onOpenChange(false)} disabled={sending}>
                 {t.cancel}
               </Button>
-              <Button type="button" className="h-10 text-sm sm:h-9" onClick={handleSend} disabled={sending || zeroTotal} data-testid="send-quote-submit">
+              <Button type="button" className="h-10 text-sm sm:h-9" onClick={() => void handleSend()} disabled={sending || zeroTotal} data-testid="send-quote-submit">
                 {sending ? (
                   <>
                     <Loader2Icon className="size-4 animate-spin" />

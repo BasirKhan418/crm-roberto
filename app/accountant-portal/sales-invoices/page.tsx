@@ -498,7 +498,7 @@ export default function AccountantPortalSalesInvoicesPage() {
 
                       <div className="grid gap-3 sm:grid-cols-2">
                         <div className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">{t.schedule}</p>
+                          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">{t.schedule}</p>
                           <div className="mt-2 space-y-1 text-sm text-slate-700">
                             <p><span className="font-medium text-slate-900">{t.date}:</span> {formatInvoiceDate(item.date, locale)}</p>
                             <p><span className="font-medium text-slate-900">{t.dueDate}:</span> {formatInvoiceDate(item.dueDate, locale)}</p>
@@ -506,7 +506,7 @@ export default function AccountantPortalSalesInvoicesPage() {
                         </div>
 
                         <div className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">{t.amounts}</p>
+                          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">{t.amounts}</p>
                           <div className="mt-2 space-y-1 text-sm text-slate-700">
                             <p className="text-base font-semibold text-slate-950"><PriceDisplay cents={item.totalIncludingTaxCents} locale={priceLocale} /></p>
                             <p>{t.exVat} <PriceDisplay cents={item.totalExcludingTaxCents} locale={priceLocale} /></p>
@@ -515,12 +515,12 @@ export default function AccountantPortalSalesInvoicesPage() {
                         </div>
 
                         <div className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">{t.paid}</p>
+                          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">{t.paid}</p>
                           <p className="mt-2 text-base font-semibold text-slate-950"><PriceDisplay cents={item.amountPaidCents} locale={priceLocale} /></p>
                         </div>
 
                         <div className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">{t.remaining}</p>
+                          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">{t.remaining}</p>
                           <p className={cn(
                             'mt-2 text-base font-semibold',
                             item.amountRemainingCents > 0 ? 'text-amber-700' : 'text-emerald-700'
@@ -696,7 +696,7 @@ export default function AccountantPortalSalesInvoicesPage() {
           {ticketTarget ? (
             <div className="space-y-4">
               <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{t.ticketDialogInvoice}</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">{t.ticketDialogInvoice}</p>
                 <div className="mt-2 space-y-1.5 text-sm text-slate-700">
                   <p className="text-base font-semibold text-slate-950">{ticketTarget.invoiceNumber}</p>
                   <p>{t.ticketDialogClient}: {ticketTarget.clientName}</p>

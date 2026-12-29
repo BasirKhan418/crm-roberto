@@ -12,6 +12,7 @@ import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { UnitInput } from '@/components/ui/unit-input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -50,7 +51,7 @@ type ImportReport = { dryRun: boolean; created: number; updated: number; skipped
 
 function packText(locale: TranslationLocale, packaging: CatalogueItem['packaging'], unit: string | null) {
   if (!packaging) return '–';
-  return packaging.contentQty ? `${packaging.label} · ${toDecimalText(packaging.contentQty, locale === 'fr' ? 'fr' : 'en')}${unit ? ` ${unit}` : ''}` : packaging.label;
+  return packaging.contentQty ? `${packaging.label} · ${toDecimalText(packaging.contentQty, locale === 'fr' ? 'fr' : 'en')}${unit ? ` ${unitText(unit)}` : ''}` : packaging.label;
 }
 
 /** Add / edit one supplier article (réf., désignation, unité, conditionnement, prix tarif, prix négocié, catégorie). */
@@ -130,7 +131,11 @@ function ItemDialog({ supplierId, item, withPrices, onOpenChange, onSaved }: { s
           {field('name', t('colName'), 'name', { maxLength: 300 })}
           <div className="grid grid-cols-2 gap-3">
             {field('reference', t('colReference'), 'reference', { maxLength: 80 })}
-            {field('unit', t('colUnit'), 'unit', { maxLength: 30 })}
+            <div className="space-y-1.5">
+              <Label htmlFor="sc-unit">{t('colUnit')}</Label>
+              <UnitInput id="sc-unit" locale={locale} value={values.unit} onChange={(unit) => setValues((current) => ({ ...current, unit }))} invalid={Boolean(errors.unit)} testId="supplier-catalogue-unit" />
+              {errors.unit ? <p className="text-xs text-red-700 dark:text-red-300">{errors.unit}</p> : null}
+            </div>
             {field('packLabel', t('packLabel'), 'packaging', { maxLength: 60, placeholder: t('packLabelPlaceholder') })}
             {field('packContent', t('packContent'), 'packaging.contentQty', { inputMode: 'decimal', placeholder: '24' })}
             {withPrices ? field('listPrice', t('colListPrice'), 'listPriceExclTax', { inputMode: 'decimal' }) : null}

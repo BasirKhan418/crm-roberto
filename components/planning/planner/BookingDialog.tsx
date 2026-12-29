@@ -6,6 +6,7 @@ import { AlertTriangleIcon, CheckCircle2Icon, Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
+import { OptionPicker } from '@/components/contacts/RecordPicker';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -195,14 +196,15 @@ export function BookingDialog({
             {isEdit ? (
               <p className="text-sm font-medium">{state.projectId ? projectLabel(state.projectId) : '—'}</p>
             ) : (
-              <select id="booking-project" className={selectClass} value={state.projectId} onChange={(event) => set('projectId', event.target.value)} data-testid="booking-project">
-                <option value="">{t('chooseProject')}</option>
-                {board.assignableProjects.map((project) => (
-                  <option key={project.id} value={project.id}>
-                    {project.number} · {project.name}
-                  </option>
-                ))}
-              </select>
+              <OptionPicker
+                id="booking-project"
+                testId="booking-project"
+                options={board.assignableProjects.map((project) => ({ _id: project.id, name: `${project.number} · ${project.name}`, hint: null }))}
+                value={state.projectId}
+                onChange={(projectId) => set('projectId', projectId)}
+                noneLabel={t('chooseProject')}
+                disabled={saving}
+              />
             )}
             {fieldError('projectId')}
           </div>

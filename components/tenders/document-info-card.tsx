@@ -17,15 +17,15 @@ type Locale = 'en' | 'fr';
 function Field({ label, value, target, warning, testId }: { label: string; value: string; target: string; warning?: string | null; testId: string }) {
   return (
     <div className={cn('flex min-w-0 items-start gap-2 rounded-lg border px-3 py-2', warning ? 'border-amber-300 bg-amber-50/60 dark:bg-amber-950/30' : 'bg-background')} data-testid={testId}>
-      {warning ? <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden /> : <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden />}
+      {warning ? <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden /> : <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-700" aria-hidden />}
       <div className="min-w-0 flex-1">
-        <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
+        <p className="text-xs font-medium text-muted-foreground">{label}</p>
         <p className="truncate text-sm font-semibold" title={value}>
           {value}
         </p>
         {warning ? <p className="mt-0.5 text-xs text-amber-800 dark:text-amber-200">{warning}</p> : null}
       </div>
-      <span className="hidden shrink-0 pt-4 text-[11px] text-sky-700 sm:inline dark:text-sky-300">→ {target}</span>
+      <span className="hidden shrink-0 pt-4 text-xs text-sky-700 sm:inline dark:text-sky-300">→ {target}</span>
     </div>
   );
 }

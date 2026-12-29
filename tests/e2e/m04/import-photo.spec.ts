@@ -45,7 +45,7 @@ test.describe("tender photo on a phone (administrator)", () => {
       tenderId = body.tender.id;
       expect(body.tender.sourceType).toBe("image");
       await expect(page).toHaveURL(new RegExp(`/tenders/${tenderId}/review$`));
-      await expect(page.getByTestId("review-status")).toHaveText("To check", { timeout: 90_000 });
+      await expect(page.getByTestId("review-status")).toHaveText(/^(To check( \(\d+\))?|Lines checked)$/, { timeout: 90_000 });
 
       // OCR doubts are flagged, not silently corrected.
       const before = await tenderRows(page.request, tenderId);

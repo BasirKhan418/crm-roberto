@@ -488,7 +488,7 @@ export default function ExpenseCategoriesSettingsPage() {
         <CardContent className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             {feedback ? (
-              <p className={`text-sm ${feedback.type === 'success' ? 'text-emerald-600' : 'text-destructive'}`}>
+              <p className={`text-sm ${feedback.type === 'success' ? 'text-emerald-700' : 'text-destructive'}`}>
                 {feedback.text}
               </p>
             ) : (

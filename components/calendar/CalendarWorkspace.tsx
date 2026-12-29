@@ -16,7 +16,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { replaceQueryParam } from '@/hooks/business-query';
 import { prefetchCalendar, useCalendar, type CalendarFeedItem } from '@/hooks/useCalendar';
 import { useCompanyUsers } from '@/hooks/useCompanyUsers';
-import { useProjects, openProjects } from '@/hooks/useProjects';
 import { usePlanningSettings, useTeams } from '@/hooks/usePlanningSettings';
 import { useTaskAssignees } from '@/hooks/useTasks';
 import { AGENDA_MODES, sourcesOfMode, type AgendaMode } from '@/lib/calendar/feed-rules';
@@ -142,7 +141,6 @@ export function CalendarWorkspace({
   const { users: companyUsers } = useCompanyUsers(permissions.canViewUsers);
   const assignees = useTaskAssignees(!permissions.canViewUsers && permissions.canViewTasks);
   const users = companyUsers ?? assignees ?? null;
-  const { projects } = useProjects({ limit: 100, sortBy: 'number', sortOrder: 'desc' }, permissions.canViewProjects);
 
   const range = fetchRange(view, anchor);
   // locale in the key: deadline titles are translated by the server, so a language switch refetches them (QA group 1).
@@ -511,7 +509,7 @@ export function CalendarWorkspace({
           item={panelItem}
           draft={formOpen ? draft : null}
           users={users}
-          projects={permissions.canViewProjects ? openProjects(projects).map((project) => ({ _id: project._id, number: project.number, name: project.name })) : null}
+          canViewProjects={permissions.canViewProjects}
           canViewClients={permissions.canViewClients}
           canEdit={permissions.canEdit}
           canDelete={permissions.canDelete}

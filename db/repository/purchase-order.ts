@@ -483,6 +483,27 @@ export async function resolveDelivery(params: {
   return { deliveryTarget: "depot", deliveryAddress: address, deliveryContact: null };
 }
 
+export type DeliveryPreviewView = { address: string | null; contact: { name: string | null; phone: string | null } | null };
+
+/**
+ * Client report 27 Dec 2026 UX-20: where a new order would be delivered, so the creation window shows the address (and
+ * says what is missing) before the order is saved. Same rules as createPurchaseOrder, nothing is written.
+ */
+export async function purchaseOrderDeliveryPreview(params: { companyId: IdLike; scope: TenantScope; actor: PurchaseOrderActor; projectId: string | null }): Promise<PurchaseOrderResult<{ depot: DeliveryPreviewView; project: DeliveryPreviewView | null }>> {
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const project = params.projectId ? await checkProject(companyId, params.actor, params.projectId) : null;
+  if (params.projectId && !project) return fail(404, "purchaseOrders.invalidReference", "projectId");
+  const preview = async (target: "depot" | "project"): Promise<DeliveryPreviewView> => {
+    const delivery = await resolveDelivery({ companyId, scope: params.scope, actorId: params.actor.userId, target, project });
+    return { address: delivery.deliveryAddress, contact: delivery.deliveryContact };
+  };
+  const depot = await preview("depot");
+  if (!project) return { success: true, data: { depot, project: null } };
+  // Garage: the parts of a repair order always go through the workshop's stock.
+  return { success: true, data: { depot, project: (await usesVehiclesCompany(companyId)) ? depot : await preview("project") } };
+}
+
 async function audit(companyId: ObjectIdT, entityId: unknown, actorId: string, action: Parameters<typeof recordAuditLog>[0]["action"], values: { oldValue?: unknown; newValue?: unknown; fieldName?: string }, ipAddress?: string | null) {
   // M08/B3: every purchase-order write (create / update / delete / transitions / send / receipts / close) audits here.
   await invalidateConstructionDashboard(companyId);
@@ -803,6 +824,8 @@ export async function transitionPurchaseOrder(params: {
   id: string;
   action: Extract<PurchaseOrderAction, "submit" | "approve" | "reject" | "cancel">;
   input?: ReasonInput;
+  /** false = submitted and approved in the same step (UX-21): the managers are not asked to approve it. */
+  notifyManagers?: boolean;
   ipAddress?: string | null;
 }): Promise<PurchaseOrderResult<PurchaseOrderView>> {
   const companyId = oid(params.companyId);
@@ -845,7 +868,7 @@ export async function transitionPurchaseOrder(params: {
   await audit(companyId, existing._id, params.actor.userId, auditAction, { fieldName: "status", oldValue: existing.status, newValue: { status: updated.status, reason: params.input?.reason ?? null } }, params.ipAddress);
   emitActivityChanged({ userId: params.actor.userId, type: "updated" });
 
-  if (params.action === "submit") {
+  if (params.action === "submit" && params.notifyManagers !== false) {
     const supplier = await supplierLabel(params.scope, existing.supplierId);
     const managers = await managerIdsFor(companyId, "purchaseOrders", params.actor.featureFlags);
     await notifyUsers({
@@ -946,6 +969,52 @@ export async function sendPurchaseOrderToSupplier(params: {
   await audit(companyId, existing._id, params.actor.userId, "emailed", { fieldName: "status", oldValue: existing.status, newValue: { status: "sent", sentTo: recipients, resend: action === "resend" } }, params.ipAddress);
   emitActivityChanged({ userId: params.actor.userId, type: "updated" });
   return { success: true, data: await serializeOrder(companyId, params.scope, updated as PurchaseOrderRow) };
+}
+
+/**
+ * Client report 27 Dec 2026 UX-21 « Valider et envoyer »: submit → approve → send in one call, through the same
+ * functions as the separate buttons (state machine, project guard, one audit entry per step). Refused before anything
+ * is written when the caller may not approve the order: a manager who is not an administrator still needs somebody
+ * else for their own order. If the e-mail fails, the order stays approved and can be sent again.
+ */
+export async function validateAndSendPurchaseOrder(params: {
+  companyId: IdLike;
+  scope: TenantScope;
+  actor: PurchaseOrderActor;
+  id: string;
+  input: SendPurchaseOrderInput;
+  ipAddress?: string | null;
+}): Promise<PurchaseOrderResult<PurchaseOrderView>> {
+  if (!params.actor.canManage) return fail(403, "purchaseOrders.approverIsRequester");
+  const existing = await findPurchaseOrder(oid(params.companyId), params.actor, params.id);
+  if (!existing) return fail(404, "purchaseOrders.notFound");
+  if (existing.status !== "draft" && existing.status !== "pending_approval") return fail(409, "purchaseOrders.invalidTransition");
+  const approval = nextPurchaseOrderStatus("pending_approval", "approve", {
+    actorId: params.actor.userId,
+    actorRole: params.actor.role,
+    submittedBy: existing.status === "draft" ? params.actor.userId : idOrNull(existing.submittedBy),
+  });
+  if (!approval.ok) return transitionFailure(approval.reason);
+  // The recipient is checked before the order changes status.
+  const supplier = await Supplier.findOne(scopedFilter(params.scope, "user", { _id: existing.supplierId })).select("email").lean<{ email?: string | null } | null>();
+  const to = params.input.to ?? params.input.recipients?.[0] ?? supplier?.email;
+  if (!to) return fail(400, "purchaseOrders.recipientsRequired", "recipients");
+  const recipients = checkRecipients({ to: String(to).toLowerCase(), cc: params.input.to ? (params.input.cc ?? []) : (params.input.recipients ?? []).slice(1) });
+  if (!recipients.ok) return fail(400, recipients.messageKey, recipients.field);
+
+  const step = { companyId: params.companyId, scope: params.scope, actor: params.actor, id: params.id, ipAddress: params.ipAddress };
+  if (existing.status === "draft") {
+    const submitted = await transitionPurchaseOrder({ ...step, action: "submit", notifyManagers: false });
+    if (!submitted.success) return submitted;
+  }
+  const approved = await transitionPurchaseOrder({ ...step, action: "approve" });
+  if (!approved.success) return approved;
+  try {
+    return await sendPurchaseOrderToSupplier({ ...step, input: { ...params.input, resend: undefined } });
+  } catch (error) {
+    console.error("[purchase-orders] validated but not sent", error);
+    return fail(502, "purchaseOrders.validatedNotSent");
+  }
 }
 
 /** The order's PDF (supplier block from the supplier record, « Livrer à » with the site lead, §5.4). */

@@ -769,7 +769,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
           isDragging ? 'border-primary bg-primary/5' : 'border-border/60 hover:border-primary/50 hover:bg-secondary/40'
         }`}
       >
-        <UploadCloudIcon className={`size-8 ${isUploading ? 'animate-pulse text-primary' : 'text-muted-foreground/60'}`} />
+        <UploadCloudIcon className={`size-8 ${isUploading ? 'animate-pulse text-primary' : 'text-muted-foreground'}`} />
         <p className="text-sm text-muted-foreground">{isUploading ? t.uploading : t.dropHere}</p>
         <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileSelect} disabled={isUploading} />
       </div>
@@ -892,7 +892,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
                     <div className="flex flex-wrap items-center gap-2">
                       <h1 className="text-xl font-bold text-foreground">{client.fullName}</h1>
                       {/* Client type badge */}
-                      <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
                         client.clientType === 'individual'
                           ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
                           : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300'
@@ -905,7 +905,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
                     <RoleBadges roles={roles} className="mt-1" />
                     {client.companyName && client.companyName !== client.fullName ? <p className="text-sm text-muted-foreground">{client.companyName}</p> : null}
                     {(client.responsibleEmail || client.email) ? (
-                      <p className="mt-0.5 text-xs text-muted-foreground/70">{client.responsibleEmail || client.email}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{client.responsibleEmail || client.email}</p>
                     ) : null}
                     <WorkflowStepControl
                       entity="client"
@@ -946,10 +946,10 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
             {/* ── Overdue tasks alert ───────────────────────────────────── */}
             {overdueNotes.length > 0 ? (
               <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50/70 px-4 py-3 dark:border-red-900/40 dark:bg-red-950/20">
-                <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-red-500" />
+                <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-red-700" />
                 <p className="text-sm">
                   <span className="font-semibold text-red-700 dark:text-red-400">{overdueNotes.length} {t.overdue}</span>
-                  <span className="ml-1 text-red-600/80 dark:text-red-400/70">
+                  <span className="ml-1 text-red-700 dark:text-red-400/70">
                     — {overdueNotes.slice(0, 2).map((n) => n.title).join(', ')}
                     {overdueNotes.length > 2 ? ` +${overdueNotes.length - 2}` : ''}
                   </span>
@@ -981,7 +981,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <CardTitle className="text-base">{t.profile}</CardTitle>
-                        <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
                           client.clientType === 'individual'
                             ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
                             : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300'
@@ -1046,7 +1046,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
                     <InfoRow label={t.billingEmail} value={client.billingEmail} />
                     <InfoRow label={t.billingAddress} value={client.billingAddress} />
                     {!client.billingEmail && !client.billingAddress ? (
-                      <p className="text-xs italic text-muted-foreground/60">
+                      <p className="text-xs italic text-muted-foreground">
                         {t.noBillingDetails}{' '}
                         <button type="button" className="text-primary hover:underline" onClick={() => setIsEditOpen(true)}>{t.addBillingNow}</button>
                       </p>
@@ -1079,19 +1079,19 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
                     <>
                       <div className="flex flex-col items-center gap-1 rounded-xl border border-border/40 bg-primary/5 p-3 text-center dark:bg-primary/10">
                         <FileTextIcon className="size-5 text-primary/70" />
-                        <p className="text-[11px] text-muted-foreground">{t.totalQuotes}</p>
+                        <p className="text-xs text-muted-foreground">{t.totalQuotes}</p>
                         <p className="text-base font-bold">{quotes.length}</p>
                       </div>
                       <div className="flex flex-col items-center gap-1 rounded-xl border border-emerald-200/60 bg-emerald-50/60 p-3 text-center dark:border-emerald-900/30 dark:bg-emerald-950/20">
-                        <TrendingUpIcon className="size-5 text-emerald-500" />
-                        <p className="text-[11px] text-muted-foreground">{t.totalRevenue}</p>
+                        <TrendingUpIcon className="size-5 text-emerald-700" />
+                        <p className="text-xs text-muted-foreground">{t.totalRevenue}</p>
                         <PriceDisplay cents={totalRevenue} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} className="text-sm font-bold text-emerald-700 dark:text-emerald-400" />
                       </div>
                     </>
                   ) : null}
                   <div className="flex flex-col items-center gap-1 rounded-xl border border-amber-200/60 bg-amber-50/60 p-3 text-center dark:border-amber-900/30 dark:bg-amber-950/20">
-                    <ClipboardListIcon className="size-5 text-amber-500" />
-                    <p className="text-[11px] text-muted-foreground">{t.notesLabel}</p>
+                    <ClipboardListIcon className="size-5 text-amber-700" />
+                    <p className="text-xs text-muted-foreground">{t.notesLabel}</p>
                     <p className="text-base font-bold">{notesTotal}</p>
                   </div>
                 </div>
@@ -1290,7 +1290,7 @@ function websiteHref(value: string): string | null {
 function InfoRow({ label, value, multiline, href }: { label: string; value?: string | null; multiline?: boolean; href?: string | null }) {
   return (
     <div className="flex items-start gap-3 border-b border-border/30 py-1.5 last:border-0">
-      <span className="w-24 shrink-0 text-[11px] font-medium uppercase tracking-wide text-muted-foreground/60">{label}</span>
+      <span className="w-24 shrink-0 text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
       <span className={`min-w-0 flex-1 wrap-break-word text-sm${multiline ? ' whitespace-pre-line' : ''}`}>
         {value && href ? (
           <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{value}</a>
@@ -1346,7 +1346,7 @@ function TimelineQuote({ quote, locale, dateFormatter, onSend, quoteBadge }: {
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <QuoteStatusSummary status={quote.status} statusChangedAt={quote.statusChangedAt} locale={locale} />
         {isConverted ? (
-          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold leading-none text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300">
+          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold leading-none text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300">
             {locale === 'fr' ? 'Facture créée' : 'Invoiced'}
           </span>
         ) : null}
@@ -1543,7 +1543,7 @@ function AttachmentRow({ attachment, dateFormatter, onDelete, downloadLabel, ope
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{attachment.fileName}</p>
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {dateFormatter.format(new Date(attachment.createdAt))}
           {attachment.fileSize ? ` · ${formatFileSize(attachment.fileSize)}` : ''}
         </p>

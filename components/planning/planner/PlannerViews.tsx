@@ -65,21 +65,21 @@ function RowHeader({ row, height, onOpen, selected }: { row: PlannerRow; height:
   const body = (
     <>
       <span
-        className={cn('grid size-8 shrink-0 place-items-center rounded-full text-[11px] font-bold', colors ? cn(colors.card) : 'bg-sky-50 text-sky-900 dark:bg-sky-950 dark:text-sky-100')}
+        className={cn('grid size-8 shrink-0 place-items-center rounded-full text-xs font-bold', colors ? cn(colors.card) : 'bg-sky-50 text-sky-900 dark:bg-sky-950 dark:text-sky-100')}
         aria-hidden
       >
         {initials(row.name)}
       </span>
       <span className="min-w-0 flex-1 text-left">
-        <strong className="block truncate text-[13px] font-semibold">{row.name}</strong>
-        {row.subtitle ? <small className="block truncate text-[11px] text-slate-600 dark:text-slate-300">{row.subtitle}</small> : null}
-        {row.meta ? <small className="block truncate text-[11px] text-slate-600 dark:text-slate-300">{row.meta}</small> : null}
+        <strong className={cn('text-[13px] font-semibold', row.subtitle || row.meta ? 'block truncate' : 'line-clamp-2 leading-tight break-words')} title={row.name}>{row.name}</strong>
+        {row.subtitle ? <small className="block truncate text-xs text-slate-600 dark:text-slate-300">{row.subtitle}</small> : null}
+        {row.meta ? <small className="block truncate text-xs text-slate-600 dark:text-slate-300">{row.meta}</small> : null}
         {progress !== null ? (
           <span className="mt-0.5 flex items-center gap-1.5">
             <span className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden>
               <span className="block h-full rounded-full bg-emerald-600" style={{ width: `${progress}%` }} />
             </span>
-            <small className="shrink-0 text-[10px] tabular-nums text-slate-600 dark:text-slate-300">{progress} %</small>
+            <small className="shrink-0 text-xs tabular-nums text-slate-600 dark:text-slate-300">{progress} %</small>
           </span>
         ) : null}
       </span>
@@ -177,11 +177,11 @@ export function WeekBoard(props: ViewProps) {
   return (
     <div role="grid" aria-rowcount={rows.length + 1} className="grid min-w-max sm:min-w-0" style={{ gridTemplateColumns: columns }} data-testid="planner-week">
       <div className="contents" role="row">
-        <div className="sticky top-0 left-0 z-30 border-r border-b bg-muted px-2 py-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300" role="columnheader">
+        <div className="sticky top-0 left-0 z-30 border-r border-b bg-muted px-2 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300" role="columnheader">
           {props.rowLabel}
         </div>
         {days.map((day) => (
-          <div key={day} role="columnheader" className={cn('sticky top-0 z-20 border-r border-b bg-muted text-center text-[11px]', day === today && 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-100')}>
+          <div key={day} role="columnheader" className={cn('sticky top-0 z-20 border-r border-b bg-muted text-center text-xs', day === today && 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-100')}>
             <button type="button" onClick={() => props.onShowDay(day)} className="size-full px-2 py-1.5 hover:bg-muted/70" data-testid={`planner-day-${day}`}>
               <span className="inline-block first-letter:uppercase">{weekdayLabel(context.locale, day, { weekday: 'short' })}</span> <b className="text-[13px]">{weekdayLabel(context.locale, day, { day: 'numeric' })}</b>{' '}
               {/* Mockup: « Lun. 14 »; the month stays for screen readers. */}
@@ -224,7 +224,7 @@ export function WeekBoard(props: ViewProps) {
                   />
                 ))}
                 {cards.length === 0 && grouping === 'person' && working ? (
-                  <span className="text-center text-[11px] text-slate-600 dark:text-slate-300">{translate(context.locale, 'planner.cells.available')}</span>
+                  <span className="text-center text-xs text-slate-600 dark:text-slate-300">{translate(context.locale, 'planner.cells.available')}</span>
                 ) : null}
               </DropCell>
             );
@@ -246,12 +246,12 @@ export function DayTimeline(props: ViewProps & { dayStart: string; dayEnd: strin
   return (
     <div role="grid" className="grid min-w-[52rem]" style={{ gridTemplateColumns: `${LABEL_WIDTH} minmax(0, 1fr)` }} data-testid="planner-day">
       <div className="contents" role="row">
-        <div className="sticky top-0 left-0 z-30 border-r border-b bg-muted px-2 py-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300" role="columnheader">
+        <div className="sticky top-0 left-0 z-30 border-r border-b bg-muted px-2 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300" role="columnheader">
           {props.rowLabel}
         </div>
         <div className="sticky top-0 z-20 grid border-b bg-muted" style={{ gridTemplateColumns: `repeat(${hours.length}, minmax(0, 1fr))` }} role="columnheader">
           {hours.map((hour) => (
-            <span key={hour} className="border-l px-1 py-1.5 text-[11px] text-slate-600 dark:text-slate-300 first:border-l-0">
+            <span key={hour} className="border-l px-1 py-1.5 text-xs text-slate-600 dark:text-slate-300 first:border-l-0">
               {String(hour).padStart(2, '0')}:00
             </span>
           ))}
@@ -284,7 +284,7 @@ export function DayTimeline(props: ViewProps & { dayStart: string; dayEnd: strin
               }}
             >
               {laid.length === 0 && grouping === 'person' ? (
-                <span className="absolute inset-0 grid place-items-center text-[11px] text-slate-600 dark:text-slate-300">{translate(context.locale, 'planner.cells.available')}</span>
+                <span className="absolute inset-0 grid place-items-center text-xs text-slate-600 dark:text-slate-300">{translate(context.locale, 'planner.cells.available')}</span>
               ) : null}
               {laid.map(({ item, lane }) => {
                 const from = Math.max(start, toMinutes(item.start));
@@ -324,11 +324,11 @@ export function GanttBoard(props: ViewProps) {
       data-testid="planner-gantt"
     >
       <div className="contents" role="row">
-        <div className="sticky top-0 left-0 z-30 border-r border-b bg-muted px-2 py-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300" role="columnheader">
+        <div className="sticky top-0 left-0 z-30 border-r border-b bg-muted px-2 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300" role="columnheader">
           {props.rowLabel}
         </div>
         {days.map((day) => (
-          <div key={day} role="columnheader" className={cn('sticky top-0 z-20 border-r border-b bg-muted text-center text-[10px]', day === today && 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-100')}>
+          <div key={day} role="columnheader" className={cn('sticky top-0 z-20 border-r border-b bg-muted text-center text-xs', day === today && 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-100')}>
             <button type="button" onClick={() => props.onShowDay(day)} className="size-full px-0.5 py-1.5">
               <span className="block">{weekdayLabel(context.locale, day, { weekday: 'narrow' })}</span>
               <b className="text-[12px]">{weekdayLabel(context.locale, day, { day: 'numeric' })}</b>
@@ -379,12 +379,12 @@ export function MonthGrid(props: Pick<ViewProps, 'days' | 'blocks' | 'context' |
               {weekdayLabel(context.locale, day, { day: 'numeric' })}
             </strong>
             {work ? (
-              <button type="button" onClick={() => props.onShowDay(day)} className="rounded bg-sky-50 px-1.5 py-1 text-left text-[11px] font-medium text-sky-900 hover:bg-sky-100 dark:bg-sky-950 dark:text-sky-100" data-testid={`planner-month-${day}`}>
+              <button type="button" onClick={() => props.onShowDay(day)} className="rounded bg-sky-50 px-1.5 py-1 text-left text-xs font-medium text-sky-900 hover:bg-sky-100 dark:bg-sky-950 dark:text-sky-100" data-testid={`planner-month-${day}`}>
                 {translate(context.locale, work === 1 ? 'planner.cells.dayCount_one' : 'planner.cells.dayCount', { count: work })}
               </button>
             ) : null}
             {absent ? (
-              <span className="text-[10px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 {translate(context.locale, 'planner.legend.unavailable')} · {absent}
               </span>
             ) : null}

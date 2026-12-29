@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { UNIT_DATALIST_ID, UnitDatalist } from '@/components/ui/unit-datalist';
+import { UnitInput } from '@/components/ui/unit-input';
 import { useMaterials } from '@/hooks/useMaterials';
 import { materialCategoryOptions } from '@/lib/materials/categories';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
@@ -82,7 +82,7 @@ export function MaterialFormPanel({
     resolver,
     defaultValues: { ...materialFormDefaults(material, locale), ...(material ? {} : { name: initialName ?? '' }) },
   });
-  const { register, handleSubmit, control, setError, formState } = form;
+  const { register, handleSubmit, control, setError, setValue, formState } = form;
   const p = (key: string, vars?: Record<string, string | number>) => translate(locale, `purchasing.stock.${key}`, vars);
   const [packLabel, reorderUnit, unitValue] = useWatch({ control, name: ['packLabel', 'reorderUnit', 'unit'] });
   const errorText = (field: keyof MaterialFormValues) => {
@@ -144,7 +144,17 @@ export function MaterialFormPanel({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="material-unit">{t('fieldUnit')}</Label>
-            <Input id="material-unit" list={UNIT_DATALIST_ID} autoComplete="off" maxLength={MATERIAL_UNIT_MAX} placeholder={t('unitPlaceholder')} aria-invalid={Boolean(formState.errors.unit)} aria-describedby={describedBy('unit')} {...register('unit')} data-testid="material-unit" />
+            <UnitInput
+              id="material-unit"
+              locale={locale}
+              maxLength={MATERIAL_UNIT_MAX}
+              placeholder={t('unitPlaceholder')}
+              invalid={Boolean(formState.errors.unit)}
+              describedBy={describedBy('unit')}
+              value={unitValue ?? ''}
+              onChange={(unit) => setValue('unit', unit, { shouldDirty: true, shouldValidate: formState.isSubmitted })}
+              testId="material-unit"
+            />
             {fieldError('unit')}
           </div>
         </div>
@@ -166,7 +176,6 @@ export function MaterialFormPanel({
               <option key={category} value={category} />
             ))}
           </datalist>
-          <UnitDatalist locale={locale === 'fr' ? 'fr' : 'en'} />
           {fieldError('category')}
         </div>
         {canPickSupplier ? (

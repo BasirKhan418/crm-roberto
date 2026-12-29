@@ -96,7 +96,7 @@ export function AllContacts() {
                       <span className="truncate text-sm font-semibold">{contact.name}</span>
                       <RoleBadges roles={contact.roles.length > 0 ? contact.roles : ['client']} />
                     </span>
-                    <span className="block truncate text-xs text-muted-foreground">{[contact.email, contact.phone, contact.address].filter(Boolean).join(' · ') || '—'}</span>
+                    <span className="block text-xs break-words text-muted-foreground sm:truncate">{[contact.email, contact.phone, contact.address].filter(Boolean).join(' · ') || '—'}</span>
                   </span>
                   <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 </Link>

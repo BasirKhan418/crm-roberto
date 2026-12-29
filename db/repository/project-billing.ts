@@ -1399,7 +1399,7 @@ export async function createCreditNote(params: {
           totalExcludingTax: note.totals.totalExcludingTax,
           totalVat: note.totals.totalVat,
           totalIncludingTax: note.totals.totalIncludingTax,
-          notes: null,
+          notes: params.input.notes ?? null,
           projectId: original.projectId ?? null,
           invoiceKind: "credit_note",
           progressLines: note.progressLines.length ? note.progressLines.map((line) => ({ ...line, workItemId: oid(line.workItemId) })) : undefined,

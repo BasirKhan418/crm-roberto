@@ -324,7 +324,7 @@ export default function PayByTokenPage() {
             </div>
             <div className="leading-tight">
               <p className="text-sm font-semibold">{onlinePayment ? t.pageTitle : data.companyName || t.pageTitleTransfer}</p>
-              <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+              <p className="flex items-center gap-1 text-xs text-muted-foreground">
                 <Lock className="h-3 w-3" aria-hidden /> {onlinePayment ? t.secureHosted : t.transferSubtitle}
               </p>
             </div>
@@ -357,11 +357,11 @@ export default function PayByTokenPage() {
 
             <div className="mt-4 grid grid-cols-2 gap-3">
               <div className="rounded-xl bg-muted/40 px-3 py-2.5">
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{t.total}</p>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">{t.total}</p>
                 <PriceDisplay cents={data.totalAmount} locale={priceLocale} className="mt-0.5 block text-sm font-semibold tabular-nums" />
               </div>
               <div className="rounded-xl bg-emerald-500/10 px-3 py-2.5">
-                <p className="text-[11px] uppercase tracking-wide text-emerald-700 dark:text-emerald-400">{t.paid}</p>
+                <p className="text-xs uppercase tracking-wide text-emerald-700 dark:text-emerald-400">{t.paid}</p>
                 <PriceDisplay
                   cents={data.totalPaid}
                   locale={priceLocale}
@@ -499,14 +499,14 @@ export default function PayByTokenPage() {
                 errorMessage={t.createPaymentFailed}
                 locale={locale}
               />
-              <p className="mt-2 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
+              <p className="mt-2 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
                 <Lock className="h-3 w-3" aria-hidden /> {t.secureHosted}
               </p>
             </div>
           </section>
         ) : (
           <section className="mt-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-5 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-700">
               <ShieldCheck className="h-6 w-6" aria-hidden />
             </div>
             <h3 className="mt-3 text-base font-semibold text-emerald-700 dark:text-emerald-400">{t.fullyPaid}</h3>
@@ -515,7 +515,7 @@ export default function PayByTokenPage() {
         )}
 
         {onlinePayment ? (
-          <p className="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground sm:hidden">
+          <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-muted-foreground sm:hidden">
             <Lock className="h-3 w-3" aria-hidden /> {t.secureHosted}
           </p>
         ) : null}
@@ -557,7 +557,7 @@ function TransferRow({ label, value, mono, copyLabel, copiedLabel }: { label: st
         {copyLabel ? (
           <button
             type="button"
-            className="shrink-0 rounded-md border border-border/70 px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-muted/50"
+            className="shrink-0 rounded-md border border-border/70 px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-muted/50"
             onClick={() => {
               void navigator.clipboard?.writeText(value).then(() => {
                 setCopied(true);

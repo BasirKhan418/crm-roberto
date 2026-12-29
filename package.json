@@ -40,6 +40,8 @@
     "migrate:garage-legacy": "tsx scripts/migrations/20261219-garage-legacy-alignment.ts",
     "migrate:document-categories": "tsx scripts/migrations/20261222-document-categories.ts",
     "migrate:site-deliveries": "tsx scripts/migrations/20261224-site-deliveries.ts",
+    "migrate:tender-datasheets": "tsx scripts/migrations/20261228-tender-datasheets.ts",
+    "migrate:statement-documents": "tsx scripts/migrations/20261228-statement-documents.ts",
     "backup:json": "tsx scripts/export-mongodb-json.ts --checksums",
     "restore:json": "tsx scripts/restore-mongodb-json.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",

@@ -248,6 +248,7 @@ export default function TenderReviewPage() {
         canValidate={access('tenders', 'create') && access('quotes', 'create')}
         canViewProjects={access('projects', 'view')}
         defaultVatRate={defaults?.defaults.defaultVatRate ?? FALLBACK_VAT_RATE}
+        defaultPaymentTerms={defaults?.defaults.paymentTermsText?.[locale] ?? null}
         respondHref={tender.status === 'review' ? `/tenders/${tender._id}/respond` : undefined}
         onReload={async () => {
           await mutate();

@@ -7,7 +7,7 @@ import { orderedRiskFlags } from '@/lib/materials/ui-po';
 import { translate, type TranslationLocale } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 
-const PILL = 'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold';
+const PILL = 'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold';
 
 const STATUS_STYLES: Record<PurchaseOrderStatus, string> = {
   draft: 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100',

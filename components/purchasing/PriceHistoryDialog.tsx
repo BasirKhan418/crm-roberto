@@ -37,7 +37,7 @@ export function PriceHistoryDialog({ material, onOpenChange }: { material: Mater
                     <MoneyOrHidden euros={row.unitPriceExclTax} /> / {unitText(material.unit)}
                   </span>
                 ) : null}
-                {row.accepted ? <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white">{t('historyAccepted')}</span> : null}
+                {row.accepted ? <span className="rounded-full bg-emerald-700 px-2 py-0.5 text-xs font-semibold text-white">{t('historyAccepted')}</span> : null}
                 {row.priceRequestId ? (
                   <Link href={`/purchase-orders/price-requests/${row.priceRequestId}`} className="text-xs underline underline-offset-2">
                     {t('historyOpen')}

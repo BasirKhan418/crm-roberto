@@ -53,7 +53,7 @@ export function TimelineCard({ dot, edge, badge, badgeClass, title, date, action
       <div className={cn('rounded-lg border border-l-4 border-border/70 p-4', edge)}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <span className={cn('inline-flex items-center gap-1 rounded bg-background/60 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground', badgeClass)}>{badge}</span>
+            <span className={cn('inline-flex items-center gap-1 rounded bg-background/60 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground', badgeClass)}>{badge}</span>
             <h3 className="wrap-break-word text-sm font-semibold">{title}</h3>
           </div>
           <div className="flex items-center gap-2">

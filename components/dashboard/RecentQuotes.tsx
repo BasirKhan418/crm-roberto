@@ -138,11 +138,11 @@ export default function RecentQuotes({ refreshKey = 0 }: RecentQuotesProps) {
     <Card className="gap-0 overflow-hidden pt-0">
       <CardHeader className="border-b bg-slate-50 px-5 py-3.5 dark:bg-slate-900/40">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="text-[11px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">
+          <CardTitle className="text-xs font-bold uppercase tracking-widest text-slate-600 dark:text-slate-400">
             {t.title}
           </CardTitle>
           <div className="flex items-center gap-2">
-            <Button asChild type="button" variant="ghost" size="sm" data-tour-dashboard-recent-new-quote className="h-7 rounded-full px-2.5 text-[11px] font-semibold">
+            <Button asChild type="button" variant="ghost" size="sm" data-tour-dashboard-recent-new-quote className="h-7 rounded-full px-2.5 text-xs font-semibold">
               <Link href="/quotes/new">
                 <PlusIcon className="size-3.5" strokeWidth={2.2} />
                 <span className="hidden sm:inline">{t.createQuote}</span>

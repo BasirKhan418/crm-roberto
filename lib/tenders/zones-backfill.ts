@@ -11,8 +11,10 @@ import type { TenderRecord } from "@/db/repository/tender";
 import { readStoredObject } from "@/lib/chat/storage";
 import { imageSize } from "@/lib/tenders/extract/ocr";
 import { uprightImage } from "@/lib/tenders/original-image";
-import type { TenderZone } from "@/lib/tenders/zones";
+import { extractPdfText } from "@/lib/tenders/extract/pdf-text";
+import { productText, TENDER_ZONES_VERSION, type TenderZone } from "@/lib/tenders/zones";
 import { fillMissingZones, hasPriceZone } from "@/lib/tenders/zones-fill";
+import { labelZones } from "@/lib/tenders/zones-labels";
 
 const ORIGINAL_MAX_BYTES = 60 * 1024 * 1024;
 
@@ -45,29 +47,56 @@ export async function printedOptionIds(tender: TenderRecord): Promise<Set<string
   );
 }
 
-/** The tender with a position for every article; stored, without touching updatedAt (no false edit conflict). */
+/**
+ * Client report 27 Dec 2026 P1-03: the prices in words, products, carry-overs and total of a tender imported before
+ * lib/tenders/zones-labels.ts, read again from the text of its original PDF (a scan would need a new OCR: re-import).
+ */
+async function missingLabelZones(tender: TenderRecord, zones: readonly TenderZone[], bytes: Uint8Array): Promise<TenderZone[]> {
+  if (tender.sourceType !== "pdf_text") return [];
+  const engine = await extractPdfText(new Uint8Array(bytes));
+  return labelZones({ lines: engine.lines, rows: tender.rows, zones, pages: engine.pages ?? [], makeId: randomUUID });
+}
+
+/** The tender with a position for every article and field; stored, without touching updatedAt (no false edit conflict). */
 export async function ensureTenderZones(tender: TenderRecord, original?: Uint8Array): Promise<TenderRecord> {
   if (!isPdf(tender) && !isImage(tender)) return tender;
   const zones = (tender.zones ?? []) as TenderZone[];
   const printed = await printedOptionIds(tender);
   const missing = tender.rows.some((row) => row.kind === "item" && !row.hidden && !row.addedByUser && !printed.has(row.rowId) && !hasPriceZone(zones, row.rowId));
-  let added: TenderZone[] = [];
-  if (missing) {
+  // Once per tender: a field the user removed by hand afterwards stays removed.
+  const outdated = (tender.zonesVersion ?? 0) < TENDER_ZONES_VERSION;
+  const added: TenderZone[] = [];
+  if (missing || outdated) {
     const bytes = original ?? new Uint8Array(await readStoredObject(tender.original.storageKey, ORIGINAL_MAX_BYTES));
-    added = fillMissingZones({
-      rows: tender.rows,
-      zones,
-      columnMap: tender.extraction?.columnMap ?? null,
-      pages: await originalPageSizes(bytes, tender.original.mimeType),
-      sourceType: tender.sourceType,
-      printedRowIds: printed,
-      makeId: randomUUID,
-    });
+    if (missing)
+      added.push(
+        ...fillMissingZones({
+          rows: tender.rows,
+          zones,
+          columnMap: tender.extraction?.columnMap ?? null,
+          pages: await originalPageSizes(bytes, tender.original.mimeType),
+          sourceType: tender.sourceType,
+          printedRowIds: printed,
+          makeId: randomUUID,
+        })
+      );
+    if (outdated) added.push(...(await missingLabelZones(tender, [...zones, ...added], bytes)));
   }
+  // The « : » once read as a product (see productText).
+  const emptyProducts = tender.rows.flatMap((row, index) => (row.proposedProduct && !productText(row.proposedProduct) ? [index] : []));
   await TenderDocument.updateOne(
     { _id: tender._id, companyId: tender.companyId },
-    { $set: { zonesFilledAt: new Date() }, ...(added.length ? { $push: { zones: { $each: added } } } : {}) },
+    {
+      $set: { zonesFilledAt: new Date(), zonesVersion: TENDER_ZONES_VERSION, ...Object.fromEntries(emptyProducts.map((index) => [`rows.${index}.proposedProduct`, null])) },
+      ...(added.length ? { $push: { zones: { $each: added } } } : {}),
+    },
     { timestamps: false }
   );
-  return added.length ? { ...tender, zones: [...zones, ...added] } : tender;
+  if (added.length === 0 && emptyProducts.length === 0) return { ...tender, zonesVersion: TENDER_ZONES_VERSION };
+  return {
+    ...tender,
+    zonesVersion: TENDER_ZONES_VERSION,
+    zones: [...zones, ...added],
+    rows: tender.rows.map((row, index) => (emptyProducts.includes(index) ? { ...row, proposedProduct: null } : row)),
+  };
 }

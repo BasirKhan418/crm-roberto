@@ -80,6 +80,8 @@ export function fillMissingZones(params: {
   printedRowIds?: ReadonlySet<string>;
   /** Other text of the table lines (source units), so the added columns never cover it. */
   occupied?: ReadonlyArray<{ page?: number | null; bbox?: number[] | null }>;
+  /** The document prints its own « TOTAL » line (lib/tenders/zones-labels.ts): no other one is added. */
+  totalPrinted?: boolean;
   makeId: () => string;
 }): TenderZone[] {
   const { rows, zones, pages, sourceType, makeId } = params;
@@ -163,7 +165,7 @@ export function fillMissingZones(params: {
       add("line_total", row.rowId, pageNumber, [totalLeft, box[1], TOTAL_WIDTH * unit, height]);
     }
     // The bordereau's total under the last article, when the document has no place for it.
-    if (pageNumber === placedPages[placedPages.length - 1] && !zones.some((zone) => zone.kind === "total")) {
+    if (pageNumber === placedPages[placedPages.length - 1] && !params.totalPrinted && !zones.some((zone) => zone.kind === "total")) {
       const last = Math.max(...lines.map((entry) => entry.box[1] + entry.box[3]));
       const box: Box = [totalLeft, last + 8 * unit, TOTAL_WIDTH * unit, 11 * unit];
       const free = box[1] + box[3] <= pageOf.get(pageNumber)!.height && (!inside || !everything.some((entry) => entry.page === pageNumber && sameLine(entry.box, box) && entry.box[0] + entry.box[2] > unitLeft));

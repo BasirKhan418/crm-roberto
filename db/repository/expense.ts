@@ -36,6 +36,7 @@ import type {
   UpdateExpenseDTO,
 } from "@/validators/expense.schema";
 import { listAuditLogsForEntity, recordAuditLog, recordEntityFieldDiff } from "@/db/repository/audit";
+import { expenseOcrWarnings } from "@/db/repository/expense-ocr-check";
 import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { materialExpenseCategoryId } from "@/db/repository/expenseCategory";
@@ -48,7 +49,10 @@ type ExpenseListResult = {
   totals?: {
     totalTtcCents: number;
     totalPaidCents: number;
+    /** What is owed: validated expenses only (client report 27 Dec 2026 BUG-07, drafts apart). */
     totalRemainingCents: number;
+    draftCount: number;
+    draftTotalCents: number;
   };
 };
 
@@ -1029,6 +1033,8 @@ export async function listExpenses(params: {
           totalTtcCents?: number;
           totalPaidCents?: number;
           totalRemainingCents?: number;
+          draftCount?: number;
+          draftTotalCents?: number;
         }>([
           { $match: aggregateQuery },
           {
@@ -1072,20 +1078,29 @@ export async function listExpenses(params: {
                   ],
                 },
               },
+              // BUG-07: a draft is not owed yet, it has its own total.
               totalRemainingCents: {
                 $sum: {
                   $cond: [
                     {
-                      $gt: [
-                        {
-                          $subtract: ["$_amountInclVatCentsSafe", "$_amountPaidCentsSafe"],
-                        },
-                        0,
+                      $and: [
+                        { $ne: ["$status", "draft"] },
+                        { $gt: ["$_amountInclVatCentsSafe", "$_amountPaidCentsSafe"] },
                       ],
                     },
                     {
                       $subtract: ["$_amountInclVatCentsSafe", "$_amountPaidCentsSafe"],
                     },
+                    0,
+                  ],
+                },
+              },
+              draftCount: { $sum: { $cond: [{ $eq: ["$status", "draft"] }, 1, 0] } },
+              draftTotalCents: {
+                $sum: {
+                  $cond: [
+                    { $and: [{ $eq: ["$status", "draft"] }, { $gt: ["$_amountInclVatCentsSafe", 0] }] },
+                    "$_amountInclVatCentsSafe",
                     0,
                   ],
                 },
@@ -1142,6 +1157,8 @@ export async function listExpenses(params: {
           totalTtcCents: toPositiveCents(aggregateRow?.totalTtcCents),
           totalPaidCents: toPositiveCents(aggregateRow?.totalPaidCents),
           totalRemainingCents: toPositiveCents(aggregateRow?.totalRemainingCents),
+          draftCount: aggregateRow?.draftCount ?? 0,
+          draftTotalCents: toPositiveCents(aggregateRow?.draftTotalCents),
         }
       : undefined,
   };
@@ -1207,10 +1224,13 @@ export async function getExpenseById(params: {
     paymentLines: payments,
   });
 
+  const ocrWarnings = expense.status === "draft" ? ((await expenseOcrWarnings(params.companyId, [expense])).get(String(expense._id)) ?? []) : [];
+
   return {
     success: true as const,
     expense: {
       ...expense,
+      ocrWarnings,
       amountPaidCents: paymentSummary.amountPaidCents,
       paymentStatus: paymentSummary.paymentStatus,
       paymentMethod: paymentSummary.paymentMethod,
@@ -1270,6 +1290,7 @@ export async function updateExpense(params: {
 
   const {
     confirmPaidFinancialChange,
+    confirmOcrWarnings,
     ...payloadWithoutFinancialConfirmation
   } = params.payload;
 
@@ -1403,6 +1424,20 @@ export async function updateExpense(params: {
     };
   }
 
+  // Client report 27 Dec 2026 BUG-08: a scanned document that does not look like this supplier's invoice is validated
+  // only with an explicit confirmation, whatever screen the request comes from.
+  const ocrWarnings = isDraftActivation
+    ? ((await expenseOcrWarnings(params.companyId, [{ ...existing, _id: params.expenseId, supplierId: nextData.supplierId === undefined ? existing.supplierId : nextData.supplierId, amountExclVatCents }])).get(params.expenseId) ?? [])
+    : [];
+  if (ocrWarnings.length > 0 && confirmOcrWarnings !== true) {
+    return {
+      success: false as const,
+      code: "ocr_warnings" as const,
+      message: createI18nKey("purchasing.ocrWarnings.confirmRequired"),
+      warnings: ocrWarnings,
+    };
+  }
+
   let effectivePaymentSummary = paymentSummary;
   let activationPaymentLineId: string | null = null;
 
@@ -1518,6 +1553,19 @@ export async function updateExpense(params: {
     source: "api",
     ipAddress: params.ipAddress,
   });
+  if (ocrWarnings.length > 0) {
+    await recordAuditLog({
+      entityType: "expense",
+      entityId: params.expenseId,
+      companyId: params.companyId,
+      action: "updated",
+      fieldName: "ocrWarningsConfirmed",
+      newValue: ocrWarnings.map((warning) => warning.code),
+      performedBy: params.updatedBy,
+      source: "api",
+      ipAddress: params.ipAddress,
+    });
+  }
 
   await syncAttachmentDisplayNames({
     companyId: params.companyId,
@@ -1556,6 +1604,8 @@ export async function archiveExpense(params: {
     params.access
   );
 
+  // BUG-08: a draft archived then restored comes back as a draft (it was never validated).
+  const wasDraft = Boolean(await Expense.exists({ ...scopedQuery, status: "draft" }));
   const updated = await Expense.findOneAndUpdate(
     scopedQuery,
     {
@@ -1563,6 +1613,7 @@ export async function archiveExpense(params: {
         status: "archived",
         archivedAt: new Date(),
         updatedBy: params.updatedBy,
+        ...(wasDraft ? { archivedFromDraft: true } : {}),
       },
     },
     { returnDocument: "after" }
@@ -2346,12 +2397,14 @@ export async function restoreArchivedExpense(params: {
     params.access
   );
 
+  const restoredStatus = (await Expense.exists({ ...scopedQuery, archivedFromDraft: true })) ? "draft" : "active";
   const restored = await Expense.findOneAndUpdate(
     scopedQuery,
     {
       $set: {
-        status: "active",
+        status: restoredStatus,
         archivedAt: null,
+        archivedFromDraft: false,
         updatedBy: params.updatedBy,
       },
     },
@@ -2369,7 +2422,7 @@ export async function restoreArchivedExpense(params: {
     action: "status_changed",
     fieldName: "status",
     oldValue: "archived",
-    newValue: "active",
+    newValue: restoredStatus,
     performedBy: params.updatedBy,
     source: "api",
     ipAddress: params.ipAddress,

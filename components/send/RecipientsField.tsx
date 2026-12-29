@@ -6,18 +6,51 @@
  * - « Cc » (unlimited chips) — contact search + free typing / pasting several addresses.
  * - Format checked, duplicates refused (also between À and Cc), suggestions from the document (client, "Facturer à",
  *   tender sender and recipients, project contacts, last send) one click away.
+ *
+ * Client report 27 Dec 2026 (one click must send): an address typed but not confirmed became a chip 150 ms after the
+ * field lost the focus. The first click on « Envoyer » therefore either ran without that address, or was lost because
+ * the new chip moved the button under the pointer. Now nothing changes until the pointer is released, and the send
+ * button takes the typed text itself with `ref.current.flush()`.
  */
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 import { PlusIcon, UserRoundIcon, XIcon } from 'lucide-react';
 
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useLocale } from '@/components/providers/locale-provider';
 import { translate } from '@/lib/i18n/messages';
-import { isEmailAddress, normalizeEmail, splitEmails, type RecipientSuggestion, type SendRecipients } from '@/lib/send/recipients';
+import { isEmailAddress, mergeTypedRecipients, normalizeEmail, splitEmails, type RecipientSuggestion, type SendRecipients } from '@/lib/send/recipients';
 import { cn } from '@/lib/utils';
 
 type ContactHit = { email: string; name: string };
+
+/** `flush()`: confirms the typed text now. The recipients to send to, or the message to show when an address is wrong. */
+export type RecipientsFieldHandle = { flush: () => { ok: true; value: SendRecipients } | { ok: false; message: string } };
+
+/**
+ * Runs `action` once the press that took the focus away is finished (button released and its click handled), so that
+ * nothing moves under the pointer. Focus moved with the keyboard: runs at once.
+ * Only for a window that calls `flush()`: without it, the click must already find the address in `value`.
+ */
+let pointerIsDown = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', () => { pointerIsDown = true; }, true);
+  for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, () => { pointerIsDown = false; }, true);
+}
+function afterPress(action: () => void) {
+  if (!pointerIsDown) {
+    window.setTimeout(action, 0);
+    return;
+  }
+  const done = () => {
+    window.removeEventListener('pointerup', done, true);
+    window.removeEventListener('pointercancel', done, true);
+    // The click follows the release: wait for it.
+    window.setTimeout(action, 50);
+  };
+  window.addEventListener('pointerup', done, true);
+  window.addEventListener('pointercancel', done, true);
+}
 
 function useContactSearch(query: string): ContactHit[] {
   const [hits, setHits] = useState<ContactHit[]>([]);
@@ -52,6 +85,8 @@ function AddressInput({
   value,
   onChange,
   onCommit,
+  onLeave,
+  waitForPress,
   placeholder,
   disabled,
   testId,
@@ -61,6 +96,9 @@ function AddressInput({
   value: string;
   onChange: (value: string) => void;
   onCommit: (emails: string[]) => void;
+  /** The field lost the focus: the typed text is confirmed (after the press that took the focus). */
+  onLeave: () => void;
+  waitForPress: boolean;
   placeholder: string;
   disabled?: boolean;
   testId?: string;
@@ -69,8 +107,6 @@ function AddressInput({
   const { locale } = useLocale();
   const [open, setOpen] = useState(false);
   const hits = useContactSearch(open ? value : '').filter((hit) => !exclude.includes(hit.email));
-  const blurTimer = useRef<number | null>(null);
-
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'Enter' || event.key === ',' || event.key === ';') {
       if (!value.trim()) {
@@ -103,10 +139,12 @@ function AddressInput({
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
         onBlur={() => {
-          blurTimer.current = window.setTimeout(() => {
+          const leave = () => {
             setOpen(false);
-            if (value.trim()) onCommit(splitEmails(value));
-          }, 150);
+            onLeave();
+          };
+          if (waitForPress) afterPress(leave);
+          else leave();
         }}
         onPaste={(event) => {
           const pasted = event.clipboardData.getData('text');
@@ -131,7 +169,6 @@ function AddressInput({
                   className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => {
-                    if (blurTimer.current) window.clearTimeout(blurTimer.current);
                     onCommit([hit.email]);
                     setOpen(false);
                   }}
@@ -174,6 +211,7 @@ export function RecipientsField({
   canSign = false,
   disabled,
   testId = 'send-recipients',
+  ref,
 }: {
   value: SendRecipients;
   onChange: (next: SendRecipients) => void;
@@ -182,6 +220,7 @@ export function RecipientsField({
   canSign?: boolean;
   disabled?: boolean;
   testId?: string;
+  ref?: Ref<RecipientsFieldHandle>;
 }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `sendDialog.${key}`, vars);
@@ -191,52 +230,45 @@ export function RecipientsField({
   const [error, setError] = useState<{ field: 'to' | 'cc'; message: string } | null>(null);
   const used = useMemo(() => [value.to, ...value.cc].filter(Boolean), [value]);
 
-  function commitTo(emails: string[]) {
-    const [first, ...rest] = emails;
-    if (!first) return;
-    if (!isEmailAddress(first)) {
-      setToText(first);
-      setError({ field: 'to', message: t('errors.invalid', { email: first }) });
-      return;
-    }
-    const email = normalizeEmail(first);
-    // The new main recipient leaves the copies (no duplicate); extra pasted addresses go to Cc.
-    const cc = [...value.cc.filter((entry) => entry !== email)];
-    const invalid: string[] = [];
-    for (const extra of rest) {
-      if (!isEmailAddress(extra)) invalid.push(extra);
-      else if (extra !== email && !cc.includes(extra)) cc.push(extra);
-    }
-    onChange({ to: email, cc });
-    setToText('');
-    setError(invalid.length ? { field: 'cc', message: t('errors.invalid', { email: invalid.join(', ') }) } : null);
+  // The latest text, for the confirmations that run outside a render (send click, end of a press).
+  const typed = useRef({ value, toText, ccText });
+  useEffect(() => {
+    typed.current = { value, toText, ccText };
+  });
+
+  /** `keep`: the text of the other field, left as it is. */
+  function confirmTyped(input: { value: SendRecipients; toText: string; ccText: string }, keep: { toText?: string; ccText?: string } = {}) {
+    const merged = mergeTypedRecipients(input);
+    const result = { ...merged, toText: merged.toText || keep.toText || '', ccText: merged.ccText || keep.ccText || '' };
+    typed.current = { value: result.value, toText: result.toText, ccText: result.ccText };
+    if (result.value !== input.value) onChange(result.value);
+    setToText(result.toText);
+    setCcText(result.ccText);
+    const message = result.error ? translate(locale, result.error.messageKey, { email: result.error.email }) : null;
+    setError(result.error && message ? { field: result.error.field, message } : null);
+    return { value: result.value, message };
   }
 
-  function commitCc(emails: string[]) {
-    const cc = [...value.cc];
-    const invalid: string[] = [];
-    const duplicates: string[] = [];
-    for (const raw of emails) {
-      const email = normalizeEmail(raw);
-      if (!email) continue;
-      if (!isEmailAddress(email)) invalid.push(email);
-      else if (email === value.to || cc.includes(email)) duplicates.push(email);
-      else cc.push(email);
-    }
-    if (cc.length !== value.cc.length) onChange({ ...value, cc });
-    setCcText(invalid.join(', '));
-    setError(
-      invalid.length
-        ? { field: 'cc', message: t('errors.invalid', { email: invalid.join(', ') }) }
-        : duplicates.length
-          ? { field: 'cc', message: t('errors.duplicate', { email: duplicates.join(', ') }) }
-          : null,
-    );
+  function leaveField() {
+    const current = typed.current;
+    if (current.toText.trim() || current.ccText.trim()) confirmTyped(current);
   }
+
+  const commitTo = (emails: string[]) => confirmTyped({ value, toText: emails.join(' '), ccText: '' }, { ccText });
+  const commitCc = (emails: string[]) => confirmTyped({ value, toText: '', ccText: emails.join(' ') }, { toText });
+
+  useImperativeHandle(ref, () => ({
+    flush() {
+      const current = typed.current;
+      if (!current.toText.trim() && !current.ccText.trim()) return { ok: true, value: current.value };
+      const { value: next, message } = confirmTyped(current);
+      return message ? { ok: false, message } : { ok: true, value: next };
+    },
+  }));
 
   const unused = suggestions.filter((entry) => !used.includes(entry.email));
   const fieldClass = cn(
-    'flex min-h-11 flex-wrap items-center gap-1.5 rounded-md border bg-background px-2 py-1 focus-within:ring-2 focus-within:ring-ring',
+    'flex min-h-11 flex-wrap items-center gap-1.5 rounded-md border bg-background px-2 py-1 focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring',
   );
 
   return (
@@ -244,7 +276,9 @@ export function RecipientsField({
       <div className="space-y-1.5">
         <Label htmlFor={`${baseId}-to`}>{t('to')}</Label>
         <div className={cn(fieldClass, error?.field === 'to' && 'border-destructive')}>
-          {value.to ? (
+          {/* The addresses proposed for the document may arrive while someone types: the typed one stays on screen, because
+              it is the one that will be used. A window never shows an address and sends to another. */}
+          {value.to && !toText.trim() ? (
             <ul className="flex flex-wrap gap-1.5" aria-label={t('to')}>
               <Chip email={value.to} disabled={disabled} onRemove={() => onChange({ ...value, to: '' })} testId={`${testId}-to-chip`} />
             </ul>
@@ -257,6 +291,8 @@ export function RecipientsField({
                 setError(null);
               }}
               onCommit={commitTo}
+              onLeave={leaveField}
+              waitForPress={ref != null}
               placeholder={t('searchPlaceholder')}
               disabled={disabled}
               exclude={used}
@@ -285,6 +321,8 @@ export function RecipientsField({
               setError(null);
             }}
             onCommit={commitCc}
+            onLeave={leaveField}
+              waitForPress={ref != null}
             placeholder={t('searchPlaceholder')}
             disabled={disabled}
             exclude={used}

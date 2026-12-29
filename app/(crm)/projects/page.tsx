@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { MoneyOrHidden } from '@/components/business/MoneyOrHidden';
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
 import { UserAvatarStack } from '@/components/business/UserAvatarStack';
+import { RecordPicker } from '@/components/contacts/RecordPicker';
 import CrmShell from '@/components/crm-shell';
 import { CustomFieldsFilterBar } from '@/components/custom-fields/CustomFieldsFilterBar';
 import { CustomFieldCardValues, CustomFieldCells, CustomFieldHeads, useCustomFieldColumns } from '@/components/custom-fields/customFieldColumns';
@@ -32,7 +33,6 @@ import { useAuthMe } from '@/hooks/useAuthMe';
 import { replaceQueryParam } from '@/hooks/business-query';
 import { useTermFor } from '@/hooks/useTerm';
 import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
-import { useClients } from '@/hooks/useClients';
 import { useCompanyUsers } from '@/hooks/useCompanyUsers';
 import { useCustomFieldFilters, WORKFLOW_STEP_FILTER } from '@/hooks/useCustomFieldFilters';
 import { SIDE_STATES, useProjectPath, type ProjectPath } from '@/hooks/useProjectPath';
@@ -56,7 +56,7 @@ const EMPTY_FILTERS: Filters = { statuses: [], clientId: '', supervisorId: '', m
 function FilterFields({
   filters,
   onChange,
-  clients,
+  canViewClients,
   users,
   path,
   step,
@@ -68,7 +68,7 @@ function FilterFields({
   path: ProjectPath | null;
   step: string | null;
   onStep: (step: string | null) => void;
-  clients: Array<{ _id: string; fullName: string }> | null;
+  canViewClients: boolean;
   users: Array<{ _id: string; name: string }> | null;
 }) {
   const { locale } = useLocale();
@@ -117,17 +117,10 @@ function FilterFields({
         </div>
       </fieldset>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {clients ? (
+        {canViewClients ? (
           <div className="space-y-1">
             <Label htmlFor="project-filter-client" className="text-xs">{t('client')}</Label>
-            <select id="project-filter-client" className={selectClass} value={filters.clientId} onChange={(event) => onChange({ ...filters, clientId: event.target.value })}>
-              <option value="">{t('allClients')}</option>
-              {clients.map((client) => (
-                <option key={client._id} value={client._id}>
-                  {client.fullName}
-                </option>
-              ))}
-            </select>
+            <RecordPicker source="client" id="project-filter-client" value={filters.clientId} onChange={(clientId) => onChange({ ...filters, clientId })} noneLabel={t('allClients')} testId="project-filter-client" />
           </div>
         ) : null}
         {users ? (
@@ -215,7 +208,6 @@ export default function ProjectsPage() {
   const [sort, setSort] = useState<{ by: SortField; order: 'asc' | 'desc' }>({ by: 'updatedAt', order: 'desc' });
   // Client report B8: dropping a project on the final step (Clôturé) asks first.
   const [closing, setClosing] = useState<{ project: ProjectListItem; to: string } | null>(null);
-  const { clients } = useClients();
   const { users } = useCompanyUsers(!authLoading && canView);
 
   useEffect(() => {
@@ -341,7 +333,7 @@ export default function ProjectsPage() {
     <FilterFields
       filters={filters}
       onChange={setFilters}
-      clients={canViewClients ? clients.map((client) => ({ _id: client._id, fullName: client.fullName })) : null}
+      canViewClients={canViewClients}
       users={users}
       path={path}
       step={cfFilters.filters[WORKFLOW_STEP_FILTER] ?? null}

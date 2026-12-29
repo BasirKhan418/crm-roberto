@@ -6,6 +6,7 @@ import { cache } from "react";
 
 import { getCompanySettingsView } from "@/db/repository/company-settings";
 
+import { defaultNotesText, DOCUMENT_NOTES_FIELD, type DocumentNotesKind } from "./document-notes";
 import {
   ensureBodyHasLink,
   localizedOrNull,
@@ -35,6 +36,12 @@ export async function newQuoteDefaults(params: {
     paymentTerms: params.paymentTerms !== undefined ? params.paymentTerms : localizedOrNull(defaults.paymentTermsText, params.locale),
     validityDays: params.validityDays ?? defaults.quoteValidityDays,
   };
+}
+
+/** Client report 27 Dec 2026: the notes a NEW quote / invoice / credit note starts with (null = none). */
+export async function defaultDocumentNotes(params: { companyId: string; kind: DocumentNotesKind; locale: Locale }): Promise<string | null> {
+  const { documentTexts } = await loadCompanySettingsView(params.companyId);
+  return defaultNotesText(documentTexts[DOCUMENT_NOTES_FIELD[params.kind]], params.locale);
 }
 
 /** Due date of a NEW invoice without one: document date + paymentTermsDays. */

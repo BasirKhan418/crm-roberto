@@ -599,6 +599,7 @@ export async function autoSendRecurringInvoiceToClient({
     locale,
     logoUrl: (companyProfile?.logoUrl as string | null | undefined) ?? null,
     includeOnlinePayment: Boolean(paymentUrl),
+    dueDate: invoice.dueDate ?? null,
   });
 }
 

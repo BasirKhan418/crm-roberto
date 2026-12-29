@@ -643,7 +643,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                     {(supplier.tags?.length ?? 0) > 0 ? (
                       <span className="inline-flex flex-wrap gap-1 align-middle">
                         {(supplier.tags ?? []).map((tag) => (
-                          <span key={`profile-tag-${tag}`} className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${tagBadgeClass(tag)}`}>
+                          <span key={`profile-tag-${tag}`} className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${tagBadgeClass(tag)}`}>
                             {tag === 'important' ? t.tagImportant : tag === 'pending' ? t.tagPending : t.tagPartner}
                           </span>
                         ))}
@@ -921,7 +921,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
           <DeleteInteractionDialog endpoint={`/api/suppliers/${supplierId}/interactions`} interactionId={deletingInteractionId} onClose={() => setDeletingInteractionId(null)} onDeleted={loadDetails} />
         </>
       ) : null}
-      {isUploadOpen ? <DocumentUploadPanel open onOpenChange={setIsUploadOpen} supplierId={supplierId} projects={null} onUploaded={() => reloadOverview()} /> : null}
+      {isUploadOpen ? <DocumentUploadPanel open onOpenChange={setIsUploadOpen} supplierId={supplierId} onUploaded={() => reloadOverview()} /> : null}
     </CrmShell>
   );
 }

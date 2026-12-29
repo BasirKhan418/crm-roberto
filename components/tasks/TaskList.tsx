@@ -95,7 +95,7 @@ function TaskRow({
             <Link
               href={`/projects/${task.project._id}`}
               title={`${task.project.number} · ${task.project.name}`}
-              className="inline-block max-w-64 truncate rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
+              className="inline-block max-w-64 truncate rounded-full border px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground"
             >
               {task.project.name || task.project.number}
             </Link>
@@ -105,7 +105,7 @@ function TaskRow({
       {task.assignee ? (
         <UserAvatarStack people={[task.assignee]} max={1} label={t('assignee')} />
       ) : (
-        <span className="shrink-0 text-[11px] text-muted-foreground">{t('unassigned')}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">{t('unassigned')}</span>
       )}
     </li>
   );

@@ -77,7 +77,7 @@ const truncate = (str: string | null | undefined, n = 60) =>
   str && str.length > n ? `${str.slice(0, n)}...` : str ?? '—';
 
 const typePill = (type: 'product' | 'service') => ({
-  fontSize: '11px',
+  fontSize: '12px',
   fontWeight: 500,
   padding: '2px 8px',
   borderRadius: '10px',

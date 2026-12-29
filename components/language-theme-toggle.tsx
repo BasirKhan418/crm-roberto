@@ -45,7 +45,7 @@ export function LanguageThemeToggle({ className, compactOnMobile = false }: Lang
             size="sm"
             variant="ghost"
             className={cn(
-              "text-[11px] font-semibold uppercase tracking-wide text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800",
+              "text-xs font-semibold uppercase tracking-wide text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800",
               compactOnMobile
                 ? "h-10 min-w-10 gap-1 rounded-full border border-slate-200/80 bg-white/85 px-2 text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950/80 dark:text-slate-200 dark:hover:bg-slate-900 sm:h-11 sm:min-w-11 sm:gap-1.5 sm:px-3"
                 : "h-8 gap-1.5 px-2.5"
@@ -76,7 +76,7 @@ export function LanguageThemeToggle({ className, compactOnMobile = false }: Lang
                 className="gap-2"
                 data-testid={`language-option-${language.code}`}
               >
-                <span className="w-6 text-[11px] font-semibold text-muted-foreground">{language.short}</span>
+                <span className="w-6 text-xs font-semibold text-muted-foreground">{language.short}</span>
                 <span className="flex-1">{language.name}</span>
                 {selected ? <CheckIcon className="h-4 w-4 text-primary" aria-hidden /> : null}
               </DropdownMenuItem>

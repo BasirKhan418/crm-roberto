@@ -151,17 +151,17 @@ export function BlockCard({
     >
       <span className="flex min-w-0 items-center gap-1">
         <strong className="truncate text-[12px] font-semibold">{texts.heading}</strong>
-        {compact && !bare ? <span className="ml-auto shrink-0 text-[10px] opacity-80">{texts.hours}</span> : null}
+        {compact && !bare ? <span className="ml-auto shrink-0 text-xs opacity-80">{texts.hours}</span> : null}
         {block.conflict ? (
           // Compact cards keep the name readable: the badge is the icon alone (the word stays in the label and tooltip).
-          <span className={cn('inline-flex shrink-0 items-center gap-0.5 rounded bg-red-600 px-1 text-[10px] font-semibold text-white', !compact && 'ml-auto')}>
+          <span className={cn('inline-flex shrink-0 items-center gap-0.5 rounded bg-red-600 px-1 text-xs font-semibold text-white', !compact && 'ml-auto')}>
             <AlertTriangleIcon className="size-3" aria-hidden />
             {compact ? <span className="sr-only">{translate(context.locale, 'planner.cells.conflict')}</span> : translate(context.locale, 'planner.cells.conflict')}
           </span>
         ) : null}
       </span>
-      {!compact && texts.line ? <span className="truncate text-[11px] opacity-90">{texts.line}</span> : null}
-      {!compact && texts.meta ? <span className={cn('truncate text-[10.5px] opacity-80', context.workshop && 'font-semibold')}>{texts.meta}</span> : null}
+      {!compact && texts.line ? <span className="truncate text-xs opacity-90">{texts.line}</span> : null}
+      {!compact && texts.meta ? <span className={cn('truncate text-xs opacity-80', context.workshop && 'font-semibold')}>{texts.meta}</span> : null}
       {/* The name read aloud starts with the visible text (WCAG 2.5.3); what a compact card hides follows it. */}
       {compact && (texts.line || texts.meta) ? <span className="sr-only">{`, ${[texts.line, texts.meta].filter(Boolean).join(', ')}`}</span> : null}
     </button>

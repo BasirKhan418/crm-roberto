@@ -68,7 +68,7 @@ test.describe("tender xlsx → quote → signature → project (administrator)",
       await expect(page).toHaveURL(new RegExp(`/tenders/${tenderId}/review$`));
 
       // ── review: exact order and numbering, one quantity edited ──────────
-      await expect(page.getByTestId("review-status")).toHaveText("To check", { timeout: 60_000 });
+      await expect(page.getByTestId("review-status")).toHaveText(/^(To check( \(\d+\))?|Lines checked)$/, { timeout: 60_000 });
       const rows = page.locator('[role="row"][data-row-id]');
       await expect(rows.first()).toBeVisible();
       for (let index = 0; index < 6; index += 1) {

@@ -32,8 +32,8 @@ test.describe("tenders list (administrator)", () => {
     await expect(page.locator("main main").getByRole("heading", { level: 1, name: "Tenders" })).toBeVisible();
     const row = page.getByTestId(`tender-row-${alpha.tenders.review}`);
     await expect(row).toContainText("Seed DPGF");
-    await expect(page.getByTestId(`tender-status-${alpha.tenders.review}`)).toHaveText("To check");
-    await expect(row.getByRole("link", { name: "Answer the tender" })).toHaveAttribute("href", new RegExp(`^/tenders/${alpha.tenders.review}/`));
+    await expect(page.getByTestId(`tender-status-${alpha.tenders.review}`)).toHaveText(/^(To check( \(\d+\))?|Lines checked)$/);
+    await expect(row.getByRole("link", { name: "Price the tender" })).toHaveAttribute("href", new RegExp(`^/tenders/${alpha.tenders.review}/`));
 
     await page.getByTestId("tender-search").fill(`no-such-tender-${randomUUID()}`);
     await expect(page.getByText("No tender matches these filters.")).toBeVisible();
@@ -69,10 +69,10 @@ test.describe("tenders list (administrator)", () => {
       await expect(page).toHaveURL(new RegExp(`/tenders/${tenderId}/review$`));
       // Let the review page finish loading: WebKit aborts its in-flight /api/me on navigation, and the page guard
       // then redirects (same guard as every CRM page), which would interrupt the next goto.
-      await expect(page.getByTestId("review-status")).toHaveText("To check");
+      await expect(page.getByTestId("review-status")).toHaveText(/^(To check( \(\d+\))?|Lines checked)$/);
       await page.goto("/tenders");
       await page.getByTestId("tender-search").fill(title);
-      await expect(page.getByTestId(`tender-status-${tenderId}`)).toHaveText("To check");
+      await expect(page.getByTestId(`tender-status-${tenderId}`)).toHaveText(/^(To check( \(\d+\))?|Lines checked)$/);
     } finally {
       expect((await page.request.delete(`/api/tenders/${tenderId}`)).status()).toBe(200);
     }

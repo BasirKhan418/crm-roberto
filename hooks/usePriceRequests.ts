@@ -43,7 +43,7 @@ export type PriceRequestItem = {
   neededBy: string | null;
   subject: string | null;
   message: string | null;
-  items: Array<{ _id: string; materialId: string | null; supplierItemId: string | null; description: string; quantity: number; unit: string }>;
+  items: Array<{ _id: string; materialId: string | null; supplierItemId: string | null; fromCatalogue: boolean; description: string; quantity: number; unit: string }>;
   suppliers: PriceRequestSupplier[];
   answered: number;
   createdBy: { _id: string; name: string } | null;

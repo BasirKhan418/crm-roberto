@@ -45,6 +45,8 @@ interface SendInvoiceParams extends BaseSendParams {
   attachmentName?: string | null;
   paymentUrl?: string | null;
   amount: string;
+  /** Client report 27 Dec 2026: shown under the amount due. Absent when nothing is due (paid copy, credit note). */
+  dueDate?: Date | string | null;
   includeOnlinePayment?: boolean;
   locale?: TranslationLocale;
   subject?: string;
@@ -850,6 +852,7 @@ export async function sendInvoice({
   logoUrl = null,
   pixelUrls,
   attachmentName = null,
+  dueDate = null,
 }: SendInvoiceParams) {
   const displayInvoiceNumber = formatInvoiceDisplayNumber(locale, invoiceNumber);
   const pdfFileName = attachmentName?.trim() || `${displayInvoiceNumber}.pdf`;
@@ -863,8 +866,10 @@ export async function sendInvoice({
         includeOnlinePayment ? 'email.sendInvoice.messageBody' : 'email.sendInvoice.messageBodyNoPayment'
       );
 
+  const dueDateText = dueDate ? new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB').format(new Date(dueDate)) : null;
   const invoiceDetails = [
     { label: translate(locale, 'email.sendInvoice.amountDue'), value: amount },
+    ...(dueDateText ? [{ label: translate(locale, 'email.sendInvoice.dueDate'), value: dueDateText }] : []),
     ...(includeOnlinePayment
       ? [{ label: translate(locale, 'email.sendInvoice.payment'), value: translate(locale, 'email.sendInvoice.onlineCheckout') }]
       : []),
@@ -875,6 +880,7 @@ export async function sendInvoice({
     '',
     translate(locale, 'email.sendInvoice.documentLabel') + ` ${displayInvoiceNumber}`,
     `${translate(locale, 'email.sendInvoice.amountDue')}: ${amount}`,
+    ...(dueDateText ? [`${translate(locale, 'email.sendInvoice.dueDate')}: ${dueDateText}`] : []),
   ];
 
   if (includeOnlinePayment && paymentUrl) {

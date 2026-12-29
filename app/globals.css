@@ -64,12 +64,12 @@
   --secondary: oklch(0.97 0.003 247);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0.003 247);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: oklch(0.47 0 0);
   --accent: oklch(0.97 0.003 247);
   --accent-foreground: oklch(0.145 0.072 258);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
+  --destructive: oklch(0.505 0.213 27.518);
+  --border: oklch(0.89 0 0);
+  --input: oklch(0.8 0 0);
   --ring: oklch(0.145 0.072 258);
   --chart-1: oklch(0.145 0.072 258);
   --chart-2: oklch(0.7 0.17 162);
@@ -91,8 +91,8 @@
   --color-background-danger: oklch(0.95 0.03 25);
   --color-text-info: oklch(0.35 0.1 255);
   --color-text-secondary: oklch(0.5 0 0);
-  --color-text-success: oklch(0.45 0.13 155);
-  --color-text-danger: oklch(0.577 0.245 27.325);
+  --color-text-success: oklch(0.42 0.12 155);
+  --color-text-danger: oklch(0.505 0.213 27.518);
 }
 
 .dark {
@@ -162,6 +162,10 @@
   }
   p {
     font-family: var(--font-roboto), sans-serif;
+  }
+  /* A hint that is longer than its field ends with « … » instead of being cut in the middle of a letter. */
+  input:placeholder-shown {
+    text-overflow: ellipsis;
   }
 }
 

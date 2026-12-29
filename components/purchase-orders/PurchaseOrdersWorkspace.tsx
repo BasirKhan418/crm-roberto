@@ -3,12 +3,14 @@
 import Link from 'next/link';
 import { useState } from 'react';
 
-import { PlusIcon, ScaleIcon } from 'lucide-react';
+import { PackageCheckIcon, PlusIcon, ScaleIcon } from 'lucide-react';
 
 import { MoneyOrHidden } from '@/components/business/MoneyOrHidden';
 import { SupplierCombobox } from '@/components/materials/pickers';
 import { NewPurchaseOrderDialog } from '@/components/purchase-orders/NewPurchaseOrderDialog';
 import { PoRiskBadges, PoStatusBadge } from '@/components/purchase-orders/po-badges';
+import { AwaitingDeliveries } from '@/components/purchasing/AwaitingDeliveries';
+import { GoodsReceiptDialog } from '@/components/purchasing/GoodsReceiptDialog';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import EmptyState from '@/components/ui/EmptyState';
@@ -17,7 +19,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { usePurchaseOrders, type PurchaseOrderItem } from '@/hooks/usePurchaseOrders';
+import { usePurchaseOrders, useRefreshPurchaseOrders, type PurchaseOrderItem } from '@/hooks/usePurchaseOrders';
 import { formatDay } from '@/lib/business-center/format';
 import { translate } from '@/lib/i18n/messages';
 import { PURCHASE_ORDER_STATUSES, type PurchaseOrderStatus } from '@/lib/materials/constants';
@@ -42,6 +44,16 @@ export function PurchaseOrdersWorkspace({ access, canPickSupplier, initialStatus
   const [sort, setSort] = useState<Sort>('created');
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
+  // Client report 27 Dec 2026 UX-22: « Réceptionner » directly on an order awaiting delivery.
+  const [receiving, setReceiving] = useState<PurchaseOrderItem | null>(null);
+  const refreshAll = useRefreshPurchaseOrders();
+  const receivable = (order: PurchaseOrderItem) => access.canEdit && (order.status === 'sent' || order.status === 'partially_received');
+  const receiveButton = (order: PurchaseOrderItem, className: string) => (
+    <Button type="button" variant="outline" size="sm" className={className} onClick={() => setReceiving(order)} data-testid={`po-row-receive-${order._id}`}>
+      <PackageCheckIcon className="size-4" aria-hidden />
+      {translate(locale, 'purchasing.goodsReceipt.receiveOrder')}
+    </Button>
+  );
   const { orders, pagination, isLoading, error, mutate } = usePurchaseOrders({ status, supplierId: supplier?.id ?? '', page, limit: PAGE_SIZE });
   const sorted: PurchaseOrderItem[] = sort === 'created' ? orders : sortByExpectedDate(orders, sort === 'expected_asc' ? 'asc' : 'desc');
   const showTotals = orders.some((order) => typeof order.totalExclTax === 'number');
@@ -88,6 +100,8 @@ export function PurchaseOrdersWorkspace({ access, canPickSupplier, initialStatus
           ) : null}
         </div>
       </div>
+
+      {status || supplier || page > 1 ? null : <AwaitingDeliveries />}
 
       <div className="space-y-3">
         <div role="group" aria-label={t('statusFilter')} className="flex flex-wrap gap-2">
@@ -144,7 +158,7 @@ export function PurchaseOrdersWorkspace({ access, canPickSupplier, initialStatus
                   <div className="flex items-start justify-between gap-2">
                     <Link href={`/purchase-orders/${order._id}`} className="min-w-0 hover:text-primary">
                       <p className="truncate text-sm font-semibold">{order.number}</p>
-                      <p className="truncate text-xs text-muted-foreground">{order.supplier?.name ?? '–'}</p>
+                      <p className="text-xs break-words text-muted-foreground">{order.supplier?.name ?? '–'}</p>
                     </Link>
                     <PoStatusBadge locale={locale} status={order.status} testId={`po-status-${order._id}`} />
                   </div>
@@ -156,7 +170,7 @@ export function PurchaseOrdersWorkspace({ access, canPickSupplier, initialStatus
                     {order.project ? (
                       <div className="flex justify-between gap-2">
                         <dt className="text-muted-foreground">{t('project')}</dt>
-                        <dd className="truncate">{`${order.project.number} ${order.project.name}`.trim()}</dd>
+                        <dd className="break-words">{`${order.project.number} ${order.project.name}`.trim()}</dd>
                       </div>
                     ) : null}
                     {typeof order.totalInclTax === 'number' ? (
@@ -169,6 +183,7 @@ export function PurchaseOrdersWorkspace({ access, canPickSupplier, initialStatus
                     ) : null}
                   </dl>
                   <PoRiskBadges locale={locale} flags={order.riskFlags} testIdPrefix={`po-risk-${order._id}`} />
+                  {receivable(order) ? receiveButton(order, 'min-h-11 w-full') : null}
                   <Button asChild variant="outline" size="sm" className="min-h-11 w-full">
                     <Link href={`/purchase-orders/${order._id}`}>{t('open')}</Link>
                   </Button>
@@ -198,10 +213,11 @@ export function PurchaseOrdersWorkspace({ access, canPickSupplier, initialStatus
                         </Link>
                         <span className="block text-xs text-muted-foreground">{t('linesCount', { count: order.lines.length })}</span>
                       </TableCell>
-                      <TableCell className="max-w-48 truncate">{order.supplier?.name ?? '–'}</TableCell>
-                      <TableCell className="max-w-48 truncate text-xs">{order.project ? `${order.project.number} ${order.project.name}`.trim() : '–'}</TableCell>
+                      <TableCell className="max-w-48 break-words whitespace-normal">{order.supplier?.name ?? '–'}</TableCell>
+                      <TableCell className="max-w-48 text-xs break-words whitespace-normal">{order.project ? `${order.project.number} ${order.project.name}`.trim() : '–'}</TableCell>
                       <TableCell>
                         <PoStatusBadge locale={locale} status={order.status} testId={`po-status-${order._id}`} />
+                        {receivable(order) ? receiveButton(order, 'mt-1 flex') : null}
                       </TableCell>
                       <TableCell className="text-xs whitespace-nowrap">{order.expectedDeliveryDate ? formatDay(locale, order.expectedDeliveryDate) : '–'}</TableCell>
                       <TableCell>
@@ -236,6 +252,7 @@ export function PurchaseOrdersWorkspace({ access, canPickSupplier, initialStatus
         </>
       )}
       {creating ? <NewPurchaseOrderDialog onOpenChange={setCreating} /> : null}
+      {receiving ? <GoodsReceiptDialog open onOpenChange={(open) => (open ? undefined : setReceiving(null))} projectId={receiving.projectId} orderId={receiving._id} onDone={() => void refreshAll()} /> : null}
     </div>
   );
 }

@@ -11,7 +11,7 @@ const STYLES: Record<string, string> = {
 /** Fleet & equipment status, always as text (never colour alone). */
 export function FleetStatusBadge({ status, locale }: { status: string; locale: 'en' | 'fr' }) {
   return (
-    <span className={cn('inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap', STYLES[status] ?? STYLES.available)} data-testid="fleet-status-badge">
+    <span className={cn('inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap', STYLES[status] ?? STYLES.available)} data-testid="fleet-status-badge">
       {translate(locale, `fleet.statuses.${status}`)}
     </span>
   );

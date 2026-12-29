@@ -89,6 +89,12 @@ export function requirementActionsFor(
   return actions;
 }
 
+/** UX-22: who may record a delivery (mirror of lib/purchasing/receipt-access.ts): the office, or field staff on their sites. */
+export function canReceiveGoodsUi(user: UiUser | null | undefined): boolean {
+  if (user?.featureFlags?.construction !== true) return false;
+  return can(user, "purchaseOrders", "edit") || (isFieldStaff(user?.role) && can(user, "materials", "view"));
+}
+
 export type PurchaseOrdersUiAccess = {
   canView: boolean;
   canCreate: boolean;

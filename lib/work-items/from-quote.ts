@@ -76,7 +76,7 @@ export function netUnitPrice(amountExcludingTax: number, quantity: number, unitP
 /**
  * Client report 17 Dec 2026 B3/B4: a quote with an overall discount gives work items at the NET price, so the project
  * contract equals the quote's total excl. VAT after the discount. The discount is spread over the articles to the cent
- * exactly as the quote prints it (applyGlobalDiscountToLines). Mutates the drafts; 0 % changes nothing.
+ * (applyGlobalDiscountToLines). Mutates the drafts; 0 % changes nothing.
  */
 export function applyGlobalDiscountToWorkItems<Id>(drafts: WorkItemDraft<Id>[], globalDiscountPercent: number | null | undefined): void {
   const percent = typeof globalDiscountPercent === "number" && Number.isFinite(globalDiscountPercent) ? Math.min(100, Math.max(0, globalDiscountPercent)) : 0;

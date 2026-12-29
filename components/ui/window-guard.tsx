@@ -8,7 +8,8 @@
  *
  * What counts as a change is read from the content itself: fields whose value differs from what it was when the person
  * reached them, checkboxes, switches, selects, a chosen file, a drawing. A value typed then put back is no change.
- * Search boxes never count (`type="search"`, an open suggestion list, or `data-guard-ignore`).
+ * Search boxes never count (`type="search"`, an open suggestion list, or `data-guard-ignore`); a searchable selector
+ * counts by the record it holds (`data-guard-value`, SearchCombobox).
  *
  * `guard` on the window:
  *   - omitted / true: automatic;
@@ -57,6 +58,8 @@ function createTracker(): Tracker {
   const edited = new Map<Field, string>();
   const toggles = new Map<Element, string>();
   const selects = new Map<Element, string>();
+  /** Searchable selectors: the record they held when the person reached them. */
+  const records = new Map<Element, string>();
   /** Fields that were in the window when its save button was pressed: once gone, they were saved. */
   const submitted = new Set<Field>();
   let touched = false;
@@ -66,6 +69,7 @@ function createTracker(): Tracker {
     edited.clear();
     toggles.clear();
     selects.clear();
+    records.clear();
     submitted.clear();
     touched = false;
   }
@@ -102,7 +106,10 @@ function createTracker(): Tracker {
     };
     const press = (event: Event) => {
       const target = event.target as Element | null;
-      if (!event.isTrusted || !target || target.closest('[data-guard-ignore]')) return;
+      if (!event.isTrusted || !target) return;
+      const record = target.closest('[data-guard-value]');
+      if (record && next.contains(record) && !record.closest('[data-guard-ignore]') && !records.has(record)) records.set(record, record.getAttribute('data-guard-value') ?? '');
+      if (target.closest('[data-guard-ignore]')) return;
       const toggle = target.closest(TOGGLES);
       if (toggle && next.contains(toggle) && !toggles.has(toggle)) toggles.set(toggle, toggleState(toggle));
       const select = target.closest('[data-slot="select-trigger"]');
@@ -144,6 +151,7 @@ function createTracker(): Tracker {
     }
     for (const [toggle, state] of toggles) if (toggle.isConnected && toggleState(toggle) !== state) return true;
     for (const [select, text] of selects) if (select.isConnected && (select.textContent ?? '') !== text) return true;
+    for (const [record, id] of records) if (record.isConnected && (record.getAttribute('data-guard-value') ?? '') !== id) return true;
     return false;
   }
 
@@ -168,12 +176,13 @@ function saveButtonOf(node: HTMLElement): HTMLButtonElement | null {
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
 /** Clicks the window's own save button and waits until it closed (true) or showed why it could not (false). */
-async function saveWindow(node: HTMLElement, isOpen: () => boolean): Promise<boolean> {
+async function saveWindow(node: HTMLElement, isOpen: () => boolean, onInvalid: (form: HTMLFormElement) => void): Promise<boolean> {
   const button = saveButtonOf(node);
   if (!button || button.disabled) return false;
   const form = button.form;
   if (form && !form.noValidate && !form.checkValidity()) {
-    form.reportValidity();
+    // The browser points at the field once the person is back on the window (it cannot be seen behind the question).
+    onInvalid(form);
     return false;
   }
   button.click();
@@ -252,8 +261,14 @@ export function useWindowGuard({
     [tracker],
   );
 
+  const invalidForm = React.useRef<HTMLFormElement | null>(null);
   const own = React.useMemo<NavigationGuard>(
     () => ({
+      stayed: () => {
+        const form = invalidForm.current;
+        invalidForm.current = null;
+        if (form) window.setTimeout(() => form.isConnected && form.reportValidity(), 150);
+      },
       isDirty: () => {
         const option = guardRef.current;
         if (option === false || !openRef.current) return false;
@@ -265,7 +280,12 @@ export function useWindowGuard({
         if (typeof option === 'object' && option.onSave) return option.onSave;
         const node = nodeRef.current;
         if (!node || !saveButtonOf(node)) return undefined;
-        return () => saveWindow(node, () => openRef.current);
+        return () => {
+          invalidForm.current = null;
+          return saveWindow(node, () => openRef.current, (form) => {
+            invalidForm.current = form;
+          });
+        };
       },
     }),
     [tracker],

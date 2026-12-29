@@ -729,7 +729,7 @@ export default function SuppliersPage() {
                         <TableCell>{supplier.contactName || t.noData}</TableCell>
                         <TableCell>
                           {getCategoryLabel(supplier.category) ? (
-                            <span className="inline-flex rounded-full bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                            <span className="inline-flex rounded-full bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground">
                               {getCategoryLabel(supplier.category)}
                             </span>
                           ) : (
@@ -748,7 +748,7 @@ export default function SuppliersPage() {
                               tags.map((tag) => (
                                 <span
                                   key={`${supplier._id}-${tag}`}
-                                  className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${tagBadgeClass(tag)}`}
+                                  className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${tagBadgeClass(tag)}`}
                                 >
                                   {tag === 'important' ? t.tagImportant : tag === 'pending' ? t.tagPending : t.tagPartner}
                                 </span>
@@ -790,18 +790,18 @@ export default function SuppliersPage() {
                             {supplier.contactName}
                           </p>
                         ) : (
-                          <p className="mt-0.5 text-xs text-muted-foreground/50">{t.noData}</p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">{t.noData}</p>
                         )}
                         <div className="mt-1 flex flex-wrap gap-1">
                           {getCategoryLabel(supplier.category) ? (
-                            <span className="inline-flex w-fit rounded-full bg-background px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                            <span className="inline-flex w-fit rounded-full bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground">
                               {getCategoryLabel(supplier.category)}
                             </span>
                           ) : null}
                           {tags.map((tag) => (
                             <span
                               key={`${supplier._id}-card-${tag}`}
-                              className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${tagBadgeClass(tag)}`}
+                              className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${tagBadgeClass(tag)}`}
                             >
                               {tag === 'important' ? t.tagImportant : tag === 'pending' ? t.tagPending : t.tagPartner}
                             </span>
@@ -836,10 +836,10 @@ export default function SuppliersPage() {
 
                     {/* Footer */}
                     <div className="flex items-center justify-between pt-3">
-                      <p className="text-[11px] text-muted-foreground/60">
+                      <p className="text-xs text-muted-foreground">
                         {new Date(supplier.createdAt).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' })}
                       </p>
-                      <span className="text-[11px] font-medium text-primary/70 opacity-0 transition-opacity group-hover:opacity-100 dark:text-primary/60">
+                      <span className="text-xs font-medium text-primary/70 opacity-0 transition-opacity group-hover:opacity-100 dark:text-primary/60">
                         {t.viewProfile}
                       </span>
                     </div>

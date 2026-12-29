@@ -162,6 +162,79 @@ export function newNoteLine(): EditorLine {
   return { kind: "note", number: null, level: 0, unit: null, sourceRowId: null, productId: null, name: "", quantity: 0, baseUnitPriceExcludingTax: 0, unitPriceExcludingTax: 0, discountPercentage: 0, vatRate: 0, lineType: "custom" };
 }
 
+// ── Order of the lines (client report 27 Dec 2026, UX-23) ─────────────────────
+
+type OrderLine = { kind?: string | null; level?: number | null };
+
+function sectionLevelOf(line: OrderLine): number {
+  return Math.min(6, Math.max(0, Math.trunc(Number(line.level) || 0)));
+}
+
+/**
+ * The lines that move together, as [start, end): a section takes the lines under it along (same nesting rule as its
+ * subtotal), so its amount never changes by moving it; every other line moves alone.
+ */
+export function movedBlock(lines: readonly OrderLine[], index: number): [number, number] {
+  if (lineKind(lines[index]) !== "section") return [index, index + 1];
+  const level = sectionLevelOf(lines[index]);
+  let end = index + 1;
+  while (end < lines.length && !(lineKind(lines[end]) === "section" && sectionLevelOf(lines[end]) <= level)) end += 1;
+  return [index, end];
+}
+
+/** The new order (old indexes) with the block [start, end) placed before the old position `before`; null = no change. */
+function orderWithBlockAt(length: number, [start, end]: [number, number], before: number): number[] | null {
+  if (before >= start && before <= end) return null;
+  const block = Array.from({ length: end - start }, (_, offset) => start + offset);
+  const rest = Array.from({ length }, (_, index) => index).filter((index) => index < start || index >= end);
+  const at = rest.findIndex((index) => index >= before);
+  return at === -1 ? [...rest, ...block] : [...rest.slice(0, at), ...block, ...rest.slice(at)];
+}
+
+/** Drag and drop: the dragged line takes the place of the line it is dropped on (null = nothing to change). */
+export function dragOrder(lines: readonly OrderLine[], from: number, over: number): number[] | null {
+  if (from === over || !lines[from] || !lines[over]) return null;
+  const block = movedBlock(lines, from);
+  if (over < from) return orderWithBlockAt(lines.length, block, over);
+  if (over < block[1]) return null;
+  // A section dropped on the title of a section of its rank goes after that whole section, never inside it.
+  const [, overEnd] = lineKind(lines[from]) === "section" && lineKind(lines[over]) === "section" && sectionLevelOf(lines[over]) <= sectionLevelOf(lines[from]) ? movedBlock(lines, over) : [over, over + 1];
+  return orderWithBlockAt(lines.length, block, overEnd);
+}
+
+/** « Monter » / « Descendre »: a line by one position, a section past the section before / after it. */
+export function stepOrder(lines: readonly OrderLine[], index: number, delta: 1 | -1): number[] | null {
+  if (!lines[index]) return null;
+  const block = movedBlock(lines, index);
+  if (lineKind(lines[index]) !== "section") {
+    if (delta === -1) return index === 0 ? null : orderWithBlockAt(lines.length, block, index - 1);
+    return index === lines.length - 1 ? null : orderWithBlockAt(lines.length, block, index + 2);
+  }
+  const level = sectionLevelOf(lines[index]);
+  if (delta === 1) {
+    if (block[1] >= lines.length) return null;
+    const next = block[1];
+    return orderWithBlockAt(lines.length, block, sectionLevelOf(lines[next]) === level ? movedBlock(lines, next)[1] : next + 1);
+  }
+  if (index === 0) return null;
+  let previous = index - 1;
+  while (previous >= 0 && !(lineKind(lines[previous]) === "section" && sectionLevelOf(lines[previous]) <= level)) previous -= 1;
+  if (previous < 0) return orderWithBlockAt(lines.length, block, 0);
+  // A sub-section first moves up to its parent's title, then above it.
+  const before = sectionLevelOf(lines[previous]) === level || previous === index - 1 ? previous : previous + 1;
+  return orderWithBlockAt(lines.length, block, before);
+}
+
+export function applyOrder<T>(items: readonly T[], order: readonly number[]): T[] {
+  return order.map((index) => items[index]);
+}
+
+/** Inserts one line before the position `at` (the end when out of range). */
+export function insertAt<T>(items: readonly T[], at: number, item: T): T[] {
+  const position = Math.min(items.length, Math.max(0, Math.trunc(at)));
+  return [...items.slice(0, position), item, ...items.slice(position)];
+}
+
 /** Editing a section's number also sets its level ("2.3" → 1), so subtotals nest like the tender numbering. */
 export function sectionNumberPatch(number: string): { number: string | null; level: number } {
   const trimmed = number.trim();

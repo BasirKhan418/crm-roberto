@@ -28,7 +28,7 @@ import {
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { UNIT_DATALIST_ID, UnitDatalist } from '@/components/ui/unit-datalist';
+import { UnitInput } from '@/components/ui/unit-input';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
 import { publicAssetSrc } from '@/lib/storage/public-asset';
@@ -145,7 +145,6 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
       description: 'Description',
       descriptionPlaceholder: 'Optional details about this item',
       unit: 'Unit',
-      unitHint: 'Used on quote lines (m², hour, lump sum…)',
       cancel: 'Cancel',
       saveAdd: 'Save item',
       saveEdit: 'Save changes',
@@ -191,7 +190,6 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
       description: 'Description',
       descriptionPlaceholder: 'Détails optionnels sur cet élément',
       unit: 'Unité',
-      unitHint: 'Reprise sur les lignes de devis (m², heure, forfait…)',
       cancel: 'Annuler',
       saveAdd: "Enregistrer l'élément",
       saveEdit: 'Enregistrer les modifications',
@@ -612,17 +610,15 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
             {/* Client report 16 Dec 2026: the unit a quote line takes when this item is picked. */}
             <div className="min-w-0 space-y-1.5">
               <Label htmlFor="catalogue-unit" className="text-xs">{t.unit}</Label>
-              <UnitDatalist locale={locale === 'fr' ? 'fr' : 'en'} />
-              <Input
+              <UnitInput
                 id="catalogue-unit"
                 className="text-sm md:text-sm"
+                locale={locale}
                 value={unit}
                 maxLength={20}
-                list={UNIT_DATALIST_ID}
-                title={t.unitHint}
-                autoComplete="off"
-                onChange={(e) => setUnit(e.target.value)}
-                aria-invalid={Boolean(errors.unit)}
+                onChange={setUnit}
+                invalid={Boolean(errors.unit)}
+                testId="catalogue-unit"
               />
               {errors.unit ? <p className="text-xs text-destructive">{resolveTranslatedText(locale, errors.unit)}</p> : null}
             </div>

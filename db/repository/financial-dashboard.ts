@@ -892,7 +892,8 @@ async function buildSmartAlerts(context: FinancialAccessContext) {
         $group: {
           _id: null,
           count: { $sum: 1 },
-          totalCents: { $sum: "$amountInclVatCents" },
+          // Client report 27 Dec 2026 BUG-07: what is left to pay, not the full amount of a partly paid expense.
+          totalCents: { $sum: buildExpenseOutstandingCentsExpression() },
         },
       },
     ]),

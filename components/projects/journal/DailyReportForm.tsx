@@ -374,7 +374,7 @@ export function DailyReportForm({
                   aria-pressed={active}
                   onClick={() => setCondition(active ? null : value)}
                   className={cn(
-                    "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-md border px-1 text-[11px] leading-tight font-medium focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+                    "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-md border px-1 text-xs leading-tight font-medium focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
                     active
                       ? "border-primary bg-primary text-primary-foreground"
                       : "bg-background hover:bg-accent",

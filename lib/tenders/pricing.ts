@@ -10,7 +10,7 @@
  *    mark-up) → total HT of the offer → VAT (17 % by default) → TTC (cover letter).
  */
 import { amountCentsToWords } from "@/lib/reminders/amount-in-words";
-import type { TenderZone } from "@/lib/tenders/zones";
+import { productText, type TenderZone } from "@/lib/tenders/zones";
 
 export type PricingRow = {
   rowId: string;
@@ -157,7 +157,7 @@ export function zoneText(zone: TenderZone, rowById: ReadonlyMap<string, PricingR
   const row = zone.rowId ? rowById.get(zone.rowId) : undefined;
   // Client report 24 Dec 2026 §3: nothing is written for a line that was taken out of the offer.
   if (!row || row.hidden) return null;
-  if (zone.kind === "proposed_product") return row.proposedProduct?.trim() || null;
+  if (zone.kind === "proposed_product") return productText(row.proposedProduct);
   const mention = row.mention === "pm" ? "PM" : row.mention === "included" ? "Inclus" : null;
   if (zone.kind === "unit_price") return mention ?? (typeof row.unitPriceExcludingTax === "number" ? formatEuros(row.unitPriceExcludingTax) : null);
   if (zone.kind === "line_total") {

@@ -82,6 +82,8 @@ export type DocumentRow = {
   adminType?: AdminDocumentType | null;
   expiresAt?: Date | null;
   expiryReminders?: string[];
+  /** Client report 28 Dec 2026 BUG-10: see db/models/Document.ts. */
+  originKey?: string | null;
   createdBy: ObjectIdT;
   updatedBy?: ObjectIdT | null;
   deletedAt?: Date | null;
@@ -93,7 +95,7 @@ type Label = { _id: string; label: string };
 type NameRow = { _id: ObjectIdT; name?: string; fullName?: string; companyName?: string; number?: string };
 
 /** Detail view: versions carry the uploader's name; storage keys are never returned. */
-export type DocumentView = Omit<DocumentRow, "deletedAt" | "versions" | "categoryId"> & {
+export type DocumentView = Omit<DocumentRow, "deletedAt" | "versions" | "categoryId" | "originKey"> & {
   categoryId: string | null;
   source: "document";
   versions: Array<Omit<DocumentVersionRow, "storageKey"> & { uploadedByName: string | null; downloadUrl: string }>;
@@ -134,6 +136,7 @@ export type DocumentListItem = {
 
 /** M07/B6: archived signed documents (Document.immutable) refuse every change through the document routes. */
 const IMMUTABLE_KEY = "completion.documentImmutable";
+const VERSION_CONFLICT_KEY = "documents.versionConflict";
 const MUTABLE = { immutable: { $ne: true } } as const;
 
 const fail = (status: number, key: string, field?: string): Failure => ({ success: false, status, message: createI18nKey(key), ...(field ? { field } : {}) });
@@ -311,6 +314,8 @@ export async function createDocument(params: {
   scope: TenantScope;
   access: DocumentAccess;
   input: CreateDocumentInput;
+  /** Files made by the application only (fileGeneratedDocument). */
+  originKey?: string | null;
   ipAddress?: string | null;
 }): Promise<DocumentResult<DocumentView>> {
   await ConnectDb();
@@ -326,22 +331,30 @@ export async function createDocument(params: {
 
   const actor = oid(params.access.userId);
   const now = new Date();
-  const created = (
-    await DocumentModel.create({
-      companyId,
-      name: input.name,
-      category: input.category ?? "other",
-      categoryId: categoryRef.id,
-      ...refs.refs,
-      versions: [{ version: 1, ...stored.version, uploadedBy: actor, uploadedAt: now, note: input.note ?? null }],
-      currentVersion: 1,
-      tags: [...new Set(input.tags ?? [])],
-      adminType: input.adminType ?? null,
-      expiresAt: input.expiresAt ? new Date(`${input.expiresAt}T00:00:00.000Z`) : null,
-      createdBy: actor,
-      updatedBy: actor,
-    })
-  ).toObject() as DocumentRow;
+  let created: DocumentRow;
+  try {
+    created = (
+      await DocumentModel.create({
+        companyId,
+        name: input.name,
+        category: input.category ?? "other",
+        categoryId: categoryRef.id,
+        ...refs.refs,
+        versions: [{ version: 1, ...stored.version, uploadedBy: actor, uploadedAt: now, note: input.note ?? null }],
+        currentVersion: 1,
+        tags: [...new Set(input.tags ?? [])],
+        adminType: input.adminType ?? null,
+        expiresAt: input.expiresAt ? new Date(`${input.expiresAt}T00:00:00.000Z`) : null,
+        ...(params.originKey ? { originKey: params.originKey } : {}),
+        createdBy: actor,
+        updatedBy: actor,
+      })
+    ).toObject() as DocumentRow;
+  } catch (error) {
+    // The same generated document was filed by another request at the same moment.
+    if (params.originKey && (error as { code?: number } | null)?.code === 11000) return fail(409, VERSION_CONFLICT_KEY);
+    throw error;
+  }
 
   await recordAuditLog({
     entityType: "document",
@@ -389,7 +402,7 @@ export async function addDocumentVersion(params: {
     },
     { returnDocument: "after" }
   ).lean<DocumentRow | null>();
-  if (!updated) return fail(409, "documents.versionConflict");
+  if (!updated) return fail(409, VERSION_CONFLICT_KEY);
 
   await recordAuditLog({
     entityType: "document",
@@ -403,6 +416,83 @@ export async function addDocumentVersion(params: {
   });
   emitActivityChanged({ userId: params.access.userId, type: "updated" });
   return { success: true, data: (await enrichDocument(companyId, params.scope, updated)) as DocumentView };
+}
+
+// ── files made by the application ────────────────────────────────────────────
+
+/** A name no other live document of the same place has: « Décompte n° 2 », « Décompte n° 2 (2) »… */
+export async function uniqueDocumentName(params: { companyId: IdLike; projectId: IdLike | null; name: string; exceptId?: IdLike | null }): Promise<string> {
+  const base = params.name.trim().slice(0, 190);
+  const rows = await DocumentModel.find({
+    companyId: oid(params.companyId),
+    projectId: params.projectId ? oid(params.projectId) : null,
+    deletedAt: null,
+    ...(params.exceptId ? { _id: { $ne: oid(params.exceptId) } } : {}),
+    name: new RegExp(`^${escapeRegex(base)}(?: \\(\\d+\\))?$`, "i"),
+  })
+    .select("name")
+    .lean<Array<{ name: string }>>();
+  const taken = new Set(rows.map((row) => row.name.toLowerCase()));
+  if (!taken.has(base.toLowerCase())) return base;
+  let next = 2;
+  while (taken.has(`${base} (${next})`.toLowerCase())) next += 1;
+  return `${base} (${next})`;
+}
+
+/**
+ * Client report 28 Dec 2026 BUG-10: files a document made by the application (filled statement, VAT summary). One live
+ * document per `originKey`: the first time it is created, afterwards the new file is its next version. Two requests at
+ * the same moment end in the same document. `adoptId`: the document filed before the keys existed. `formerNames`: names
+ * the application gave earlier; such a name follows the new one, a name typed by a person is kept.
+ */
+export async function fileGeneratedDocument(params: {
+  companyId: IdLike;
+  scope: TenantScope;
+  access: DocumentAccess;
+  originKey: string;
+  adoptId?: IdLike | null;
+  formerNames?: readonly string[];
+  input: CreateDocumentInput;
+  ipAddress?: string | null;
+}): Promise<DocumentResult<DocumentView>> {
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const { input, originKey } = params;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const existing =
+      (await DocumentModel.findOne({ companyId, originKey, deletedAt: null }).select("_id name projectId originKey").lean<DocumentRow | null>()) ??
+      (params.adoptId ? await DocumentModel.findOne({ _id: oid(params.adoptId), companyId, deletedAt: null, originKey: null }).select("_id name projectId originKey").lean<DocumentRow | null>() : null);
+    if (!existing) {
+      const name = await uniqueDocumentName({ companyId, projectId: input.projectId ?? null, name: input.name });
+      const created = await createDocument({ companyId, scope: params.scope, access: params.access, input: { ...input, name }, originKey, ipAddress: params.ipAddress });
+      if (created.success || created.message !== createI18nKey(VERSION_CONFLICT_KEY)) return created;
+      continue;
+    }
+    const added = await addDocumentVersion({
+      companyId,
+      scope: params.scope,
+      access: params.access,
+      id: String(existing._id),
+      input: { storageKey: input.storageKey, fileName: input.fileName, mimeType: input.mimeType, note: input.note ?? null },
+      ipAddress: params.ipAddress,
+    });
+    if (!added.success) {
+      if (added.message === createI18nKey(VERSION_CONFLICT_KEY)) continue;
+      return added;
+    }
+    const set: Record<string, unknown> = {};
+    if (!existing.originKey) set.originKey = originKey;
+    const own = existing.name.replace(/ \(\d+\)$/, "").toLowerCase();
+    if (own !== input.name.trim().toLowerCase() && (params.formerNames ?? []).some((name) => name.trim().toLowerCase() === own))
+      set.name = await uniqueDocumentName({ companyId, projectId: existing.projectId ?? null, name: input.name, exceptId: existing._id });
+    if (Object.keys(set).length === 0) return added;
+    await DocumentModel.updateOne({ _id: existing._id, companyId, deletedAt: null }, { $set: set }, { timestamps: false }).catch((error: { code?: number }) => {
+      // Another live document already holds the key: this one keeps its version, without the key.
+      if (error?.code !== 11000) throw error;
+    });
+    return { success: true, data: { ...added.data, ...(typeof set.name === "string" ? { name: set.name } : {}) } };
+  }
+  return fail(409, VERSION_CONFLICT_KEY);
 }
 
 // ── read ─────────────────────────────────────────────────────────────────────
@@ -456,8 +546,9 @@ async function enrichDocument(companyId: ObjectIdT, scope: TenantScope | null, r
     supplierIds: [row.supplierId],
     userIds: [row.createdBy, ...row.versions.map((version) => version.uploadedBy)],
   });
-  const { deletedAt: _deleted, versions, ...rest } = row;
+  const { deletedAt: _deleted, originKey: _origin, versions, ...rest } = row;
   void _deleted;
+  void _origin;
   const categories = await categoriesOfCompany(companyId);
   return {
     ...rest,
@@ -833,6 +924,8 @@ export async function createLinkedDocument(params: {
   clientId?: IdLike | null;
   name: string;
   category: DocumentCategory;
+  /** The company's own category (« Fiches techniques »); null = the default of `category`. */
+  categoryId?: IdLike | null;
   file: { storageKey: string; fileName: string; mimeType: string; size: number; sha256: string | null };
   session?: mongoose.ClientSession | null;
   ipAddress?: string | null;
@@ -861,6 +954,7 @@ export async function createLinkedDocument(params: {
         companyId,
         name: params.name.slice(0, 200),
         category: params.category,
+        categoryId: params.categoryId ? oid(params.categoryId) : null,
         projectId,
         clientId: params.clientId ? oid(params.clientId) : null,
         versions: [{ version: 1, ...params.file, fileName: params.file.fileName.slice(0, 255), uploadedBy: actor, uploadedAt: now, note: null }],

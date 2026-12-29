@@ -11,7 +11,9 @@ import { BillingPreviewView } from '@/components/projects/billing/BillingPreview
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
+import { useDefaultNotes } from '@/hooks/useCompanyDefaults';
 import { issueBilling, previewBilling, type BillingDraft, type IssueBody } from '@/hooks/useProjectBilling';
 import { WIZARD_KINDS, alreadyInvoicedScheduleStep, formatCents, preselectedScheduleStep, scheduleStepChoices, wizardRequest, type UiLocale, type WizardKind } from '@/lib/construction/billing-ui';
 import type { ScheduleEntryView } from '@/hooks/useProjectBilling';
@@ -67,6 +69,10 @@ export function NewInvoiceWizard({
   const [date, setDate] = useState(today);
   const [dueDate, setDueDate] = useState('');
   const [subject, setSubject] = useState('');
+  // Client report 27 Dec 2026: the company's default notes of an invoice, editable until it is issued.
+  const defaultNotes = useDefaultNotes('invoice', true);
+  const [typedNotes, setTypedNotes] = useState<string | null>(null);
+  const notes = typedNotes ?? defaultNotes ?? '';
   const [recipients, setRecipients] = useState<string[]>(defaultRecipient ? [defaultRecipient] : []);
   const [cc, setCc] = useState<string[]>([]);
   const [issuing, setIssuing] = useState<'issue' | 'send' | null>(null);
@@ -179,6 +185,7 @@ export function NewInvoiceWizard({
       date,
       ...(dueDate ? { dueDate } : {}),
       ...(subject.trim() ? { subject: subject.trim() } : {}),
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
       ...(scheduleEntryId ? { scheduleEntryId } : {}),
       ...(send ? { send: true, ...(recipients.length > 0 ? { recipients } : {}), ...(cc.length > 0 ? { cc } : {}) } : {}),
     };
@@ -435,6 +442,20 @@ export function NewInvoiceWizard({
                 aria-describedby={fieldErrors.subject ? 'billing-wizard-subject-error' : undefined}
               />
               {errorText('subject')}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="billing-wizard-notes">{locale === 'fr' ? 'Notes / conditions (facultatif)' : 'Notes / conditions (optional)'}</Label>
+              <Textarea
+                id="billing-wizard-notes"
+                rows={3}
+                maxLength={2000}
+                value={notes}
+                onChange={(event) => setTypedNotes(event.target.value)}
+                aria-invalid={Boolean(fieldErrors.notes)}
+                aria-describedby={fieldErrors.notes ? 'billing-wizard-notes-error' : undefined}
+                data-testid="billing-wizard-notes"
+              />
+              {errorText('notes')}
             </div>
             <EmailChipsInput id="billing-wizard-recipients" label={t('issue.recipientsLabel')} hint={t('issue.recipientsHint')} value={recipients} onChange={setRecipients} locale={locale} disabled={issuing !== null} testId="billing-recipients" />
             {errorText('recipients')}

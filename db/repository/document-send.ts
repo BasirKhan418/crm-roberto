@@ -8,6 +8,7 @@ import ConnectDb from "@/db/connectDb";
 import DocumentSend from "@/db/models/DocumentSend";
 import User from "@/db/models/User";
 import { generateShareToken, hashShareToken, isShareTokenShape } from "@/lib/share/token";
+import type { LatestSend } from "@/lib/invoices/send-state";
 import type { SendDocType, SendRecipients } from "@/lib/send/recipients";
 
 type IdLike = string | mongoose.Types.ObjectId;
@@ -147,6 +148,43 @@ export async function listDocumentSends(companyId: IdLike, docTypes: SendDocType
     .populate({ path: "sentBy", select: "name firstName lastName email", model: User })
     .lean<SendRow[]>();
   return rows.map(toView);
+}
+
+type LatestSendRow = { _id: mongoose.Types.ObjectId; sends: Array<{ status: "pending" | "sent" | "failed"; sentAt: Date; recipients: Array<{ email: string; role: "to" | "cc" }> }> };
+
+/** Client report 27 Dec 2026: per document, its last sends (the sending status of the invoice list). */
+export async function latestSendsByDocument(companyId: IdLike, docTypes: SendDocType[], docIds: ReadonlyArray<IdLike>): Promise<Map<string, LatestSend[]>> {
+  if (docIds.length === 0) return new Map();
+  await ConnectDb();
+  const rows = await DocumentSend.aggregate<LatestSendRow>([
+    { $match: { companyId: new mongoose.Types.ObjectId(String(companyId)), docType: { $in: docTypes }, docId: { $in: docIds.map((id) => new mongoose.Types.ObjectId(String(id))) } } },
+    { $sort: { sentAt: -1 } },
+    { $group: { _id: "$docId", sends: { $push: { status: "$status", sentAt: "$sentAt", recipients: { $map: { input: "$recipients", as: "r", in: { email: "$$r.email", role: "$$r.role" } } } } } } },
+  ]);
+  return new Map(
+    rows.map((row) => [
+      String(row._id),
+      row.sends.map((send) => ({
+        status: send.status,
+        sentAt: send.sentAt,
+        to: send.recipients.find((recipient) => recipient.role === "to")?.email ?? null,
+        ccCount: send.recipients.filter((recipient) => recipient.role === "cc").length,
+      })),
+    ])
+  );
+}
+
+/** The documents whose last send failed (list filter). */
+export async function documentIdsWithFailedLastSend(companyId: IdLike, docTypes: SendDocType[]): Promise<mongoose.Types.ObjectId[]> {
+  await ConnectDb();
+  const rows = await DocumentSend.aggregate<{ _id: mongoose.Types.ObjectId }>([
+    { $match: { companyId: new mongoose.Types.ObjectId(String(companyId)), docType: { $in: docTypes } } },
+    { $sort: { sentAt: -1 } },
+    { $group: { _id: "$docId", status: { $first: "$status" } } },
+    { $match: { status: "failed" } },
+    { $project: { _id: 1 } },
+  ]);
+  return rows.map((row) => row._id);
 }
 
 export type SentFile = { name: string; kind: string | null; storageKey: string; mimeType: string };

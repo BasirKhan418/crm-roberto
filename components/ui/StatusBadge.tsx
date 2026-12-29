@@ -17,7 +17,7 @@ const STATUS_STYLES: Record<QuoteStatus, { backgroundColor: string; color: strin
   },
   accepted: {
     backgroundColor: "rgba(34, 197, 94, 0.12)",
-    color: "#15803d",
+    color: "#166534",
   },
   refused: {
     backgroundColor: "rgba(239, 68, 68, 0.12)",
@@ -42,7 +42,7 @@ export function StatusBadge({ status, className }: StatusBadgeProps) {
   if (status === "accepted" || status === "rejected" || status === "refused") {
     return (
       <span
-        className={cn("inline-flex items-center gap-1 rounded-[10px] px-2.25 py-0.75 text-[11px] font-semibold ring-1 ring-inset", className)}
+        className={cn("inline-flex items-center gap-1 rounded-[10px] px-2.25 py-0.75 text-xs font-semibold ring-1 ring-inset", className)}
         style={{ backgroundColor: style.backgroundColor, color: style.color, boxShadow: `inset 0 0 0 1px ${style.color}` }}
       >
         <span className="relative flex size-1.5">
@@ -56,7 +56,7 @@ export function StatusBadge({ status, className }: StatusBadgeProps) {
 
   return (
     <span
-      className={cn("inline-block rounded-[10px] px-2.25 py-0.75 text-[11px] font-semibold", className)}
+      className={cn("inline-block rounded-[10px] px-2.25 py-0.75 text-xs font-semibold", className)}
       style={{ backgroundColor: style.backgroundColor, color: style.color }}
     >
       {label}

@@ -91,3 +91,10 @@ whose unit and quantity sit at the end of the text, « *** Suivi pos. 8.2 *** »
 « A REPORTER » / « REPORT », « P.u.e.t.l. », « Marque et produit proposé ». Variants: column headers, dots glued to the
 quantity, price in words after the quantity, another chapter number. With the test prices 45 / 62 / 48 / 38,50 / 14 /
 32 / 28,50: carry-overs 5 400,00 / 8 352,00 / 12 052,00 and total 13 477,00 €.
+
+## Bordereau whose fields are announced by labels only (client report of 27 Dec 2026)
+
+Our own copy of the layout described by the client (P1-03, « Marque et produit proposé » of 8.4 to 8.7); the client's
+real file was not available. Built in memory by `build-bordereau-labels.ts` (`buildLabelBordereau(mode, options)`), no
+file is stored: no ruled boxes, only labels followed by dots or by an empty space, « A REPORTER » / « REPORT » / total
+at the foot of the pages, `intro: true` adds three introductory paragraphs under the title of the chapter.

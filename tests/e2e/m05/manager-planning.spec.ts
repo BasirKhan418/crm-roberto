@@ -16,6 +16,7 @@ import { randomUUID } from "crypto";
 
 import type { APIRequestContext, Page } from "@playwright/test";
 
+import { pickRecord } from "../../setup/pick-record";
 import { TEST_BASE_URL } from "../../setup/test-env";
 import { authFile, expect, expectToast, isMobileProject, seedIds, test } from "../fixtures";
 import { addDays, cancelAbsence, createPlannedProject, futureMonday, randomInt, removeProject } from "./helpers";
@@ -65,7 +66,7 @@ test.describe("manager planning journey (desktop)", () => {
       await page.getByTestId("planner-new").click();
       const dialog = page.getByTestId("booking-dialog");
       await expect(dialog).toBeVisible();
-      await dialog.getByTestId("booking-project").selectOption(projectId);
+      await pickRecord(dialog, "booking-project", projectId);
       await dialog.getByTestId(`booking-person-${EMPLOYEE.id}`).click();
       await dialog.getByTestId("booking-start-date").fill(monday);
       await dialog.getByTestId("booking-end-date").fill(monday);
@@ -120,7 +121,7 @@ test.describe("manager planning journey (desktop)", () => {
 
       // 6. The same person on the same hours again: the dialog lists the conflict and the API refuses it (P05).
       await page.getByTestId("planner-new").click();
-      await dialog.getByTestId("booking-project").selectOption(projectId);
+      await pickRecord(dialog, "booking-project", projectId);
       await dialog.getByTestId(`booking-person-${EMPLOYEE.id}`).click();
       await dialog.getByTestId("booking-start-date").fill(wednesday);
       await dialog.getByTestId("booking-end-date").fill(wednesday);

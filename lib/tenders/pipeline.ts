@@ -19,6 +19,7 @@ import { extractPdfText } from "@/lib/tenders/extract/pdf-text";
 import type { TenderZone } from "@/lib/tenders/zones";
 import { fillMissingZones, zoneUnitScale } from "@/lib/tenders/zones-fill";
 import { detectZones, quantityLine } from "@/lib/tenders/zones-detect";
+import { labelZones, totalLineIndex } from "@/lib/tenders/zones-labels";
 import type { EngineResult } from "@/lib/tenders/extract/types";
 import { extractXlsx } from "@/lib/tenders/extract/xlsx";
 import { mergeAiRows, type ValidationReport } from "@/lib/tenders/validate";
@@ -130,9 +131,12 @@ function priceZones(params: { engine: EngineResult; drafts: DraftRow[]; rows: Te
     sourceType,
     printedRowIds: new Set(rows.filter((row) => row.option && row.unitPriceExcludingTax !== null).map((row) => row.rowId)),
     occupied: engine.lines.filter((line) => line.columns?.quantity || line.columns?.unit).map((line) => line.sourceRef),
+    totalPrinted: totalLineIndex(engine.lines, rows) !== null,
     makeId: randomUUID,
   });
-  return [...detected, ...filled];
+  const placed = [...detected, ...filled];
+  // Client report 27 Dec 2026 P1-03: the fields whose label is followed by a line, a blank or dots further down.
+  return [...placed, ...labelZones({ lines: engine.lines, rows, zones: placed, pages: params.pages, scale, makeId: randomUUID })];
 }
 
 export async function runTenderPipeline(input: PipelineInput): Promise<PipelineResult> {

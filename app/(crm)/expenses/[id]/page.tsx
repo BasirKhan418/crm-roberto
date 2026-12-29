@@ -28,6 +28,7 @@ import { ExpensePaymentDialog } from '@/components/expenses/expense-payment-dial
 import { UnlinkedSupplierActions } from '@/components/expenses/unlinked-supplier-actions';
 import { ExpensePaymentStatusBadge } from '@/components/expenses/expense-payment-status-badge';
 import { ExpenseFormDialog } from '@/components/expenses/expense-form-dialog';
+import { OcrWarnings } from '@/components/expenses/OcrWarnings';
 import { ExpenseMoneyDisplay } from '@/components/expenses/expense-money-display';
 import { ExpenseStatusBadge } from '@/components/expenses/expense-status-badge';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -81,7 +82,7 @@ import {
   getExpensePaymentMethodLabel,
   getExpenseTypeLabel,
 } from '@/lib/expenses/labels';
-import { formatInvoiceDisplayNumber, getInvoiceStatusLabel } from '@/lib/i18n/messages';
+import { formatInvoiceDisplayNumber, getInvoiceStatusLabel, translate } from '@/lib/i18n/messages';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
@@ -180,6 +181,7 @@ const AUDIT_FIELD_LABELS = {
     notes: 'Notes',
     attachments: 'Attachment',
     payments: 'Payment',
+    ocrWarningsConfirmed: 'Validated despite the warnings',
   },
   fr: {
     amountExclVatCents: 'Montant HT',
@@ -203,6 +205,7 @@ const AUDIT_FIELD_LABELS = {
     notes: 'Notes',
     attachments: 'Pièce jointe',
     payments: 'Paiement',
+    ocrWarningsConfirmed: 'Validée malgré les alertes',
   },
 } as const;
 
@@ -528,6 +531,10 @@ function formatAuditValue(value: unknown, locale: 'en' | 'fr', fieldName?: strin
     return formatPaymentAuditValue(normalizedValue, locale);
   }
 
+  if (fieldName === 'ocrWarningsConfirmed' && Array.isArray(value)) {
+    return value.map((code) => translate(locale, `purchasing.ocrWarnings.short.${String(code)}`)).join(' · ');
+  }
+
   if (normalizedValue == null) return '-';
 
   if (normalizedValue instanceof Date) {
@@ -661,7 +668,7 @@ export default function ExpenseDetailPage() {
   const isMobile = useIsMobile();
   const { user, loading: authLoading } = useAuthMe();
   const { expense, loading, error, refetch } = useExpenseDetail(expenseId);
-  const { categories, suppliers, clients, invoices, refetch: refetchLookups } = useExpenseLookups(undefined, 80);
+  const { categories, suppliers, invoices, refetch: refetchLookups } = useExpenseLookups(undefined, 80);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const requestedTab = parseExpenseDetailTab(searchParams.get('tab'));
@@ -1689,7 +1696,7 @@ export default function ExpenseDetailPage() {
           </div>
 
           {feedback ? (
-            <p className={`text-xs font-medium ${feedback.type === 'success' ? 'text-emerald-600' : 'text-destructive'}`}>
+            <p className={`text-xs font-medium ${feedback.type === 'success' ? 'text-emerald-700' : 'text-destructive'}`}>
               {feedback.message}
             </p>
           ) : null}
@@ -1755,14 +1762,14 @@ export default function ExpenseDetailPage() {
                               ? `« ${expenseTitle.unlinkedSupplierName} » a été lu sur le justificatif mais n'est rattaché à aucun fournisseur. Créez-le ou rattachez-le dans « Liens ».`
                               : `"${expenseTitle.unlinkedSupplierName}" was read on the receipt but is not linked to a supplier. Create or link it under "Links".`
                           }
-                          className="inline-flex items-center rounded-full border border-amber-300/80 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200"
+                          className="inline-flex items-center rounded-full border border-amber-300/80 bg-amber-50 px-2 py-0.5 text-xs font-semibold tracking-wide text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200"
                         >
                           {/* Client report 17 Dec 2026 (R18): a neutral hint, the actions are in the Links card. */}
                           {locale === 'fr' ? 'Fournisseur non rattaché' : 'Supplier not linked'}
                         </span>
                       ) : null}
                       {isDuplicateCopy ? (
-                        <span className="inline-flex items-center rounded-full border border-sky-300/70 bg-linear-to-r from-sky-500 to-cyan-500 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-xs">
+                        <span className="inline-flex items-center rounded-full border border-sky-300/70 bg-linear-to-r from-sky-500 to-cyan-500 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-white shadow-xs">
                           {getDuplicateBadgeLabel(locale)}
                         </span>
                       ) : null}
@@ -1899,6 +1906,7 @@ export default function ExpenseDetailPage() {
                 {expense.status === 'draft' ? (
                   <p className="text-xs text-amber-700 dark:text-amber-400">{t.statusDraftHint}</p>
                 ) : null}
+                <OcrWarnings locale={locale} warnings={expense.ocrWarnings} />
                 {paymentBlockedReason ? (
                   <p className="text-xs text-amber-700 dark:text-amber-400">{paymentBlockedReason}</p>
                 ) : null}
@@ -1909,7 +1917,7 @@ export default function ExpenseDetailPage() {
 
               <CardContent className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-lg border border-sky-200/75 bg-sky-50/70 p-2.5 dark:border-sky-900/45 dark:bg-sky-950/30">
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-sky-700/80 dark:text-sky-300/80">{t.heroAmountInclVat}</p>
+                  <p className="text-xs font-medium uppercase tracking-wide text-sky-800 dark:text-sky-300/80">{t.heroAmountInclVat}</p>
                   <ExpenseMoneyDisplay
                     cents={expense.amountInclVatCents || 0}
                     locale={locale === 'fr' ? 'fr-FR' : 'en-GB'}
@@ -1918,7 +1926,7 @@ export default function ExpenseDetailPage() {
                 </div>
 
                 <div className="rounded-lg border border-emerald-200/75 bg-emerald-50/70 p-2.5 dark:border-emerald-900/45 dark:bg-emerald-950/30">
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-emerald-700/80 dark:text-emerald-300/80">{t.heroAmountPaid}</p>
+                  <p className="text-xs font-medium uppercase tracking-wide text-emerald-800 dark:text-emerald-300/80">{t.heroAmountPaid}</p>
                   <ExpenseMoneyDisplay
                     cents={expense.amountPaidCents || 0}
                     locale={locale === 'fr' ? 'fr-FR' : 'en-GB'}
@@ -1927,7 +1935,7 @@ export default function ExpenseDetailPage() {
                 </div>
 
                 <div className={`rounded-lg border p-2.5 ${getRemainingAmountClass(expense.paymentStatus, expense.remainingBalanceCents || 0)}`}>
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-foreground/70">{t.heroRemaining}</p>
+                  <p className="text-xs font-medium uppercase tracking-wide text-foreground/70">{t.heroRemaining}</p>
                   <ExpenseMoneyDisplay
                     cents={expense.remainingBalanceCents || 0}
                     locale={locale === 'fr' ? 'fr-FR' : 'en-GB'}
@@ -1936,7 +1944,7 @@ export default function ExpenseDetailPage() {
                 </div>
 
                 <div className="rounded-lg border border-teal-200/75 bg-teal-50/70 p-2.5 dark:border-teal-900/45 dark:bg-teal-950/25">
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-teal-700/80 dark:text-teal-300/80">{t.heroAttachments}</p>
+                  <p className="text-xs font-medium uppercase tracking-wide text-teal-800 dark:text-teal-300/80">{t.heroAttachments}</p>
                   <p className="mt-1 text-sm font-semibold tabular-nums">{attachments.length}</p>
                 </div>
               </CardContent>
@@ -1961,7 +1969,7 @@ export default function ExpenseDetailPage() {
                 <span>{t.attachmentsTab}</span>
                 {attachments.length > 0 ? (
                   <span
-                    className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                    className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${
                       activeTab === 'attachments'
                         ? 'bg-primary-foreground/20 text-primary-foreground'
                         : 'bg-sky-100 text-sky-700 dark:bg-sky-900/60 dark:text-sky-100'
@@ -2307,7 +2315,7 @@ export default function ExpenseDetailPage() {
                                 : 'No supplier'}
                         </p>
                         {isDuplicateCopy ? (
-                          <span className="inline-flex items-center rounded-full border border-sky-300/70 bg-linear-to-r from-sky-500 to-cyan-500 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-xs">
+                          <span className="inline-flex items-center rounded-full border border-sky-300/70 bg-linear-to-r from-sky-500 to-cyan-500 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-white shadow-xs">
                             {getDuplicateBadgeLabel(locale)}
                           </span>
                         ) : null}
@@ -2738,7 +2746,6 @@ export default function ExpenseDetailPage() {
           }}
           categories={categories}
           suppliers={suppliers}
-          clients={clients}
           invoices={invoices}
           locale={locale}
           onCreateSupplier={async (input) => {
@@ -2881,7 +2888,7 @@ export default function ExpenseDetailPage() {
               <Button
                 type="button"
                 variant="secondary"
-                className="h-auto w-full whitespace-normal px-3 py-2 text-center sm:h-8 sm:w-auto sm:whitespace-nowrap bg-orange-500 text-white hover:bg-orange-600 hover:text-white"
+                className="h-auto w-full whitespace-normal px-3 py-2 text-center sm:h-8 sm:w-auto sm:whitespace-nowrap bg-orange-700 text-white hover:bg-orange-800 hover:text-white"
                 disabled={!expense || actionLoading === 'archive'}
                 onClick={(event) => {
                   event.preventDefault();

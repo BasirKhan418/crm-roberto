@@ -125,7 +125,7 @@ export default function StatCards({ siteWork = false }: { siteWork?: boolean }) 
       Icon: TrendingUp,
       border: 'border border-emerald-200/70 dark:border-emerald-900/50',
       iconBg: 'bg-emerald-50 dark:bg-emerald-950/35',
-      iconColor: 'text-emerald-600 dark:text-emerald-300',
+      iconColor: 'text-emerald-700 dark:text-emerald-300',
       numColor: 'text-emerald-700 dark:text-emerald-300',
       href: '/quotes?status=accepted',
     },
@@ -137,7 +137,7 @@ export default function StatCards({ siteWork = false }: { siteWork?: boolean }) 
       Icon: CalendarClockIcon,
       border: 'border border-red-200/70 dark:border-red-900/50',
       iconBg: 'bg-red-50 dark:bg-red-950/35',
-      iconColor: 'text-red-600 dark:text-red-300',
+      iconColor: 'text-red-700 dark:text-red-300',
       numColor: 'text-red-700 dark:text-red-300',
       href: '/notes',
     },
@@ -149,7 +149,7 @@ export default function StatCards({ siteWork = false }: { siteWork?: boolean }) 
       Icon: AlertTriangleIcon,
       border: 'border border-rose-200/70 dark:border-rose-900/50',
       iconBg: 'bg-rose-50 dark:bg-rose-950/35',
-      iconColor: 'text-rose-600 dark:text-rose-300',
+      iconColor: 'text-rose-700 dark:text-rose-300',
       numColor: 'text-rose-700 dark:text-rose-300',
       href: '/invoices?status=overdue',
     },
@@ -162,7 +162,7 @@ export default function StatCards({ siteWork = false }: { siteWork?: boolean }) 
           Icon: FileWarning,
           border: 'border border-amber-200/70 dark:border-amber-900/50',
           iconBg: 'bg-amber-50 dark:bg-amber-950/35',
-          iconColor: 'text-amber-600 dark:text-amber-300',
+          iconColor: 'text-amber-700 dark:text-amber-300',
           numColor: 'text-amber-700 dark:text-amber-300',
           href: '/construction',
           pending: construction.isLoading,
@@ -176,7 +176,7 @@ export default function StatCards({ siteWork = false }: { siteWork?: boolean }) 
           Icon: FileText,
           border: 'border border-amber-200/70 dark:border-amber-900/50',
           iconBg: 'bg-amber-50 dark:bg-amber-950/35',
-          iconColor: 'text-amber-600 dark:text-amber-300',
+          iconColor: 'text-amber-700 dark:text-amber-300',
           numColor: 'text-amber-700 dark:text-amber-300',
           href: '/quotes?status=accepted',
         },
@@ -188,7 +188,7 @@ export default function StatCards({ siteWork = false }: { siteWork?: boolean }) 
       Icon: ReceiptTextIcon,
       border: 'border border-sky-200/70 dark:border-sky-900/50',
       iconBg: 'bg-sky-50 dark:bg-sky-950/35',
-      iconColor: 'text-sky-600 dark:text-sky-300',
+      iconColor: 'text-sky-700 dark:text-sky-300',
       numColor: 'text-sky-700 dark:text-sky-300',
       href: '/invoices',
     },
@@ -200,7 +200,7 @@ export default function StatCards({ siteWork = false }: { siteWork?: boolean }) 
       Icon: AlertTriangleIcon,
       border: 'border border-amber-200/70 dark:border-amber-900/50',
       iconBg: 'bg-amber-50 dark:bg-amber-950/35',
-      iconColor: 'text-amber-600 dark:text-amber-300',
+      iconColor: 'text-amber-700 dark:text-amber-300',
       numColor: 'text-amber-700 dark:text-amber-300',
       href: '/dashboard',
     },
@@ -225,7 +225,7 @@ export default function StatCards({ siteWork = false }: { siteWork?: boolean }) 
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
                 {card.label}
               </p>
               <div className="mt-2">
@@ -241,7 +241,7 @@ export default function StatCards({ siteWork = false }: { siteWork?: boolean }) 
                   <p className={`text-2xl font-bold tabular-nums sm:text-3xl ${card.numColor}`}>{card.value}</p>
                 )}
               </div>
-              <p className="mt-1.5 text-[11px] text-muted-foreground">{card.subLabel}</p>
+              <p className="mt-1.5 text-xs text-muted-foreground">{card.subLabel}</p>
             </div>
             <div className={`shrink-0 rounded-lg p-2.5 ${card.iconBg}`}>
               <card.Icon className={`size-5 ${card.iconColor}`} strokeWidth={1.75} />

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 
-import { CheckCircle2Icon, DownloadIcon, FileInputIcon, FileMinusIcon, MessageSquarePlusIcon, PencilIcon, ReceiptTextIcon, SendIcon, SquarePenIcon, Trash2Icon } from 'lucide-react';
+import { CheckCircle2Icon, DownloadIcon, FileInputIcon, FileMinusIcon, Loader2Icon, MessageSquarePlusIcon, PencilIcon, ReceiptTextIcon, SendIcon, SquarePenIcon, Trash2Icon } from 'lucide-react';
 import { CreditNoteDialog } from '@/components/projects/billing/CreditNoteDialog';
 import { clientAddressMissing } from '@/lib/invoices/mandatory';
 import { toast } from 'sonner';
@@ -19,8 +19,12 @@ import { ShareLinkButton } from '@/components/share/ShareLinkButton';
 import CollectionTab from '@/components/invoices/CollectionTab';
 import EditPaymentEntryModal from '@/components/invoices/EditPaymentEntryModal';
 import ManualPaymentModal, { type ManualPaymentType } from '@/components/invoices/ManualPaymentModal';
+import { InvoiceOverview } from '@/components/invoices/InvoiceOverview';
+import { SendHistoryPanel, useSendHistory } from '@/components/send/SendHistoryPanel';
+import { invoiceSendState, invoiceSendsOf } from '@/lib/invoices/send-state';
 import RecurrenceCard from '@/components/invoices/RecurrenceCard';
 import SendInvoiceModal from '@/components/invoices/SendInvoiceModal';
+import { ValidateInvoiceDialog } from '@/components/invoices/ValidateInvoiceDialog';
 import { CreateTicketDialog } from '@/components/tickets/create-ticket-dialog';
 import { useLocale } from '@/components/providers/locale-provider';
 import {
@@ -86,6 +90,7 @@ interface InvoiceDetail {
   invoiceNumber: string;
   subject?: string | null;
   sentAt?: string | null;
+  sendHistory?: Array<{ sentAt?: string | null; to?: string[]; cc?: string[] }> | null;
   quoteId?: string | null;
   quoteNumber?: string | null;
   date: string;
@@ -214,6 +219,10 @@ export default function InvoiceDetailPage() {
       back: 'Back to invoices',
       edit: 'Edit',
       sendToClient: 'Send invoice',
+      resendToClient: 'Resend invoice',
+      sendingToClient: 'Sending…',
+      validate: 'Validate invoice',
+      validateAndSend: 'Validate and send',
       download: 'Download PDF',
       addPayment: 'Record payment',
       addingPayment: 'Saving payment...',
@@ -286,6 +295,7 @@ export default function InvoiceDetailPage() {
       paymentActionDescription: 'Record a received payment here without hunting through the page.',
       paymentSettledTitle: 'Invoice settled',
       paymentSettledDescription: 'No payment action is needed for this invoice.',
+      noPaymentExpected: 'No payment expected',
       notes: 'Notes',
       loadFailed: 'Failed to load invoice detail',
       notFound: 'Invoice not found',
@@ -308,6 +318,10 @@ export default function InvoiceDetailPage() {
       back: 'Retour aux factures',
       edit: 'Modifier',
       sendToClient: 'Envoyer la facture',
+      resendToClient: 'Renvoyer la facture',
+      sendingToClient: 'Envoi en cours…',
+      validate: 'Valider la facture',
+      validateAndSend: 'Valider et envoyer',
       download: 'T\u00e9l\u00e9charger PDF',
       addPayment: 'Enregistrer un paiement',
       addingPayment: 'Ajout du paiement...',
@@ -380,6 +394,7 @@ export default function InvoiceDetailPage() {
       paymentActionDescription: 'Enregistrez ici un paiement reçu sans chercher dans la page.',
       paymentSettledTitle: 'Facture réglée',
       paymentSettledDescription: 'Aucune action de paiement n\'est nécessaire pour cette facture.',
+      noPaymentExpected: 'Aucun paiement attendu',
       notes: 'Notes',
       loadFailed: 'Impossible de charger le d\u00e9tail de la facture',
       notFound: 'Facture introuvable',
@@ -412,6 +427,8 @@ export default function InvoiceDetailPage() {
   // Client report 17 Dec 2026 (I8): issue a draft (confirm dialog) and credit an issued invoice.
   const [issueOpen, setIssueOpen] = useState(false);
   const [issuing, setIssuing] = useState(false);
+  // Client report 27 Dec 2026: « Valider et envoyer » opens the send window once the number is given.
+  const [sendAfterIssue, setSendAfterIssue] = useState(false);
   const [creditOpen, setCreditOpen] = useState(false);
   const [markingPaid, setMarkingPaid] = useState(false);
   const [editingPayment, setEditingPayment] = useState<PaymentHistoryItem | null>(null);
@@ -419,13 +436,17 @@ export default function InvoiceDetailPage() {
   const [savingPaymentEdit, setSavingPaymentEdit] = useState(false);
   const [deletingPaymentEntry, setDeletingPaymentEntry] = useState(false);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (options?: { background?: boolean }) => {
     if (!params?.id) {
       return;
     }
 
-    setLoading(true);
-    setError(null);
+    // `background`: the page stays on screen (after a send or a validation).
+    const background = options?.background === true;
+    if (!background) {
+      setLoading(true);
+      setError(null);
+    }
 
     try {
       const [invoiceRes, companyRes, paymentsRes] = await Promise.all([
@@ -452,9 +473,9 @@ export default function InvoiceDetailPage() {
       setCompany(companyRes.ok && companyPayload.success ? companyPayload.profile ?? null : null);
       setPayments(paymentsRes.ok && paymentsPayload?.success ? paymentsPayload.data ?? [] : []);
     } catch (fetchError) {
-      setError(fetchError instanceof Error ? fetchError.message : t.loadFailed);
+      if (!background) setError(fetchError instanceof Error ? fetchError.message : t.loadFailed);
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   }, [params?.id, t.loadFailed, t.notFound]);
 
@@ -476,7 +497,10 @@ export default function InvoiceDetailPage() {
 
     return {
       totalExcludingTaxBeforeDiscount: totals.totalExcludingTaxBeforeDiscount,
-      totalDiscountExcludingTax: totals.totalDiscountExcludingTax,
+      // Client report 27 Dec 2026 (BUG-03): the discounts of the lines and the overall discount on separate rows.
+      totalDiscountExcludingTax: totals.totalDiscountExcludingTax - totals.globalDiscountExcludingTax,
+      globalDiscountPercent: totals.globalDiscountPercent,
+      globalDiscountExcludingTax: totals.globalDiscountExcludingTax,
       totalExcludingTax: totals.totalExcludingTax,
       totalVat: totals.totalVat,
       totalIncludingTax: totals.totalIncludingTax,
@@ -517,11 +541,17 @@ export default function InvoiceDetailPage() {
   // locked, whatever its origin, and corrections go through a credit note.
   const isDraft = invoice?.status === 'draft';
   const isImmutableRecord = !isDraft;
-  const canEdit = Boolean(invoice && isDraft && !invoice.quoteId);
+  // Client report 27 Dec 2026: sending status, live (the history is read again while an e-mail is leaving).
+  const { items: sendItems } = useSendHistory('invoice', invoice && !isDraft ? invoice._id : null);
+  const sendState = invoiceSendState({ sentAt: invoice?.sentAt, sendHistory: invoice?.sendHistory, sends: invoiceSendsOf(sendItems) });
+  // A draft made from a quote: the edit page only opens its notes.
+  const canEdit = Boolean(invoice && isDraft);
   const canRecordPayment = Boolean(invoice && !isDraft && invoice.status !== 'paid' && remainingAmount > 0);
   // Garage report 18 Dec 2026 (RG12): a paid invoice can be sent again as a paid copy (no payment link).
   const canSendToClient = Boolean(invoice && !isDraft);
   const canCreditNote = Boolean(invoice && !isDraft && invoiceKind !== 'credit_note' && creditedAmount < (invoice?.totalIncludingTax ?? 0));
+  // « Facture réglée » only for an invoice really paid: not a credit note, not an invoice cancelled by credit notes.
+  const isSettled = Boolean(invoice && !isDraft && !canRecordPayment && invoiceKind !== 'credit_note' && !isFullyCredited(invoice));
   const addressMissing = invoice ? clientAddressMissing(invoice.clientSnapshot) : false;
   // Client report 18 Dec 2026 (I8): « Émettre » and « Créer un avoir » of the list menu open this page with the
   // dialog of the action (one confirmation step, the same as the buttons of this page). Read once per invoice.
@@ -531,10 +561,14 @@ export default function InvoiceDetailPage() {
     listActionHandledFor.current = invoice._id;
     const action = new URLSearchParams(window.location.search).get('action');
     if (!action) return;
-    if (action === 'issue' && isDraft) setIssueOpen(true);
+    if ((action === 'issue' || action === 'issue-send') && isDraft) {
+      setSendAfterIssue(action === 'issue-send');
+      setIssueOpen(true);
+    }
+    if (action === 'send' && canSendToClient) setSendOpen(true);
     if (action === 'credit' && canCreditNote) setCreditOpen(true);
     window.history.replaceState(null, '', window.location.pathname);
-  }, [invoice?._id, isDraft, canCreditNote]);
+  }, [invoice?._id, isDraft, canCreditNote, canSendToClient]);
   const canManageTickets = hasModuleActionAccess({
     role: user?.role,
     modulePermissions: user?.modulePermissions,
@@ -697,9 +731,10 @@ export default function InvoiceDetailPage() {
       }
       // Same display number as the page (INV- in English, FAC- in French).
       const issuedNumber = payload.data?.invoiceNumber ? formatInvoiceDisplayNumber(locale as Locale, payload.data.invoiceNumber) : '';
-      toast.success(locale === 'fr' ? `Facture émise : ${issuedNumber}` : `Invoice issued: ${issuedNumber}`);
+      toast.success(locale === 'fr' ? `Facture validée : ${issuedNumber}` : `Invoice validated: ${issuedNumber}`);
       setIssueOpen(false);
-      await loadData();
+      await loadData({ background: true });
+      if (sendAfterIssue) setSendOpen(true);
     } catch (issueError) {
       toast.error(issueError instanceof Error ? issueError.message : String(issueError));
     } finally {
@@ -764,12 +799,26 @@ export default function InvoiceDetailPage() {
                   variant="default"
                   size="sm"
                   className="h-10 w-full justify-start shadow-sm sm:h-9 sm:w-auto sm:justify-center"
-                  onClick={() => setIssueOpen(true)}
+                  onClick={() => { setSendAfterIssue(false); setIssueOpen(true); }}
                   disabled={issuing}
                   data-testid="invoice-issue"
                 >
                   <CheckCircle2Icon className="size-3.5" />
-                  {locale === 'fr' ? 'Émettre la facture' : 'Issue invoice'}
+                  {t.validate}
+                </Button>
+              ) : null}
+              {isDraft ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-10 w-full justify-start sm:h-9 sm:w-auto sm:justify-center"
+                  onClick={() => { setSendAfterIssue(true); setIssueOpen(true); }}
+                  disabled={issuing}
+                  data-testid="invoice-issue-send"
+                >
+                  <SendIcon className="size-3.5" />
+                  {t.validateAndSend}
                 </Button>
               ) : null}
               {canRecordPayment ? (
@@ -793,10 +842,12 @@ export default function InvoiceDetailPage() {
                   </Link>
                 </Button>
               ) : null}
-              <Button type="button" variant="outline" size="sm" className="h-10 w-full justify-start sm:h-9 sm:w-auto sm:justify-center" onClick={() => setSendOpen(true)} disabled={!canSendToClient}>
-                <SendIcon className="size-3.5" />
-                {t.sendToClient}
-              </Button>
+              {canSendToClient ? (
+                <Button type="button" variant="outline" size="sm" className="h-10 w-full justify-start sm:h-9 sm:w-auto sm:justify-center" onClick={() => setSendOpen(true)} disabled={sendState.status === 'sending'} data-testid="invoice-send">
+                  {sendState.status === 'sending' ? <Loader2Icon className="size-3.5 animate-spin" /> : <SendIcon className="size-3.5" />}
+                  {sendState.status === 'sending' ? t.sendingToClient : sendState.sentBefore ? t.resendToClient : t.sendToClient}
+                </Button>
+              ) : null}
               {authLoading || canManageTickets ? (
                 <Button type="button" variant="outline" size="sm" className="h-10 w-full justify-start sm:h-9 sm:w-auto sm:justify-center" onClick={() => setTicketDialogOpen(true)} disabled={authLoading || !invoice}>
                   <MessageSquarePlusIcon className="size-3.5" />
@@ -841,17 +892,29 @@ export default function InvoiceDetailPage() {
             </div>
           </div>
 
+          <InvoiceOverview
+            locale={locale as Locale}
+            status={invoice.status}
+            sendState={sendState}
+            totalCents={invoice.totalIncludingTax}
+            paidCents={totalPaidAmount}
+            creditedCents={creditedAmount}
+            outstandingCents={remainingAmount}
+            creditNote={invoiceKind === 'credit_note'}
+            fullyCredited={isFullyCredited(invoice)}
+          />
+
           {isDraft ? (
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-border bg-muted/20 px-3.5 py-2.5 text-sm print:hidden" data-testid="invoice-draft-notice">
               <InvoiceStatusBadge status="draft" locale={locale as Locale} />
               <span className="text-muted-foreground">
                 {invoice.quoteId
                   ? locale === 'fr'
-                    ? "Brouillon issu d'un devis signé : sans numéro, il reprend les lignes du devis et peut encore être supprimé. Le numéro définitif est attribué à l'émission ; la facture ne peut ensuite plus être modifiée ni supprimée."
-                    : 'Draft from a signed quote: no number yet, it carries the lines of the quote and can still be deleted. The final number is given when it is issued; the invoice can then no longer be edited or deleted.'
+                    ? "Brouillon issu d'un devis signé : sans numéro, il reprend les lignes du devis et peut encore être supprimé. Le numéro définitif est attribué à la validation ; la facture ne peut ensuite plus être modifiée ni supprimée."
+                    : 'Draft from a signed quote: no number yet, it carries the lines of the quote and can still be deleted. The final number is given when it is validated; the invoice can then no longer be edited or deleted.'
                   : locale === 'fr'
-                    ? "Brouillon : modifiable, sans numéro. Le numéro définitif est attribué à l'émission ; la facture ne peut ensuite plus être modifiée ni supprimée."
-                    : 'Draft: editable, no number yet. The final number is given when it is issued; the invoice can then no longer be edited or deleted.'}
+                    ? "Brouillon : modifiable, sans numéro. Le numéro définitif est attribué à la validation ; la facture ne peut ensuite plus être modifiée ni supprimée."
+                    : 'Draft: editable, no number yet. The final number is given when it is validated; the invoice can then no longer be edited or deleted.'}
               </span>
             </div>
           ) : null}
@@ -931,7 +994,7 @@ export default function InvoiceDetailPage() {
             <header className="mb-5 rounded-xl border border-border/60 bg-linear-to-b from-background to-secondary/15 p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t.invoice}</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t.invoice}</p>
                   <h1 className="font-heading text-3xl font-semibold tracking-tight">{displayInvoiceNumber}</h1>
                   {invoice.quoteId && invoice.quoteNumber ? (
                     <p className="mt-1 text-sm text-muted-foreground">
@@ -1071,6 +1134,7 @@ export default function InvoiceDetailPage() {
                   <span className="text-muted-foreground">{t.totalExcl}</span>
                   <PriceDisplay cents={derivedTotals?.totalExcludingTaxBeforeDiscount ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} className="whitespace-nowrap tabular-nums" />
                 </div>
+                {(derivedTotals?.totalDiscountExcludingTax ?? 0) > 0 || (derivedTotals?.globalDiscountExcludingTax ?? 0) === 0 ? (
                 <div className="flex items-center justify-between gap-3 border-b border-border/60 py-2 text-sm">
                   <span className="text-muted-foreground">{t.discountAmount}</span>
                   {(derivedTotals?.totalDiscountExcludingTax ?? 0) > 0 ? (
@@ -1079,6 +1143,13 @@ export default function InvoiceDetailPage() {
                     <span className="text-muted-foreground" data-testid="invoice-no-discount">—</span>
                   )}
                 </div>
+                ) : null}
+                {(derivedTotals?.globalDiscountExcludingTax ?? 0) > 0 ? (
+                  <div className="flex items-center justify-between gap-3 border-b border-border/60 py-2 text-sm" data-testid="invoice-global-discount">
+                    <span className="text-muted-foreground">{translate(locale as Locale, 'quoteTerms.globalDiscountLine', { percent: formatPercentNumber(locale as Locale, derivedTotals?.globalDiscountPercent ?? 0, 2) })}</span>
+                    <span className="whitespace-nowrap text-destructive tabular-nums">- <PriceDisplay cents={derivedTotals?.globalDiscountExcludingTax ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></span>
+                  </div>
+                ) : null}
                 {advanceRecoveryAmount > 0 ? (
                   <div className="flex items-center justify-between gap-3 border-b border-border/60 py-2 text-sm" data-testid="invoice-advance-deduction">
                     <span className="text-muted-foreground">{t.advanceDeduction}</span>
@@ -1115,7 +1186,8 @@ export default function InvoiceDetailPage() {
             </section>
 
             <div className="space-y-4">
-              {/* Payments section */}
+              {/* Payments section. Client report 27 Dec 2026: nothing to pay or to remind before the invoice is validated. */}
+              {isDraft ? null : (
               <section className="rounded-xl border border-border/70 bg-card p-4" data-tour-invoice-payments>
                 <header className="mb-3 flex flex-col gap-1 border-b border-border/60 pb-3">
                   <h2 className="font-heading text-base font-semibold">{translate(locale as Locale, 'invoices.sections.payments')}</h2>
@@ -1131,8 +1203,8 @@ export default function InvoiceDetailPage() {
                   </div>
 
                   <div className={`rounded-xl border px-3.5 py-3 lg:w-full lg:max-w-sm ${canRecordPayment ? 'border-amber-200 bg-amber-50/70 dark:border-amber-900/40 dark:bg-amber-950/20' : 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/40 dark:bg-emerald-950/20'}`}>
-                    <p className={`text-[11px] font-semibold uppercase tracking-wide ${canRecordPayment ? 'text-amber-900 dark:text-amber-300' : 'text-emerald-900 dark:text-emerald-300'}`}>
-                      {canRecordPayment ? t.paymentActionTitle : t.paymentSettledTitle}
+                    <p className={`text-xs font-semibold uppercase tracking-wide ${canRecordPayment ? 'text-amber-900 dark:text-amber-300' : 'text-emerald-900 dark:text-emerald-300'}`}>
+                      {canRecordPayment ? t.paymentActionTitle : isSettled ? t.paymentSettledTitle : t.noPaymentExpected}
                     </p>
                     <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                       <div>
@@ -1190,9 +1262,9 @@ export default function InvoiceDetailPage() {
                               </div>
 
                               <div className="mt-2 flex items-center justify-between gap-2">
-                                <p className="text-[11px] text-muted-foreground">{canMutate ? t.paymentSourceManual : t.paymentSourceStripe}</p>
+                                <p className="text-xs text-muted-foreground">{canMutate ? t.paymentSourceManual : t.paymentSourceStripe}</p>
                                 {!canMutate ? (
-                                  <p className="text-[11px] text-muted-foreground">{t.stripeLocked}</p>
+                                  <p className="text-xs text-muted-foreground">{t.stripeLocked}</p>
                                 ) : null}
                               </div>
 
@@ -1262,35 +1334,15 @@ export default function InvoiceDetailPage() {
                   )}
                 </div>
               </section>
+              )}
 
-              {/* Summary section */}
-              <section className="rounded-xl border border-border/70 bg-card p-4">
-                <header className="mb-3 flex flex-col gap-1 border-b border-border/60 pb-3">
-                  <h2 className="font-heading text-base font-semibold">{translate(locale as Locale, 'invoices.sections.summary')}</h2>
-                  <p className="text-xs text-muted-foreground">{translate(locale as Locale, 'invoices.sections.summaryDescription')}</p>
-                </header>
-                <div className={`grid gap-3 grid-cols-1 ${creditedAmount > 0 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
-                  <div className="rounded-xl border border-border/60 bg-background px-3 py-3">
-                    <p className="text-xs text-muted-foreground">{t.totalInvoiceAmount}</p>
-                    <PriceDisplay cents={invoice.totalIncludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} className="mt-1 block whitespace-nowrap text-base font-semibold text-foreground tabular-nums" />
-                  </div>
-                  <div className="rounded-xl border border-border/60 bg-background px-3 py-3">
-                    <p className="text-xs text-muted-foreground">{t.totalPaid}</p>
-                    <PriceDisplay cents={totalPaidAmount} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} className="mt-1 block whitespace-nowrap text-base font-semibold text-foreground tabular-nums" />
-                  </div>
-                  {creditedAmount > 0 ? (
-                    <div className="rounded-xl border border-border/60 bg-background px-3 py-3">
-                      <p className="text-xs text-muted-foreground">{locale === 'fr' ? 'Avoirs imputés' : 'Credit notes applied'}</p>
-                      <PriceDisplay cents={-creditedAmount} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} className="mt-1 block whitespace-nowrap text-base font-semibold text-foreground tabular-nums" />
-                    </div>
-                  ) : null}
-                  <div className="rounded-xl border border-border/60 bg-background px-3 py-3">
-                    <p className="text-xs text-muted-foreground">{t.remaining}</p>
-                    <PriceDisplay cents={remainingAmount} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} className="mt-1 block whitespace-nowrap text-base font-semibold text-foreground tabular-nums" />
-                  </div>
-                </div>
-              </section>
+              {isDraft ? null : (
+                <section className="rounded-xl border border-border/70 bg-card p-4 print:hidden">
+                  <SendHistoryPanel docType="invoice" docId={invoice._id} />
+                </section>
+              )}
 
+              {isDraft ? null : (
               <section className="print:hidden">
                 <CollectionTab
                   layout="history"
@@ -1308,6 +1360,7 @@ export default function InvoiceDetailPage() {
                   onInvoiceRefresh={loadData}
                 />
               </section>
+              )}
             </div>
 
             {invoice.notes ? (
@@ -1349,7 +1402,7 @@ export default function InvoiceDetailPage() {
         <SendInvoiceModal
           // Client report 17 Dec 2026 (I8, browser re-test): a draft issued on this page gets its number; the e-mail's
           // subject and message are rebuilt with it (not « Facture Brouillon »).
-          key={invoice.invoiceNumber}
+          key={`${invoice.invoiceNumber}|${invoice.dueDate ?? ''}`}
           open={sendOpen}
           onOpenChange={setSendOpen}
           invoiceId={invoice._id}
@@ -1359,7 +1412,9 @@ export default function InvoiceDetailPage() {
           clientAddressMissing={addressMissing}
           companyName={company?.companyName ?? company?.ownerName ?? null}
           locale={locale as 'en' | 'fr'}
-          onSent={loadData}
+          onSent={() => void loadData({ background: true })}
+          dueDate={invoice.dueDate}
+          alreadySent={sendState.sentBefore}
           noOnlinePayment={invoice.status === 'paid' || invoiceKind === 'credit_note'}
           statementNumber={invoiceKind === 'progress' ? invoice.billingSnapshot?.sequence ?? null : null}
         />
@@ -1398,37 +1453,15 @@ export default function InvoiceDetailPage() {
         />
       ) : null}
 
-      <AlertDialog open={issueOpen} onOpenChange={(nextOpen) => { if (!issuing) setIssueOpen(nextOpen); }}>
-        <AlertDialogContent data-testid="invoice-issue-dialog">
-          <AlertDialogHeader>
-            <AlertDialogTitle>{locale === 'fr' ? 'Émettre la facture ?' : 'Issue this invoice?'}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {locale === 'fr'
-                ? "Le numéro définitif sera attribué. La facture ne pourra ensuite plus être modifiée ni supprimée : toute correction passera par un avoir."
-                : 'The final number will be given. The invoice can then no longer be edited or deleted: corrections go through a credit note.'}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {addressMissing ? (
-            <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200" data-testid="invoice-issue-address-warning">
-              {translate(locale as Locale, 'invoices.draft.missingAddress')}
-            </p>
-          ) : null}
-          <AlertDialogFooter>
-            <AlertDialogCancel asChild>
-              <Button type="button" variant="outline" disabled={issuing}>{t.confirmDeleteCancel}</Button>
-            </AlertDialogCancel>
-            <AlertDialogAction asChild>
-              <Button type="button" disabled={issuing} onClick={(event) => { event.preventDefault(); void issueCurrentInvoice(); }} data-testid="invoice-issue-confirm">
-                {issuing
-                  ? (locale === 'fr' ? 'Émission…' : 'Issuing…')
-                  : addressMissing
-                    ? (locale === 'fr' ? 'Émettre sans adresse' : 'Issue without address')
-                    : (locale === 'fr' ? 'Émettre' : 'Issue')}
-              </Button>
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ValidateInvoiceDialog
+        open={issueOpen}
+        onOpenChange={setIssueOpen}
+        locale={locale as Locale}
+        busy={issuing}
+        addressMissing={addressMissing}
+        andSend={sendAfterIssue}
+        onConfirm={() => void issueCurrentInvoice()}
+      />
 
       {invoice && creditOpen ? (
         <CreditNoteDialog

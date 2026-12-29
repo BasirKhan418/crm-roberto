@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangleIcon, CheckCircle2, ClockIcon, Loader2, PencilIcon, PlusIcon, SearchIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { RecordPicker } from '@/components/contacts/RecordPicker';
 import CrmShell from '@/components/crm-shell';
 import { useLocale } from '@/components/providers/locale-provider';
 import { useAuthMe } from '@/hooks/useAuthMe';
@@ -265,9 +266,6 @@ export default function NotesPage() {
 
   const overdueNotes = groupedNotes.overdue;
 
-  const [clients, setClients] = useState<LinkedEntity[]>([]);
-  const [suppliers, setSuppliers] = useState<LinkedEntity[]>([]);
-
   const [form, setForm] = useState({
     title: '',
     description: '',
@@ -276,6 +274,8 @@ export default function NotesPage() {
     followUpDate: '',
   });
 
+  /** The client or supplier the edited note was linked to (its name, before anything is searched). */
+  const [editLinked, setEditLinked] = useState<{ _id: string; name: string } | null>(null);
   const [editForm, setEditForm] = useState({
     title: '',
     description: '',
@@ -335,58 +335,13 @@ export default function NotesPage() {
     }
   }, [query, t.fetchFailed]);
 
-  const loadLinkedOptions = useCallback(async () => {
-    try {
-      const [clientsRes, suppliersRes] = await Promise.all([
-        fetch('/api/clients?page=1&limit=100&sortBy=fullName&sortOrder=asc', { cache: 'no-store' }),
-        fetch('/api/suppliers?page=1&limit=100&sortBy=fullName&sortOrder=asc', { cache: 'no-store' }),
-      ]);
-
-      const [clientsJson, suppliersJson] = await Promise.all([clientsRes.json(), suppliersRes.json()]);
-      setClients((clientsJson?.data ?? []) as LinkedEntity[]);
-      setSuppliers((suppliersJson?.data ?? []) as LinkedEntity[]);
-    } catch {
-      setClients([]);
-      setSuppliers([]);
-    }
-  }, []);
-
   useEffect(() => {
     loadNotes();
   }, [loadNotes]);
 
   useEffect(() => {
-    if (!canManageNotes) {
-      setClients([]);
-      setSuppliers([]);
-      return;
-    }
-
-    loadLinkedOptions();
-  }, [canManageNotes, loadLinkedOptions]);
-
-  useEffect(() => {
     setTabPageByStatus({ overdue: 1, today: 1, upcoming: 1 });
   }, [search, filter]);
-
-  useEffect(() => {
-    const options = form.linkedType === 'client' ? clients : suppliers;
-    // Client report 24 Dec 2026 P2-20: nothing is chosen for the user; only a record that no longer exists is cleared.
-    if (options.length > 0 && form.linkedId && !options.some((item) => item._id === form.linkedId)) {
-      setForm((prev) => ({ ...prev, linkedId: '' }));
-    }
-  }, [form.linkedType, form.linkedId, clients, suppliers]);
-
-  useEffect(() => {
-    if (!isEditOpen) {
-      return;
-    }
-
-    const options = editForm.linkedType === 'client' ? clients : suppliers;
-    if (options.length > 0 && editForm.linkedId && !options.some((item) => item._id === editForm.linkedId)) {
-      setEditForm((prev) => ({ ...prev, linkedId: '' }));
-    }
-  }, [isEditOpen, editForm.linkedType, editForm.linkedId, clients, suppliers]);
 
   async function createNote() {
     if (!form.title.trim() || !form.description.trim() || !form.linkedId) {
@@ -473,6 +428,7 @@ export default function NotesPage() {
 
   function openEditNote(note: Note) {
     setEditingNoteId(note._id);
+    setEditLinked(note.linkedId ? { _id: note.linkedId._id, name: note.linkedId.fullName } : null);
     setEditForm({
       title: note.title,
       description: note.description,
@@ -526,8 +482,6 @@ export default function NotesPage() {
     }
   }
 
-  const linkedOptions = form.linkedType === 'client' ? clients : suppliers;
-  const editLinkedOptions = editForm.linkedType === 'client' ? clients : suppliers;
   const activeTabNotes = groupedNotes[activeTab];
   const activeTabTotalPages = Math.max(1, Math.ceil(activeTabNotes.length / TAB_PAGE_SIZE));
   const activeTabPage = Math.min(tabPageByStatus[activeTab], activeTabTotalPages);
@@ -593,15 +547,16 @@ export default function NotesPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label>{t.linkedRecord}</Label>
-                  <Select value={form.linkedId} onValueChange={(value) => setForm((p) => ({ ...p, linkedId: value }))}>
-                    <SelectTrigger><SelectValue placeholder={t.select} /></SelectTrigger>
-                    <SelectContent>
-                      {linkedOptions.map((item) => (
-                        <SelectItem key={item._id} value={item._id}>{item.fullName}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <Label htmlFor="note-linked">{t.linkedRecord}</Label>
+                  <RecordPicker
+                    key={form.linkedType}
+                    source={form.linkedType}
+                    id="note-linked"
+                    testId="note-linked"
+                    value={form.linkedId}
+                    onChange={(value) => setForm((p) => ({ ...p, linkedId: value }))}
+                    noneLabel={t.select}
+                  />
                 </div>
               </div>
 
@@ -667,15 +622,17 @@ export default function NotesPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label>{t.linkedRecord}</Label>
-                  <Select value={editForm.linkedId} onValueChange={(value) => setEditForm((p) => ({ ...p, linkedId: value }))}>
-                    <SelectTrigger><SelectValue placeholder={t.select} /></SelectTrigger>
-                    <SelectContent>
-                      {editLinkedOptions.map((item) => (
-                        <SelectItem key={item._id} value={item._id}>{item.fullName}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <Label htmlFor="note-edit-linked">{t.linkedRecord}</Label>
+                  <RecordPicker
+                    key={editForm.linkedType}
+                    source={editForm.linkedType}
+                    id="note-edit-linked"
+                    testId="note-edit-linked"
+                    value={editForm.linkedId}
+                    onChange={(value) => setEditForm((p) => ({ ...p, linkedId: value }))}
+                    current={editLinked}
+                    noneLabel={t.select}
+                  />
                 </div>
               </div>
 
@@ -729,7 +686,7 @@ export default function NotesPage() {
 
       {overdueNotes.length > 0 ? (
         <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50/70 px-4 py-3 dark:border-red-900/40 dark:bg-red-950/20">
-          <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-red-500" />
+          <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-red-700" />
           <div>
             <p className="text-sm font-semibold text-red-700 dark:text-red-400">
               {overdueNotes.length}{' '}
@@ -737,7 +694,7 @@ export default function NotesPage() {
                 ? `suivi(s) en retard`
                 : `overdue follow-up${overdueNotes.length > 1 ? 's' : ''}`}
             </p>
-            <p className="mt-0.5 text-xs text-red-600/80 dark:text-red-400/70">
+            <p className="mt-0.5 text-xs text-red-700 dark:text-red-400/70">
               {overdueNotes.slice(0, 3).map((n) => n.title).join(' · ')}
               {overdueNotes.length > 3 ? ` +${overdueNotes.length - 3}` : ''}
             </p>
@@ -781,15 +738,15 @@ export default function NotesPage() {
           {!loading && notes.length > 0 ? (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <div className="rounded-lg border border-red-200/80 bg-red-50/40 px-3 py-2 dark:border-red-900/40 dark:bg-red-950/10">
-                <p className="text-[11px] font-medium text-red-700 dark:text-red-300">{t.summaryOverdue}</p>
+                <p className="text-xs font-medium text-red-700 dark:text-red-300">{t.summaryOverdue}</p>
                 <p className="mt-0.5 text-lg font-semibold text-red-700 dark:text-red-300">{groupedNotes.overdue.length}</p>
               </div>
               <div className="rounded-lg border border-orange-200/80 bg-orange-50/40 px-3 py-2 dark:border-orange-900/40 dark:bg-orange-950/10">
-                <p className="text-[11px] font-medium text-orange-700 dark:text-orange-300">{t.summaryToday}</p>
+                <p className="text-xs font-medium text-orange-700 dark:text-orange-300">{t.summaryToday}</p>
                 <p className="mt-0.5 text-lg font-semibold text-orange-700 dark:text-orange-300">{groupedNotes.today.length}</p>
               </div>
               <div className="rounded-lg border border-emerald-200/80 bg-emerald-50/40 px-3 py-2 dark:border-emerald-900/40 dark:bg-emerald-950/10">
-                <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">{t.summaryUpcoming}</p>
+                <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">{t.summaryUpcoming}</p>
                 <p className="mt-0.5 text-lg font-semibold text-emerald-700 dark:text-emerald-300">{groupedNotes.upcoming.length}</p>
               </div>
             </div>
@@ -806,15 +763,15 @@ export default function NotesPage() {
               <TabsList className="grid h-auto! w-full grid-cols-3 items-stretch gap-1 border border-border/80 bg-muted/10 p-1">
                 <TabsTrigger value="overdue" className="h-auto! min-h-10 min-w-0 flex-col gap-0.5 whitespace-normal px-2 py-1.5 text-center text-xs sm:text-sm">
                   <span className="wrap-break-word leading-tight">{t.overdue}</span>
-                  <span className="text-[11px] leading-none">({groupedNotes.overdue.length})</span>
+                  <span className="text-xs leading-none">({groupedNotes.overdue.length})</span>
                 </TabsTrigger>
                 <TabsTrigger value="today" className="h-auto! min-h-10 min-w-0 flex-col gap-0.5 whitespace-normal px-2 py-1.5 text-center text-xs sm:text-sm">
                   <span className="wrap-break-word leading-tight">{t.today}</span>
-                  <span className="text-[11px] leading-none">({groupedNotes.today.length})</span>
+                  <span className="text-xs leading-none">({groupedNotes.today.length})</span>
                 </TabsTrigger>
                 <TabsTrigger value="upcoming" className="h-auto! min-h-10 min-w-0 flex-col gap-0.5 whitespace-normal px-2 py-1.5 text-center text-xs sm:text-sm">
                   <span className="wrap-break-word leading-tight">{t.upcoming}</span>
-                  <span className="text-[11px] leading-none">({groupedNotes.upcoming.length})</span>
+                  <span className="text-xs leading-none">({groupedNotes.upcoming.length})</span>
                 </TabsTrigger>
               </TabsList>
 
@@ -870,13 +827,13 @@ export default function NotesPage() {
                                   {note.linkedType === 'client' ? t.client : t.supplier} · {note.linkedId?.fullName}
                                 </p>
                               </div>
-                              <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${section.badgeClass}`}>
+                              <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${section.badgeClass}`}>
                                 {section.badgeLabel}
                               </span>
                             </div>
 
                             <div className="mt-3 rounded-lg border border-border/60 bg-background/70 px-3 py-2">
-                              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t.followUpDate}</p>
+                              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t.followUpDate}</p>
                               <p className="mt-0.5 text-sm font-semibold">
                                 {dateFormatter.format(new Date(note.followUpDate as string))}
                               </p>

@@ -331,7 +331,7 @@ function ReportCard({
           className="size-6 text-sky-700 dark:text-sky-400"
         />
         {temperature ? (
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-xs text-muted-foreground">
             {temperature}
           </span>
         ) : null}
@@ -398,7 +398,7 @@ function MonthGrid({
         {weekdayNames(locale).map((name) => (
           <span
             key={name}
-            className="text-center text-[11px] font-medium text-muted-foreground uppercase"
+            className="text-center text-xs font-medium text-muted-foreground uppercase"
           >
             {name}
           </span>

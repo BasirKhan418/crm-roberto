@@ -103,6 +103,14 @@ export function usePurchaseOrder(id: string | null, enabled = true) {
   return { order: data?.item ?? null, isLoading, error: error as ApiError | undefined, mutate };
 }
 
+export type DeliveryPreview = { address: string | null; contact: { name: string | null; phone: string | null } | null };
+
+/** Client report 27 Dec 2026 UX-20: GET /api/purchase-orders/delivery-preview — where a new order would be delivered. */
+export function useDeliveryPreview(projectId: string) {
+  const { data, error, isLoading } = useSWR<{ success: boolean; item: { depot: DeliveryPreview; project: DeliveryPreview | null } }>(buildKey('/api/purchase-orders/delivery-preview', { projectId }), fetchJson, { revalidateOnFocus: false });
+  return { preview: data?.item ?? null, isLoading, error: error as ApiError | undefined };
+}
+
 /** After a transition: every purchase-order list and detail, the materials (ordered / received stock) and overviews. */
 export function useRefreshPurchaseOrders() {
   const { mutate } = useSWRConfig();

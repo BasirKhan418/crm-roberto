@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import ConnectDb from '@/db/connectDb';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
+import { withSendLock } from '@/db/repository/send-lock';
 import { recordTrialEmails, trialEmailPrecheck } from '@/db/repository/trial';
 import { appBaseUrl } from '@/lib/app-url';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
@@ -46,16 +47,23 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const result = await sendManualReminder({
-      tenant: access.tenant,
-      companyId: access.companyId,
-      actorUserId: user.id,
-      ownerUserId: String(ownerUserId),
-      userLocale: user.locale,
-      invoiceId: id,
-      input: { ...parsed.data, level: parsed.data.level as ReminderLevel },
-      appUrl: appBaseUrl(request.nextUrl.origin),
-    });
+    // Client report 27 Dec 2026: a second request while the reminder is being sent is refused, not sent twice.
+    const send = await withSendLock('reminder', id, () =>
+      sendManualReminder({
+        tenant: access.tenant,
+        companyId: access.companyId,
+        actorUserId: user.id,
+        ownerUserId: String(ownerUserId),
+        userLocale: user.locale,
+        invoiceId: id,
+        input: { ...parsed.data, level: parsed.data.level as ReminderLevel },
+        appUrl: appBaseUrl(request.nextUrl.origin),
+      })
+    );
+    if (!send.ran) {
+      return NextResponse.json({ success: false, code: 'already_sending', message: createI18nKey('sendDialog.errors.alreadySending') }, { status: 409 });
+    }
+    const { result } = send;
     if (result.status === 200) await recordTrialEmails(access.companyId);
     return NextResponse.json(result.body, { status: result.status });
   } catch (error) {

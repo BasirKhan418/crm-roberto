@@ -118,7 +118,7 @@ export function MessageBubble({ message, locale, testIdPrefix = 'chat' }: { mess
       <div className={cn('flex max-w-[85%] min-w-0 flex-col gap-1 sm:max-w-[75%]', mine ? 'items-end' : 'items-start')}>
         <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
           <span className="font-medium text-foreground">{mine ? t('you') : message.authorName}</span>
-          {message.authorType === 'external' && !mine ? <span className="rounded bg-amber-100 px-1.5 text-[11px] font-medium text-amber-900">{t('externalAuthor')}</span> : null}
+          {message.authorType === 'external' && !mine ? <span className="rounded bg-amber-100 px-1.5 text-xs font-medium text-amber-900">{t('externalAuthor')}</span> : null}
           <time dateTime={message.createdAt}>{formatMessageTime(locale, message.createdAt)}</time>
           {message.edited ? <span>{t('edited')}</span> : null}
         </p>

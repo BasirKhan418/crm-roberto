@@ -68,6 +68,8 @@ type ExpensesApiResponse = {
     totalTtcCents?: number;
     totalPaidCents?: number;
     totalRemainingCents?: number;
+    draftCount?: number;
+    draftTotalCents?: number;
   };
   categories?: ExpenseCategoryItem[];
   pagination?: {
@@ -101,7 +103,10 @@ type ExpensesFilters = {
 type ExpenseTotals = {
   totalTtcCents: number;
   totalPaidCents: number;
+  /** Validated expenses only: drafts are counted apart. */
   totalRemainingCents: number;
+  draftCount: number;
+  draftTotalCents: number;
 };
 
 const initialPagination = {
@@ -190,6 +195,8 @@ export function useExpenses(filters?: ExpensesFilters) {
               totalTtcCents: Math.max(0, Math.round(payload.totals.totalTtcCents || 0)),
               totalPaidCents: Math.max(0, Math.round(payload.totals.totalPaidCents || 0)),
               totalRemainingCents: Math.max(0, Math.round(payload.totals.totalRemainingCents || 0)),
+              draftCount: Math.max(0, Math.round(payload.totals.draftCount || 0)),
+              draftTotalCents: Math.max(0, Math.round(payload.totals.draftTotalCents || 0)),
             }
           : null
       );

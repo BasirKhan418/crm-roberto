@@ -1,14 +1,15 @@
 'use client';
 
+import { useId } from 'react';
+
 import Link from 'next/link';
 import useSWR from 'swr';
 
+import { RecordPicker } from '@/components/contacts/RecordPicker';
 import { fetchJson } from '@/hooks/useCustomFields';
 import { useAuthMe } from '@/hooks/useAuthMe';
-import { useProjects } from '@/hooks/useProjects';
 import { hasModuleActionAccess } from '@/lib/route-access';
-import { isReadOnlyProjectStatus } from '@/lib/projects/status';
-import { cn } from '@/lib/utils';
+import { isReadOnlyProjectStatus, PROJECT_STATUSES, type ProjectStatusValue } from '@/lib/projects/status';
 
 /** True when the signed-in person may list projects (the picker hides itself otherwise). */
 export function useCanPickProject(): boolean {
@@ -16,10 +17,14 @@ export function useCanPickProject(): boolean {
   return hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'projects', action: 'view' });
 }
 
+/** Client report 24 Dec 2026 I4: a cancelled or closed project is read-only, nothing new can be put on it. */
+const OPEN_STATUSES = PROJECT_STATUSES.filter((status) => !isReadOnlyProjectStatus(status));
+
 /**
  * Test report v3 I20: picks a project (a chantier in building trades) by number and name instead of typing its id.
- * A stored value that is not one of the listed projects (an old free text, or a project past the first 100) stays
- * selectable, so saving the form never drops it.
+ * Client report 28 Dec 2026 UX-24: a searchable selector over all the projects, not a dropdown of the latest 100.
+ * A stored value that is not one of the listed projects (an old free text, a closed project) stays selected, so saving
+ * the form never drops it.
  */
 export function ProjectSelect({
   id,
@@ -29,45 +34,45 @@ export function ProjectSelect({
   currentLabel,
   className,
   testId,
-  enabled = true,
   includeClosed = false,
+  statuses,
+  disabled,
+  required,
 }: {
   id?: string;
   value: string;
-  /** `project` = the chosen project (its client), when it is one of the listed projects. */
+  /** `project` = the chosen project (its client), null when the field is emptied. */
   onChange: (value: string, project?: { _id: string; clientId?: string | null } | null) => void;
   noneLabel: string;
-  /** Shown for a stored value that is not in the list; defaults to the value itself. */
+  /** Shown for a stored value that cannot be read; defaults to the value itself for an old free text. */
   currentLabel?: string;
   className?: string;
   testId?: string;
-  enabled?: boolean;
   /** A filter: the closed and cancelled projects can be looked up too. */
   includeClosed?: boolean;
+  /** Only the projects in these statuses. */
+  statuses?: readonly ProjectStatusValue[];
+  disabled?: boolean;
+  required?: boolean;
 }) {
+  const fieldId = useId();
   const canPick = useCanPickProject();
-  const { projects } = useProjects({ limit: 100, sortBy: 'number', sortOrder: 'desc' }, enabled && canPick);
   if (!canPick) return null;
-  // Client report 24 Dec 2026 I4: a cancelled or closed project is read-only, nothing new can be put on it. The one
-  // already chosen stays visible.
-  const choices = (projects ?? []).filter((project) => includeClosed || project._id === value || !isReadOnlyProjectStatus(project.status));
-  const listed = choices.some((project) => project._id === value);
+  const name = currentLabel ?? (value && !PROJECT_ID.test(value) ? value : null);
   return (
-    <select
-      id={id}
-      className={cn('h-10 w-full rounded-lg border border-input bg-background px-2.5 text-sm', className)}
+    <RecordPicker
+      source="project"
+      id={id ?? fieldId}
       value={value}
-      onChange={(event) => onChange(event.target.value, (projects ?? []).find((project) => project._id === event.target.value) ?? null)}
-      data-testid={testId}
-    >
-      <option value="">{noneLabel}</option>
-      {value && !listed ? <option value={value}>{currentLabel ?? value}</option> : null}
-      {choices.map((project) => (
-        <option key={project._id} value={project._id}>
-          {`${project.number} · ${project.name}`}
-        </option>
-      ))}
-    </select>
+      onChange={onChange}
+      statuses={statuses ?? (includeClosed ? undefined : OPEN_STATUSES)}
+      current={name ? { _id: value, name } : null}
+      noneLabel={noneLabel}
+      className={className}
+      testId={testId}
+      disabled={disabled}
+      required={required}
+    />
   );
 }
 

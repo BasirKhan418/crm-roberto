@@ -101,12 +101,13 @@ describe("W3: the overall discount shown on each line", () => {
     expect(printed[2].discountPercentage).toBe(13);
   });
 
-  it("the PDF lines carry the 3,00 % and the mention; the stored quote keeps the document's prices", () => {
+  // Client report 27 Dec 2026 (BUG-03): the overall discount is printed in the summary only (it used to be on each line).
+  it("the PDF lines carry the mention but not the overall discount, which is in the totals", () => {
     const quote = { lineItems: lines.map((line) => ({ ...line, baseUnitPriceExcludingTax: line.unitPriceExcludingTax, discountPercentage: 0 })), globalDiscountPercent: 3 };
     const { lineItems, totals } = computeQuotePdfLines(quote as unknown as Parameters<typeof computeQuotePdfLines>[0]);
-    expect(lineItems.filter((line) => line.totalExcludingTaxBeforeDiscount !== 0).every((line) => line.discountPercentage === 3)).toBe(true);
-    expect(lineItems.reduce((sum, line) => sum + line.discountAmountExcludingTax, 0)).toBe(687012);
-    expect(lineItems.reduce((sum, line) => sum + line.totalExcludingTax, 0)).toBe(totals.totalExcludingTax);
+    expect(lineItems.filter((line) => line.totalExcludingTaxBeforeDiscount !== 0).every((line) => line.discountPercentage === 0)).toBe(true);
+    expect(lineItems.reduce((sum, line) => sum + line.discountAmountExcludingTax, 0)).toBe(0);
+    expect(lineItems.reduce((sum, line) => sum + line.totalExcludingTax, 0)).toBe(totals.linesExcludingTax);
     expect(totals).toMatchObject({ linesExcludingTax: 22900408, globalDiscountExcludingTax: 687012, totalExcludingTax: 22213396, totalIncludingTax: 25989673 });
     expect(lineItems.find((line) => line.name === COMPLEX_EXPECTED.memo)).toMatchObject({ mention: "pm", totalExcludingTax: 0 });
     expect(lineItems.find((line) => line.name === COMPLEX_EXPECTED.included)).toMatchObject({ mention: "included", totalExcludingTax: 0 });

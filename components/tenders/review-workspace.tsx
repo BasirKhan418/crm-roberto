@@ -15,6 +15,7 @@ import { TenderSenderCard } from '@/components/tenders/SenderFields';
 import { DeletedLinesNotice, LineDeletionToolbar, LotDeletionDialog, useLineDeletion } from '@/components/tenders/LineDeletion';
 import { useSentOfferConfirm } from '@/components/tenders/SentOfferConfirm';
 import { TenderStatusBadge } from '@/components/tenders/TenderStatusBadge';
+import { TenderSteps } from '@/components/tenders/TenderSteps';
 import { ValidateDialog, type ValidateValues } from '@/components/tenders/validate-dialog';
 import {
   AlertDialog,
@@ -31,7 +32,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { UnitDatalist } from '@/components/ui/unit-datalist';
 import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
-import { useClients } from '@/hooks/useClients';
+import { useRecord } from '@/hooks/useRecordOptions';
 import type { TenderDetail } from '@/hooks/useTender';
 import { formatCents } from '@/lib/construction/billing-ui';
 import { translate } from '@/lib/i18n/messages';
@@ -94,6 +95,7 @@ export function ReviewWorkspace({
   canValidate,
   canViewProjects,
   defaultVatRate,
+  defaultPaymentTerms,
   onReload,
   respondHref,
 }: {
@@ -103,8 +105,10 @@ export function ReviewWorkspace({
   canValidate: boolean;
   canViewProjects: boolean;
   defaultVatRate: number;
+  /** Payment terms of the company, proposed when the document gives none. */
+  defaultPaymentTerms: string | null;
   onReload: () => Promise<void>;
-  /** Client spec 21 Dec 2026 §2.1: when set, « Répondre à l'AO » is the main action and the direct quote is secondary. */
+  /** Client spec 21 Dec 2026 §2.1: when set, « Chiffrer l'appel d'offres » is the main action and the direct quote is secondary. */
   respondHref?: string;
 }) {
   const router = useRouter();
@@ -145,8 +149,7 @@ export function ReviewWorkspace({
   const totals = useMemo(() => importedTotals(rows), [rows]);
   const located = rows.find((row) => row.rowId === selectedRowId) ?? null;
   const info = tender.documentInfo ?? null;
-  const { clients } = useClients();
-  const clientName = clients.find((client) => client._id === tender.clientId)?.fullName ?? null;
+  const clientName = useRecord('client', tender.clientId)?.name ?? null;
   // Client report B3: the articles add up to the total BEFORE the document's commercial discount (applied to the quote).
   const discountPercent = typeof info?.totals.discountPercent === 'number' && info.totals.discountPercent > 0 ? info.totals.discountPercent : null;
   const grossTotal =
@@ -297,6 +300,10 @@ export function ReviewWorkspace({
       defaultVatRate: values.defaultVatRate,
       title: values.title || null,
       projectId: values.projectId || null,
+      paymentTerms: values.paymentTerms,
+      paymentSchedule: values.paymentSchedule,
+      retentionPercent: values.retentionPercent,
+      retentionMonths: values.retentionMonths,
     });
     setValidateBusy(false);
     if (result.status === 201) {
@@ -376,8 +383,15 @@ export function ReviewWorkspace({
           </Link>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="truncate font-heading text-xl font-bold tracking-tight">{tender.title}</h1>
-            <TenderStatusBadge status={tender.status} settled={tender.responseView?.responseStatus === 'accepted'} testId="review-status" />
+            {/* Client report 28 Dec 2026 BUG-02: the badge counts what is left on screen (none = « Lignes vérifiées »). */}
+            <TenderStatusBadge status={tender.status} stats={{ itemCount: counts.items, issueCount: unchecked.length }} settled={tender.responseView?.responseStatus === 'accepted'} testId="review-status" />
           </div>
+          {respondHref ? (
+            <TenderSteps
+              input={{ screen: 'check', unchecked: unchecked.length, missingPrices: totals.unpriced, previewed: Boolean(tender.pricedFile && !tender.pricedFile.stale), responseStatus: tender.responseView?.responseStatus ?? 'received' }}
+              links={{ price: respondHref, preview: respondHref, send: respondHref }}
+            />
+          ) : null}
           <p className="text-xs text-muted-foreground" data-testid="review-counters">
             {t(counts.sections === 1 ? 'countersOneSection' : 'counters', { items: counts.items, sections: counts.sections, issues: counts.issues })}
             {counts.hidden > 0 ? ` · ${t('hiddenCount', { count: counts.hidden })}` : ''}
@@ -401,7 +415,7 @@ export function ReviewWorkspace({
                 </Button>
               </div>
               <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" aria-live="polite" data-testid="review-save-state" data-state={saving ? 'saving' : dirty ? 'dirty' : 'saved'}>
-                {saving ? <Loader2Icon className="size-3.5 animate-spin" aria-hidden /> : !dirty ? <CheckCircle2Icon className="size-3.5 text-emerald-600" aria-hidden /> : null}
+                {saving ? <Loader2Icon className="size-3.5 animate-spin" aria-hidden /> : !dirty ? <CheckCircle2Icon className="size-3.5 text-emerald-700" aria-hidden /> : null}
                 {saveText}
               </span>
             </>
@@ -467,10 +481,10 @@ export function ReviewWorkspace({
 
       {tender.status === 'review' ? (
         <div
-          className="sticky bottom-0 z-20 -mx-1 flex flex-col gap-3 border-t bg-background px-3 py-3 shadow-[0_-6px_16px_-10px_rgba(15,23,42,0.25)] lg:flex-row lg:items-center lg:justify-between"
+          className="sticky bottom-0 z-20 -mx-1 flex flex-col gap-2 border-t bg-background px-3 py-2.5 shadow-[0_-6px_16px_-10px_rgba(15,23,42,0.25)] lg:flex-row lg:items-center lg:justify-between"
           data-testid="review-bottom-bar"
         >
-          <div className="flex min-w-0 flex-col gap-1 text-xs">
+          <div className="flex min-w-0 flex-col gap-1 text-[13px] sm:text-sm">
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {unchecked.length > 0 ? (
                 <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-300" data-testid="review-to-check">
@@ -502,7 +516,7 @@ export function ReviewWorkspace({
                   )}
                 </>
               ) : (
-                <span>{t('totalsNoDoc')}</span>
+                <span className="hidden sm:inline">{t('totalsNoDoc')}</span>
               )}
             </p>
             {discountPercent || totals.options > 0 ? (
@@ -520,14 +534,15 @@ export function ReviewWorkspace({
               </p>
             ) : null}
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+          {/* On a phone the two actions share one line: the bar left little room for the lines themselves. */}
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:justify-end">
             {createsQuote && blockReason ? (
-              <p id="review-validate-reason" className="text-xs font-medium text-rose-700 sm:max-w-xs sm:text-right dark:text-rose-300" data-testid="review-validate-reason">
+              <p id="review-validate-reason" className="col-span-2 text-sm font-medium text-rose-700 sm:max-w-xs sm:text-right dark:text-rose-300" data-testid="review-validate-reason">
                 {blockReason}
               </p>
             ) : null}
             {editable && verifiable.length > 0 ? (
-              <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={markAllVerified} data-testid="review-mark-all-verified">
+              <Button type="button" variant="outline" className="col-span-2 min-h-11 sm:min-h-9" onClick={markAllVerified} data-testid="review-mark-all-verified">
                 <CheckCheckIcon className="size-4" aria-hidden />
                 {t('markAllVerified')}
               </Button>
@@ -536,7 +551,7 @@ export function ReviewWorkspace({
               <Button
                 type="button"
                 variant={respondHref ? 'outline' : 'default'}
-                className="min-h-11 sm:min-h-9"
+                className={cn('h-auto min-h-11 py-1.5 whitespace-normal sm:min-h-9', !respondHref && 'col-span-2')}
                 disabled={blockReason !== null || validateBusy}
                 aria-describedby={blockReason ? 'review-validate-reason' : undefined}
                 // Client report I9: a total that does not match the document asks first.
@@ -547,7 +562,7 @@ export function ReviewWorkspace({
               </Button>
             ) : null}
             {respondHref ? (
-              <Button asChild className="min-h-11 sm:min-h-9">
+              <Button asChild className={cn('h-auto min-h-11 py-1.5 whitespace-normal sm:min-h-9', !createsQuote && 'col-span-2')}>
                 <Link href={respondHref} data-testid="review-respond-footer">
                   <SendIcon className="size-4" aria-hidden />
                   {translate(locale, 'tenderResponse.respond.title')}
@@ -564,6 +579,7 @@ export function ReviewWorkspace({
           onOpenChange={setValidateOpen}
           initial={{ clientId: tender.clientId, projectId: tender.projectId, title: cleanSubject(info?.subject) ?? tender.title, documentClientName: info?.clientName ?? null, documentSyndicName: info?.syndicName ?? null }}
           defaultVatRate={documentVatRate(info) ?? defaultVatRate}
+          terms={{ paymentTerms: info?.paymentTerms ?? defaultPaymentTerms, paymentSchedule: info?.paymentSchedule ?? [] }}
           canViewProjects={canViewProjects}
           busy={validateBusy}
           errors={validateErrors}

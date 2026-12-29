@@ -195,7 +195,7 @@ export function VehicleDocuments({ vehicleId, clientId, canEdit }: { vehicleId: 
                   <div className="flex items-center gap-1 p-2">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-medium">{categoryLabel(item.category)}</p>
-                      <p className="text-[11px] text-muted-foreground">{formatDay(locale, item.createdAt)}</p>
+                      <p className="text-xs text-muted-foreground">{formatDay(locale, item.createdAt)}</p>
                     </div>
                     {canEdit ? (
                       <Button type="button" variant="ghost" size="icon-sm" onClick={() => setDeleting(item)} aria-label={translate(locale, 'vehicles.reminders.delete')}>
@@ -216,7 +216,7 @@ export function VehicleDocuments({ vehicleId, clientId, canEdit }: { vehicleId: 
                     <a href={item.fileUrl} target="_blank" rel="noopener noreferrer" className="block truncate text-sm font-medium hover:underline">
                       {item.fileName}
                     </a>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       {categoryLabel(item.category)} · {formatDay(locale, item.createdAt)}
                     </p>
                   </div>

@@ -196,7 +196,7 @@ function LinkSection({
                 <div className="flex shrink-0 items-center gap-2">
                   <MoneyOrHidden euros={euros} className="text-xs font-semibold" />
                   {/* Garage report 18 Dec 2026 (RG16): the amounts here are excl. VAT; the lists show incl. VAT. */}
-                  {typeof euros === 'number' ? <span className="text-[10px] font-medium text-muted-foreground" data-testid="project-link-amount-basis">{locale === 'fr' ? 'HT' : 'excl. VAT'}</span> : null}
+                  {typeof euros === 'number' ? <span className="text-xs font-medium text-muted-foreground" data-testid="project-link-amount-basis">{locale === 'fr' ? 'HT' : 'excl. VAT'}</span> : null}
                   {canEdit ? (
                     <Button
                       type="button"

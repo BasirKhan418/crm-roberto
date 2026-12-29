@@ -9,6 +9,7 @@ import useSWR from 'swr';
 
 import { CatalogueSearchInput } from '@/components/catalogue/CatalogueSearchInput';
 import { SupplierCombobox } from '@/components/materials/pickers';
+import { ItemOrigin } from '@/components/purchasing/ItemOrigin';
 import { ProjectSelect, useCanPickProject } from '@/components/projects/ProjectSelect';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
@@ -16,10 +17,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { UnitInput } from '@/components/ui/unit-input';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { fetchJson } from '@/hooks/useCustomFields';
 import type { PriceRequestItem } from '@/hooks/usePriceRequests';
 import { translate } from '@/lib/i18n/messages';
+import { unitText } from '@/lib/units/display';
 import { readableEmailText, withEmailTokens } from '@/lib/purchasing/email-tokens';
 import { parseQuantityText, toDecimalText } from '@/lib/materials/ui-format';
 import { createPriceRequestSchema, PRICE_REQUEST_ITEMS_MAX, PRICE_REQUEST_SUPPLIERS_MAX } from '@/validators/price-request.schema';
@@ -32,7 +35,8 @@ export type PriceRequestPrefill = {
   supplier?: { id: string; label: string; email: string | null } | null;
 };
 
-type DraftItem = { key: string; materialId: string | null; supplierItemId: string | null; description: string; quantity: string; unit: string };
+/** `link`: the catalogue article behind the line (UX-25), null for a text typed freely. */
+type DraftItem = { key: string; materialId: string | null; supplierItemId: string | null; link: string | null; description: string; quantity: string; unit: string };
 type DraftSupplier = { supplierId: string; name: string; email: string; knownEmail: boolean };
 
 let draftCounter = 0;
@@ -54,9 +58,10 @@ export function NewPriceRequestDialog({ open, onOpenChange, prefill, projectId: 
       key: nextKey(),
       materialId: prefill?.materialId ?? null,
       supplierItemId: null,
+      link: prefill?.materialId ? prefill.description : null,
       description: prefill?.description ?? '',
       quantity: prefill?.quantity ? toDecimalText(prefill.quantity, lang) : '',
-      unit: prefill?.unit ?? '',
+      unit: unitText(prefill?.unit),
     },
   ]);
   const [suppliers, setSuppliers] = useState<DraftSupplier[]>(() =>
@@ -112,6 +117,7 @@ export function NewPriceRequestDialog({ open, onOpenChange, prefill, projectId: 
         return {
           materialId: item.materialId,
           supplierItemId: item.supplierItemId,
+          fromCatalogue: item.link !== null,
           description: item.description,
           quantity: typeof quantity === 'number' ? quantity : item.quantity,
           unit: item.unit,
@@ -165,17 +171,25 @@ export function NewPriceRequestDialog({ open, onOpenChange, prefill, projectId: 
           <fieldset className="space-y-2">
             <legend className="text-sm font-semibold">{t('items')}</legend>
             {items.map((item, index) => (
-              <div key={item.key} className="grid grid-cols-[1fr_6rem_5rem_auto] items-start gap-2" data-testid={`price-request-item-${index}`}>
-                <div className="space-y-1">
+              <div key={item.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-2 rounded-lg border p-2 sm:grid-cols-[minmax(0,1fr)_6rem_8rem_auto] sm:border-0 sm:p-0" data-testid={`price-request-item-${index}`}>
+                <div className="col-span-3 space-y-1 sm:col-span-1">
                   <Label htmlFor={`pr-item-${item.key}`} className="sr-only">
                     {t('description')}
                   </Label>
                   <CatalogueSearchInput
                     id={`pr-item-${item.key}`}
                     value={item.description}
-                    onChange={(text) => updateItem(item.key, { description: text, supplierItemId: null })}
+                    // An article of the stock keeps its link while its text is completed; another one does not.
+                    onChange={(text) => updateItem(item.key, item.materialId && text.trim() ? { description: text } : { description: text, materialId: null, supplierItemId: null, link: null })}
                     onPick={(hit) => {
-                      updateItem(item.key, { description: hit.name, unit: hit.unit ?? item.unit, supplierItemId: hit.source === 'supplier' ? hit.id : null });
+                      // The whole line follows the article picked: its unit, and never the stock article of the line before.
+                      updateItem(item.key, {
+                        description: hit.name,
+                        unit: unitText(hit.unit) || (item.link ? '' : item.unit),
+                        materialId: null,
+                        supplierItemId: hit.source === 'supplier' ? hit.id : null,
+                        link: hit.source === 'supplier' && hit.supplierName ? `${hit.name} (${hit.supplierName})` : hit.name,
+                      });
                       // Picking a supplier's article also proposes that supplier.
                       if (hit.source === 'supplier' && hit.supplierId) addSupplier({ id: hit.supplierId, label: hit.supplierName ?? '', email: null });
                     }}
@@ -185,6 +199,7 @@ export function NewPriceRequestDialog({ open, onOpenChange, prefill, projectId: 
                     testId={`price-request-description-${index}`}
                     aria-invalid={Boolean(errors[`items.${index}.description`])}
                   />
+                  {item.description.trim() ? <ItemOrigin catalogue={item.link !== null} title={item.link} locale={locale} testId={`price-request-origin-${index}`} /> : null}
                   {fieldError(`items.${index}.description`)}
                 </div>
                 <div className="space-y-1">
@@ -207,7 +222,7 @@ export function NewPriceRequestDialog({ open, onOpenChange, prefill, projectId: 
                   <Label htmlFor={`pr-unit-${item.key}`} className="sr-only">
                     {t('unit')}
                   </Label>
-                  <Input id={`pr-unit-${item.key}`} maxLength={30} placeholder={t('unit')} value={item.unit} onChange={(event) => updateItem(item.key, { unit: event.target.value })} data-testid={`price-request-unit-${index}`} />
+                  <UnitInput id={`pr-unit-${item.key}`} locale={locale} placeholder={t('unit')} value={item.unit} onChange={(unit) => updateItem(item.key, { unit })} testId={`price-request-unit-${index}`} />
                 </div>
                 <Button
                   type="button"
@@ -224,7 +239,7 @@ export function NewPriceRequestDialog({ open, onOpenChange, prefill, projectId: 
             ))}
             {fieldError('items')}
             {items.length < PRICE_REQUEST_ITEMS_MAX ? (
-              <Button type="button" variant="outline" size="sm" onClick={() => setItems((current) => [...current, { key: nextKey(), materialId: null, supplierItemId: null, description: '', quantity: '', unit: '' }])} data-testid="price-request-add-item">
+              <Button type="button" variant="outline" size="sm" onClick={() => setItems((current) => [...current, { key: nextKey(), materialId: null, supplierItemId: null, link: null, description: '', quantity: '', unit: '' }])} data-testid="price-request-add-item">
                 <PlusIcon className="size-4" aria-hidden />
                 {t('addItem')}
               </Button>

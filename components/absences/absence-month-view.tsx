@@ -57,7 +57,7 @@ export function AbsenceMonthView({ today }: { today: string }) {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-muted-foreground" aria-hidden>
+          <div className="grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground" aria-hidden>
             {weekdays.map((day) => (
               <span key={day}>{formatPlanningDay(locale, day, { weekday: 'short' })}</span>
             ))}
@@ -71,7 +71,7 @@ export function AbsenceMonthView({ today }: { today: string }) {
               return (
                 <li
                   key={day}
-                  className={cn('relative min-h-12 rounded-md border p-1 text-[11px]', !inMonth && 'border-transparent text-muted-foreground', day === today && 'border-sky-700')}
+                  className={cn('relative min-h-12 rounded-md border p-1 text-xs', !inMonth && 'border-transparent text-muted-foreground', day === today && 'border-sky-700')}
                   data-testid={inMonth ? `absence-month-day-${day}` : undefined}
                 >
                   <span className="sr-only">{label}</span>
@@ -81,9 +81,9 @@ export function AbsenceMonthView({ today }: { today: string }) {
                   {names.length > 0 ? (
                     <span aria-hidden className="mt-0.5 flex flex-wrap items-center gap-0.5">
                       {names.slice(0, CHIPS).map((name, index) => (
-                        <PersonInitials key={`${name}-${index}`} name={name} className="size-5 text-[9px]" />
+                        <PersonInitials key={`${name}-${index}`} name={name} className="size-6 text-xs" />
                       ))}
-                      {names.length > CHIPS ? <span className="text-[10px] font-semibold">+{names.length - CHIPS}</span> : null}
+                      {names.length > CHIPS ? <span className="text-xs font-semibold">+{names.length - CHIPS}</span> : null}
                     </span>
                   ) : null}
                 </li>

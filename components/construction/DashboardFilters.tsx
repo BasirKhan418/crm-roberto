@@ -8,10 +8,10 @@
  * Every change goes through `onChange(updater)`: the page applies it to the CURRENT URL filters (no stale closures).
  */
 import { useEffect, useId, useRef, useState } from 'react';
-import useSWR from 'swr';
 import { ChevronDownIcon, RotateCcwIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react';
 
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
+import { RecordPicker } from '@/components/contacts/RecordPicker';
 import { FinancialPeriodSelector } from '@/components/dashboard/financial-period-selector';
 import { projectStatusLabel } from '@/components/projects/ProjectStatusBadge';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -20,7 +20,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCompanyUsers, type CompanyUserOption } from '@/hooks/useCompanyUsers';
-import { fetchJson } from '@/hooks/useCustomFields';
+import { useRecord } from '@/hooks/useRecordOptions';
 import { useIsMobile } from '@/hooks/use-mobile';
 import {
   applyQuickToggle,
@@ -40,7 +40,6 @@ import { cn } from '@/lib/utils';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 type Updater = (current: DashboardPageFilters) => DashboardPageFilters;
-type ClientOptionLite = { _id: string; fullName: string };
 
 export type DashboardFiltersProps = {
   filters: DashboardPageFilters;
@@ -55,15 +54,6 @@ const QUICK: QuickToggle[] = ['active', 'upcoming', 'delayed'];
 const QUICK_LABEL: Record<QuickToggle, string> = { active: 'filters.quickActive', upcoming: 'filters.quickUpcoming', delayed: 'filters.quickDelayed' };
 const SEARCH_DEBOUNCE_MS = 300;
 const selectClass = 'h-10 w-full rounded-md border border-input bg-background px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
-
-function useClientOptions(enabled: boolean): ClientOptionLite[] | null {
-  const { data, error } = useSWR<{ success: boolean; data?: ClientOptionLite[] }>(enabled ? '/api/clients?page=1&limit=100&sortBy=fullName&sortOrder=asc' : null, fetchJson, {
-    revalidateOnFocus: false,
-    shouldRetryOnError: false,
-  });
-  if (!enabled || error || !data?.data) return null;
-  return data.data.map((client) => ({ _id: String(client._id), fullName: client.fullName }));
-}
 
 function statusSummary(statuses: DashboardStatus[], locale: 'en' | 'fr', t: Translate): string {
   if (isDefaultStatuses(statuses)) return t('filters.statusDefault');
@@ -137,19 +127,11 @@ function SupervisorSelect({ id, value, users, onChange, t }: { id: string; value
   );
 }
 
-function ClientSelect({ id, value, clients, onChange, t }: { id: string; value: string | null; clients: ClientOptionLite[]; onChange: (value: string | null) => void; t: Translate }) {
+function ClientSelect({ id, value, onChange, t }: { id: string; value: string | null; onChange: (value: string | null) => void; t: Translate }) {
   return (
     <div className="space-y-1">
       <Label htmlFor={id} className="text-xs">{t('filters.client')}</Label>
-      <select id={id} className={selectClass} value={value ?? ''} onChange={(event) => onChange(event.target.value || null)} data-testid="cd-filter-client">
-        <option value="">{t('filters.anyClient')}</option>
-        {value && !clients.some((client) => client._id === value) ? <option value={value}>{t('filters.selectedClient')}</option> : null}
-        {clients.map((client) => (
-          <option key={client._id} value={client._id}>
-            {client.fullName}
-          </option>
-        ))}
-      </select>
+      <RecordPicker source="client" id={id} value={value ?? ''} onChange={(next) => onChange(next || null)} noneLabel={t('filters.anyClient')} testId="cd-filter-client" />
     </div>
   );
 }
@@ -208,7 +190,7 @@ function StatusPills({ value, onChange, locale, t }: { value: DashboardStatus[];
   );
 }
 
-function DesktopBar({ filters, period, onChange, users, clients, t, locale }: Omit<DashboardFiltersProps, 'canViewUsers' | 'canViewClients'> & { users: CompanyUserOption[] | null; clients: ClientOptionLite[] | null; t: Translate; locale: 'en' | 'fr' }) {
+function DesktopBar({ filters, period, onChange, users, canViewClients, t, locale }: Omit<DashboardFiltersProps, 'canViewUsers'> & { users: CompanyUserOption[] | null; t: Translate; locale: 'en' | 'fr' }) {
   const baseId = useId();
   const statusId = `${baseId}-status`;
   return (
@@ -247,9 +229,9 @@ function DesktopBar({ filters, period, onChange, users, clients, t, locale }: Om
             <SupervisorSelect id={`${baseId}-supervisor`} value={filters.supervisorId} users={users} t={t} onChange={(value) => onChange((current) => withFilters(current, { supervisorId: value }))} />
           </div>
         ) : null}
-        {clients ? (
+        {canViewClients ? (
           <div className="flex-[1_1_11rem]">
-            <ClientSelect id={`${baseId}-client`} value={filters.clientId} clients={clients} t={t} onChange={(value) => onChange((current) => withFilters(current, { clientId: value }))} />
+            <ClientSelect id={`${baseId}-client`} value={filters.clientId} t={t} onChange={(value) => onChange((current) => withFilters(current, { clientId: value }))} />
           </div>
         ) : null}
         <div className="flex-[1_1_14rem]">
@@ -276,8 +258,9 @@ function DesktopBar({ filters, period, onChange, users, clients, t, locale }: Om
 
 type Chip = { key: string; label: string; remove: Updater };
 
-function MobileFilters({ filters, period, onChange, users, clients, t, locale }: Omit<DashboardFiltersProps, 'canViewUsers' | 'canViewClients'> & { users: CompanyUserOption[] | null; clients: ClientOptionLite[] | null; t: Translate; locale: 'en' | 'fr' }) {
+function MobileFilters({ filters, period, onChange, users, canViewClients, t, locale }: Omit<DashboardFiltersProps, 'canViewUsers'> & { users: CompanyUserOption[] | null; t: Translate; locale: 'en' | 'fr' }) {
   const baseId = useId();
+  const client = useRecord('client', filters.clientId, canViewClients);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DashboardPageFilters>(filters);
   const [draftPeriod, setDraftPeriod] = useState<FinancialPeriodSelection>(period);
@@ -291,7 +274,7 @@ function MobileFilters({ filters, period, onChange, users, clients, t, locale }:
     chips.push({ key: 'supervisor', label: `${t('filters.supervisor')}: ${name}`, remove: (current) => withFilters(current, { supervisorId: null }) });
   }
   if (filters.clientId) {
-    const name = clients?.find((client) => client._id === filters.clientId)?.fullName ?? t('filters.selectedClient');
+    const name = client?.name ?? t('filters.selectedClient');
     chips.push({ key: 'client', label: `${t('filters.client')}: ${name}`, remove: (current) => withFilters(current, { clientId: null }) });
   }
   if (filters.search) chips.push({ key: 'search', label: t('filters.searchChip', { text: filters.search }), remove: (current) => withFilters(current, { search: null }) });
@@ -348,7 +331,7 @@ function MobileFilters({ filters, period, onChange, users, clients, t, locale }:
           </div>
           <StatusPills value={draft.status} locale={locale} t={t} onChange={(status) => setDraft((current) => ({ ...current, status }))} />
           {users ? <SupervisorSelect id={`${baseId}-supervisor`} value={draft.supervisorId} users={users} t={t} onChange={(value) => setDraft((current) => ({ ...current, supervisorId: value }))} /> : null}
-          {clients ? <ClientSelect id={`${baseId}-client`} value={draft.clientId} clients={clients} t={t} onChange={(value) => setDraft((current) => ({ ...current, clientId: value }))} /> : null}
+          {canViewClients ? <ClientSelect id={`${baseId}-client`} value={draft.clientId} t={t} onChange={(value) => setDraft((current) => ({ ...current, clientId: value }))} /> : null}
           <div className="space-y-1">
             <Label htmlFor={`${baseId}-search`} className="text-xs">{t('filters.search')}</Label>
             <Input
@@ -410,7 +393,6 @@ export default function DashboardFilters({ filters, period, onChange, canViewUse
   const isMobile = useIsMobile();
   const t: Translate = (key, vars) => translate(locale, `construction.${key}`, vars);
   const { users } = useCompanyUsers(canViewUsers);
-  const clients = useClientOptions(canViewClients);
-  const shared = { filters, period, onChange, users, clients, t, locale };
+  const shared = { filters, period, onChange, users, canViewClients, t, locale };
   return isMobile ? <MobileFilters {...shared} /> : <DesktopBar {...shared} />;
 }

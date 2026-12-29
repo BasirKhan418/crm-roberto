@@ -17,7 +17,7 @@ export function TicketUnreadIndicator({
 
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700"
+      className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700"
       aria-label={label}
       title={label}
     >

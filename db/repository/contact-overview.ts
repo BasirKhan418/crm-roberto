@@ -312,8 +312,8 @@ async function expensesOf(refs: ContactRefs): Promise<OverviewList> {
   const or = [...pointsTo(refs.supplierId, ['supplierId']), ...pointsTo(refs.clientId, ['clientId'])];
   const filter: Filter = { companyId: refs.scope.companyId, deletedAt: null, $or: or };
   if (refs.access.expenses!.ownOnly) filter.createdBy = oid(refs.access.userId);
-  type Row = { _id: ObjectIdT; supplierRef?: string | null; notes?: string | null; paymentStatus: string; projectId?: ObjectIdT | null; expenseDate?: Date; dueDate?: Date | null; amountInclVatCents?: number };
-  const { rows, total } = await page<Row>(asModel(Expense), filter, { expenseDate: -1 }, '_id supplierRef notes paymentStatus projectId expenseDate dueDate amountInclVatCents');
+  type Row = { _id: ObjectIdT; supplierRef?: string | null; notes?: string | null; status?: string; paymentStatus: string; projectId?: ObjectIdT | null; expenseDate?: Date; dueDate?: Date | null; amountInclVatCents?: number };
+  const { rows, total } = await page<Row>(asModel(Expense), filter, { expenseDate: -1 }, '_id supplierRef notes status paymentStatus projectId expenseDate dueDate amountInclVatCents');
   const projectOf = await projectNames(rows.map((row) => row.projectId));
   return {
     total,
@@ -322,7 +322,8 @@ async function expensesOf(refs: ContactRefs): Promise<OverviewList> {
       href: `/expenses/${String(row._id)}`,
       title: row.supplierRef || row.notes || '',
       detail: projectOf(row.projectId),
-      status: row.paymentStatus,
+      // Client report 27 Dec 2026 BUG-07: a draft reads « Brouillon », not « Impayée » (nothing is owed yet).
+      status: row.status === 'draft' ? 'draft' : row.paymentStatus,
       current: row.paymentStatus !== 'paid',
       date: iso(row.expenseDate),
       endDate: iso(row.dueDate),

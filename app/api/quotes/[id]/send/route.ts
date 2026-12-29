@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createStageTimer } from '@/lib/diagnostics/stage-timer';
 import Quote from '@/db/models/Quote';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
+import { withSendLock } from '@/db/repository/send-lock';
 import { getCompanyProfileByUserId } from '@/db/repository/cprofile';
 import { quoteExpiryDate } from '@/lib/quotes/terms';
 import { getQuoteById, refreshDraftTotals, updateQuoteStatusById } from '@/db/repository/quote';
@@ -106,7 +107,25 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: 'quotes', action: 'manage' });
     if (!auth.success) return auth.response;
     timer.mark('auth');
+    const { id } = await params;
+    if (!/^[a-f0-9]{24}$/i.test(id)) {
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.quoteNotFound") }, { status: 404 });
+    }
 
+    // Client report 27 Dec 2026: a second request for the same quote while the first one is sending is refused.
+    const send = await withSendLock('quote', id, () => sendQuote(request, id, auth, timer));
+    if (send.ran) return send.result;
+    return NextResponse.json({ success: false, code: 'already_sending', message: createI18nKey('sendDialog.errors.alreadySending') }, { status: 409 });
+  } catch (error) {
+    console.error('Error sending quote:', error);
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error sending quote") }, { status: 500 });
+  }
+}
+
+type AuthorizedRoute = Extract<Awaited<ReturnType<typeof authorizeCompanyRoute>>, { success: true }>;
+
+async function sendQuote(request: NextRequest, id: string, auth: AuthorizedRoute, timer: ReturnType<typeof createStageTimer>): Promise<NextResponse> {
+  try {
     const body = await request.json();
     const { email, recipients: rawRecipients, subject, message, locale: rawLocale } = body as {
       email?: string;
@@ -118,7 +137,6 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     };
 
     const locale: 'en' | 'fr' = rawLocale === 'fr' ? 'fr' : 'en';
-    const { id } = await params;
     await refreshDraftTotals(auth.tenant, id);
     const quote = await getQuoteById(auth.tenant, id);
     timer.mark('load');

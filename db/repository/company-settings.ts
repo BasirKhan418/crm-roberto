@@ -231,7 +231,7 @@ export async function updateNumbering(params: {
 // ---------------------------------------------------------------------------------------------------
 // M02/B6: company defaults, document texts, email templates.
 
-export type CompanySettingsView = Pick<CompanySettingsDocument, "defaults" | "documentTexts" | "emailTemplates">;
+export type CompanySettingsView = Pick<CompanySettingsDocument, "defaults" | "emailTemplates"> & { documentTexts: Required<CompanySettingsDocument["documentTexts"]> };
 
 function toView(settings: CompanySettingsDocument): CompanySettingsView {
   const text = (value?: { en?: string | null; fr?: string | null } | null) => ({ en: value?.en ?? null, fr: value?.fr ?? null });
@@ -256,6 +256,9 @@ function toView(settings: CompanySettingsDocument): CompanySettingsView {
       invoiceFooter: text(texts.invoiceFooter),
       legalMentions: text(texts.legalMentions),
       termsAndConditions: text(texts.termsAndConditions),
+      quoteNotes: text(texts.quoteNotes),
+      invoiceNotes: text(texts.invoiceNotes),
+      creditNoteNotes: text(texts.creditNoteNotes),
     },
     emailTemplates: {
       quoteSend: template(settings.emailTemplates?.quoteSend),

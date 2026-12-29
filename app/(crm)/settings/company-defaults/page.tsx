@@ -30,15 +30,22 @@ type TextKey = keyof Form['documentTexts'];
 type TemplateKind = keyof Form['emailTemplates'];
 type TemplatePart = 'subject' | 'body';
 
-const TEXT_KEYS: TextKey[] = ['quoteIntro', 'quoteFooter', 'invoiceFooter', 'legalMentions', 'termsAndConditions'];
+// Client report 27 Dec 2026: the default notes of a new quote, invoice and credit note come first.
+const NOTE_KEYS: TextKey[] = ['quoteNotes', 'invoiceNotes', 'creditNoteNotes'];
+const TEXT_KEYS: TextKey[] = [...NOTE_KEYS, 'quoteIntro', 'quoteFooter', 'invoiceFooter', 'legalMentions', 'termsAndConditions'];
 const TEXT_TESTID: Record<TextKey, string> = {
   quoteIntro: 'texts-quote-intro',
   quoteFooter: 'texts-quote-footer',
   invoiceFooter: 'texts-invoice-footer',
   legalMentions: 'texts-legal',
   termsAndConditions: 'texts-terms',
+  quoteNotes: 'texts-quote-notes',
+  invoiceNotes: 'texts-invoice-notes',
+  creditNoteNotes: 'texts-credit-note-notes',
 };
 const MAX_TEXT = 4000;
+const MAX_NOTES = 2000;
+const maxOf = (key: TextKey) => (NOTE_KEYS.includes(key) ? MAX_NOTES : MAX_TEXT);
 const MAX_SUBJECT = 200;
 const MAX_BODY = 5000;
 
@@ -395,6 +402,7 @@ export default function CompanyDefaultsPage() {
             <Card key={key}>
               <CardHeader>
                 <CardTitle className="text-base">{t(`texts.${key}`)}</CardTitle>
+                {NOTE_KEYS.includes(key) ? <CardDescription>{t('notesHelp')}</CardDescription> : null}
               </CardHeader>
               <CardContent className="grid gap-3 sm:grid-cols-2">
                 {(['en', 'fr'] as const).map((lang) => {
@@ -407,12 +415,12 @@ export default function CompanyDefaultsPage() {
                         <Label htmlFor={id} className="text-xs text-muted-foreground">
                           {langLabel(lang)}
                         </Label>
-                        <span className="text-xs text-muted-foreground">{t('characters', { count: value.length, max: MAX_TEXT })}</span>
+                        <span className="text-xs text-muted-foreground">{t('characters', { count: value.length, max: maxOf(key) })}</span>
                       </div>
                       <Textarea
                         id={id}
                         rows={4}
-                        maxLength={MAX_TEXT}
+                        maxLength={maxOf(key)}
                         disabled={disabled}
                         data-testid={id}
                         value={value}

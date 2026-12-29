@@ -71,7 +71,7 @@ export function KpiTile({ testId, label, value, title, rawValue, variant, emphas
         pressed && 'ring-2 ring-ring'
       )}
     >
-      <span className={cn('flex w-full items-start justify-between gap-1 text-[11px] font-semibold uppercase leading-tight tracking-wide', styles.label)}>
+      <span className={cn('flex w-full items-start justify-between gap-1 text-xs font-semibold uppercase leading-tight tracking-wide', styles.label)}>
         <span className="min-w-0 wrap-break-word">{label}</span>
         {icon ? (
           <span className="shrink-0" aria-hidden="true">
@@ -89,7 +89,7 @@ export function KpiTile({ testId, label, value, title, rawValue, variant, emphas
         {adornment}
       </span>
       {footnotes.length > 0 ? (
-        <span className={cn('mt-1 flex w-full min-w-0 flex-col text-[11px] font-medium leading-snug tabular-nums', styles.label)}>
+        <span className={cn('mt-1 flex w-full min-w-0 flex-col text-xs font-medium leading-snug tabular-nums', styles.label)}>
           {footnotes.map((line) => (
             <span key={line.key} className="block min-w-0 break-words" title={line.text} data-testid={line.testId} data-value={line.rawValue}>
               {line.text}

@@ -439,7 +439,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   style={{ height: "auto" }}
                   className="mix-blend-multiply dark:mix-blend-normal dark:brightness-0 dark:invert"
                 />
-                <span className="text-[11px] text-muted-foreground tracking-wide">{t.tagline}</span>
+                <span className="text-xs text-muted-foreground tracking-wide">{t.tagline}</span>
               </div>
             </SidebarMenuButton>
           </SidebarMenuItem>

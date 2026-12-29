@@ -21,7 +21,7 @@ import { translate } from '@/lib/i18n/messages';
 import { canAccessCrmPath, getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 
 /**
- * Client spec 21 Dec 2026 §2.4: « Répondre à l'AO » — pricing on the original document, priced bordereau, offer
+ * Client spec 21 Dec 2026 §2.4: « Chiffrer l'appel d'offres » — pricing on the original document, priced bordereau, offer
  * letter, answer to the general contractor, then « Marquer comme accepté » → « Convertir en devis » (§2.5).
  */
 export default function TenderRespondPage() {
@@ -105,6 +105,7 @@ export default function TenderRespondPage() {
         canViewQuotes={access('quotes', 'view')}
         canViewProjects={access('projects', 'view')}
         defaultVatRate={defaults?.defaults.defaultVatRate ?? FALLBACK_VAT_RATE}
+        defaultPaymentTerms={defaults?.defaults.paymentTermsText?.[locale] ?? null}
         onReload={async () => {
           await mutate();
         }}

@@ -6,12 +6,12 @@ import useSWR from 'swr';
 import { HardHatIcon, Loader2Icon, PhoneIcon, UserIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { ProjectSelect } from '@/components/projects/ProjectSelect';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import type { FleetCurrentAssignment } from '@/hooks/useCompanyFleet';
-import { useProjects } from '@/hooks/useProjects';
 import { translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 
@@ -33,6 +33,8 @@ async function getJson<R>(url: string): Promise<R> {
 }
 
 const selectClass = 'h-11 w-full rounded-md border bg-background px-2 text-sm sm:h-9';
+/** A vehicle or a machine goes to a site that is planned or running. */
+const ASSIGNABLE_STATUSES = ['planned', 'in_progress'] as const;
 const dateText = (locale: 'en' | 'fr', iso: string) => new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'short', timeZone: 'Europe/Luxembourg' }).format(new Date(iso));
 
 /** The current assignment in one line: « Jean Dupont · 621 000 111 » or « Chantier PRJ-… ». */
@@ -83,7 +85,6 @@ export function FleetAssignmentSection({
 }) {
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `fleetAssignment.${key}`, vars);
   const { data, mutate } = useSWR<{ items: HistoryRow[] }>(`/api/fleet/${resourceId}/assignments`, getJson, { revalidateOnFocus: false });
-  const { projects } = useProjects({ limit: 100, sortBy: 'number', sortOrder: 'desc', status: 'planned,in_progress' }, canManage);
   const [target, setTarget] = useState<'user' | 'project'>('user');
   const [userId, setUserId] = useState('');
   const [projectId, setProjectId] = useState('');
@@ -153,14 +154,7 @@ export function FleetAssignmentSection({
             ) : (
               <div className="space-y-1.5">
                 <Label htmlFor="fleet-assign-project">{t('site')}</Label>
-                <select id="fleet-assign-project" className={selectClass} value={projectId} onChange={(event) => setProjectId(event.target.value)} data-testid="fleet-assign-project">
-                  <option value="">{t('choose')}</option>
-                  {projects.map((row) => (
-                    <option key={row._id} value={row._id}>
-                      {row.number} · {row.name}
-                    </option>
-                  ))}
-                </select>
+                <ProjectSelect id="fleet-assign-project" value={projectId} onChange={(value) => setProjectId(value)} noneLabel={t('choose')} statuses={ASSIGNABLE_STATUSES} testId="fleet-assign-project" />
               </div>
             )}
             <div className="space-y-1.5">

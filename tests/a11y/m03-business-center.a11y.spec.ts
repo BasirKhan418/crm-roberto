@@ -15,6 +15,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
 import { authFile, expect, seedIds, test } from "../e2e/fixtures";
+import { pickRecord } from "../setup/pick-record";
 
 const VIEWPORTS = [
   { name: "desktop", width: 1440, height: 900 },
@@ -258,7 +259,7 @@ test.describe("M03 keyboard", () => {
       const input = page.getByTestId("task-quick-add");
       await expect(input).toBeVisible();
       // Test report C9: a task added from /tasks needs a project (a seeded project no API test counts tasks on).
-      await page.getByTestId("task-quick-add-project").selectOption(seedIds().companies.alpha.quoteProject.project);
+      await pickRecord(page, "task-quick-add-project", seedIds().companies.alpha.quoteProject.project);
       await input.focus();
       await page.keyboard.type(title);
       const created = page.waitForResponse((response) => response.url().endsWith("/api/tasks") && response.request().method() === "POST");

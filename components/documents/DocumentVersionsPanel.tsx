@@ -169,7 +169,6 @@ export function DocumentVersionsPanel({
           onOpenChange={setUploadOpen}
           documentId={documentId}
           documentName={document.name}
-          projects={null}
           onUploaded={async () => {
             await Promise.all([mutate(), onChanged()]);
           }}

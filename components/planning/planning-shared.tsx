@@ -68,7 +68,7 @@ export function ProgressBar({ value, label, className }: { value: number; label:
 export function PersonInitials({ name, className }: { name: string; className?: string }) {
   return (
     <span
-      className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-100 text-[10px] font-semibold text-sky-900 dark:bg-sky-900 dark:text-sky-100', className)}
+      className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-100 text-xs font-semibold text-sky-900 dark:bg-sky-900 dark:text-sky-100', className)}
       aria-hidden
     >
       {initials(name)}
@@ -77,5 +77,5 @@ export function PersonInitials({ name, className }: { name: string; className?: 
 }
 
 export function LateBadge({ label }: { label: string }) {
-  return <span className="inline-flex items-center rounded-full border border-red-700 px-1.5 py-0.5 text-[10px] font-semibold text-red-700 dark:border-red-300 dark:text-red-300">{label}</span>;
+  return <span className="inline-flex items-center rounded-full border border-red-700 px-1.5 py-0.5 text-xs font-semibold text-red-700 dark:border-red-300 dark:text-red-300">{label}</span>;
 }

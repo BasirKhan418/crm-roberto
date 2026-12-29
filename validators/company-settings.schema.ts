@@ -60,6 +60,9 @@ export const documentTextsSchema = z.object({
   invoiceFooter: localized(4000, "textTooLong").optional(),
   legalMentions: localized(4000, "textTooLong").optional(),
   termsAndConditions: localized(4000, "textTooLong").optional(),
+  quoteNotes: localized(2000, "notesTooLong").optional(),
+  invoiceNotes: localized(2000, "notesTooLong").optional(),
+  creditNoteNotes: localized(2000, "notesTooLong").optional(),
 });
 
 const templateText = (max: number, tooLong: string) =>

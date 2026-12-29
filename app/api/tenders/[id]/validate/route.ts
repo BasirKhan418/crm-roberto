@@ -4,7 +4,7 @@ import { createActivityLog } from "@/db/repository/activity";
 import { promoteProspectOnAcceptance } from "@/db/repository/contact";
 import { validateTender } from "@/db/repository/tender";
 import { advanceLinkedProjectOnAcceptance } from "@/db/repository/work-item";
-import { newQuoteDefaults } from "@/lib/company-settings/server";
+import { defaultDocumentNotes, newQuoteDefaults } from "@/lib/company-settings/server";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { customFieldsForCreate } from "@/lib/custom-fields/route-helpers";
 import { resolveLocaleFromRequest } from "@/lib/i18n/locale";
@@ -20,7 +20,7 @@ type RouteParams = { params: Promise<{ id: string }> };
 
 /**
  * POST /api/tenders/[id]/validate (tenders:create AND quotes:create, feature construction): turns the reviewed
- * rows into a DRAFT quote (1:1, review order) through the regular quote creation path. Already validated →
+ * rows into a DRAFT quote (1:1, review order; accepted at once when the offer was, unless `asDraft`) through the regular quote creation path. Already validated →
  * 409 with the quoteId; an item without quantity → 400 with the rowIds.
  */
 export async function POST(request: NextRequest, { params }: RouteParams) {
@@ -44,12 +44,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const customFields = await customFieldsForCreate({ companyId: auth.companyId, entity: "quote", input: parsed.data.customFields });
     if (!customFields.ok) return customFields.response;
     const rawLocale = body && typeof body === "object" && typeof (body as { locale?: unknown }).locale === "string" ? (body as { locale: string }).locale : null;
-    const defaults = await newQuoteDefaults({
-      companyId: auth.companyId,
-      locale: resolveLocaleFromRequest(request, { rawLocale }),
-      paymentTerms: undefined,
-      validityDays: undefined,
-    });
+    const locale = resolveLocaleFromRequest(request, { rawLocale });
+    const [defaults, notes] = await Promise.all([
+      newQuoteDefaults({ companyId: auth.companyId, locale, paymentTerms: undefined, validityDays: undefined }),
+      defaultDocumentNotes({ companyId: auth.companyId, kind: "quote", locale }),
+    ]);
 
     const result = await validateTender({
       companyId: auth.companyObjectId,
@@ -63,8 +62,15 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         title: parsed.data.title,
         projectId: parsed.data.projectId,
         billToClientId: parsed.data.billToClientId,
+        terms: {
+          paymentTerms: parsed.data.paymentTerms,
+          paymentSchedule: parsed.data.paymentSchedule,
+          retentionPercent: parsed.data.retentionPercent,
+          retentionMonths: parsed.data.retentionMonths,
+        },
+        asDraft: parsed.data.asDraft,
       },
-      quoteDefaults: { ...defaults, customFields: customFields.value },
+      quoteDefaults: { ...defaults, notes, customFields: customFields.value },
       ipAddress: getClientIp(request),
     });
     if (!result.success) return tenderFailureResponse(result);
@@ -76,7 +82,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       entityId: result.data.quote._id,
     });
     // Client report 24 Dec 2026 P2-03: the quote of an accepted offer is accepted: same follow-ups as « Accepter » on a quote.
-    if (result.data.tender.responseStatus === "accepted") {
+    if (result.data.tender.responseStatus === "accepted" && !parsed.data.asDraft) {
       await advanceLinkedProjectOnAcceptance({ companyId: auth.companyId, quoteId: result.data.quote._id });
       await promoteProspectOnAcceptance({ companyId: auth.companyId, quoteId: result.data.quote._id });
     }

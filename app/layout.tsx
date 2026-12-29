@@ -126,7 +126,7 @@ export default function RootLayout({
         <AppProviders>
           {children}
           <ServiceWorkerRegister />
-          <Toaster position="top-right" richColors />
+          <Toaster position="top-center" richColors />
         </AppProviders>
       </body>
     </html>

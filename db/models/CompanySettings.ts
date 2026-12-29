@@ -78,6 +78,10 @@ const CompanySettingsSchema = new mongoose.Schema(
       invoiceFooter: localizedText(4000),
       legalMentions: localizedText(4000),
       termsAndConditions: localizedText(4000),
+      // Client report 27 Dec 2026: notes and conditions a new document starts with; editable on the document itself.
+      quoteNotes: localizedText(2000),
+      invoiceNotes: localizedText(2000),
+      creditNoteNotes: localizedText(2000),
     },
     emailTemplates: {
       quoteSend: { type: EmailTemplateSchema, default: () => ({}) },
@@ -231,6 +235,9 @@ export interface CompanySettingsDocument {
     invoiceFooter: LocalizedText;
     legalMentions: LocalizedText;
     termsAndConditions: LocalizedText;
+    quoteNotes?: LocalizedText;
+    invoiceNotes?: LocalizedText;
+    creditNoteNotes?: LocalizedText;
   };
   emailTemplates: {
     quoteSend: { subject: LocalizedText; body: LocalizedText };

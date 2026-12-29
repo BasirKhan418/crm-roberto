@@ -60,6 +60,18 @@ export function availablePoActions(context: PoActionContext): PoActionState[] {
   return out;
 }
 
+/**
+ * Client report 27 Dec 2026 UX-21: « Valider et envoyer » in one step. Only where the approval rules allow the same
+ * person to do both: the rights to send (edit) and to approve (manage), and an order this person may approve — an
+ * administrator for their own draft, any other manager only for an order somebody else submitted. Everyone else keeps
+ * the separate steps. The server applies the same rule (validateAndSendPurchaseOrder).
+ */
+export function canValidateAndSend(context: PoActionContext): boolean {
+  if (!context.rights.canEdit || !context.rights.canManage) return false;
+  if (context.status !== "draft" && context.status !== "pending_approval") return false;
+  return canApprove({ actorId: context.userId, actorRole: context.role, submittedBy: context.status === "draft" ? context.userId : context.submittedById });
+}
+
 /** Whether the current user may approve (mirror of the server rule, for the explanation text). */
 export function userMayApprove(context: Pick<PoActionContext, "userId" | "role" | "submittedById">): boolean {
   return canApprove({ actorId: context.userId, actorRole: context.role, submittedBy: context.submittedById });
@@ -196,6 +208,16 @@ export function buildReceiptPlan(lines: readonly ReceiveLine[], inputs: Readonly
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   if (out.length === 0) return { ok: false, errors: { _form: "empty" } };
   return { ok: true, lines: out, overDelivery };
+}
+
+/**
+ * Client report 27 Dec 2026 UX-22: what stays to deliver on a line once the typed quantity is received (negative = more
+ * than ordered). null when the text is not a quantity; an empty text counts as nothing received.
+ */
+export function remainingAfterReceipt(remaining: number, text: string): number | null {
+  const quantity = parseQuantityText(text);
+  if (quantity === undefined) return null;
+  return roundQty(remaining - (quantity ?? 0));
 }
 
 /** Whether a delivery completes the order (every line fully received afterwards). */

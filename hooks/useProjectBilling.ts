@@ -136,6 +136,7 @@ export type IssueBody = BillingRequest & {
   date?: string;
   dueDate?: string;
   subject?: string;
+  notes?: string | null;
   recipients?: string[];
   cc?: string[];
   send?: boolean;
@@ -167,7 +168,7 @@ export type CreditNotePreview = {
   progressLines: BillingProgressLine[];
 };
 
-export type CreditNoteBody = { amountExclTax?: number; lines?: Array<{ workItemId: string; quantity: number }>; reason?: string };
+export type CreditNoteBody = { amountExclTax?: number; lines?: Array<{ workItemId: string; quantity: number }>; reason?: string; notes?: string | null };
 
 export function billingSummaryKey(projectId: string): string {
   return `/api/projects/${projectId}/billing/summary`;

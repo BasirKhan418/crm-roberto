@@ -257,6 +257,19 @@ describe("AO1–AO5 answer to the general contractor", () => {
     expect(response.status).toBe(400);
     expect(getOutbox()).toHaveLength(0);
   });
+
+  it("two sends at the same time: one e-mail, the other is refused (client report 27 Dec 2026)", async () => {
+    const id = String((await importBordereau())._id);
+    const send = () =>
+      answerRoute(
+        request("POST", `/api/tenders/${id}/answer`, { to: "conducteur@eg-batiment.lu", cc: [], subject: "Offre", message: "Bonjour", attachments: { pricedFile: false, offerLetter: true, attachmentIds: [], companyDocumentIds: [] } }),
+        ctx(id)
+      );
+    const answers = await Promise.all([send(), send()]);
+    expect(answers.map((answer) => answer.status).sort()).toEqual([200, 409]);
+    expect(await answers.find((answer) => answer.status === 409)!.json()).toMatchObject({ success: false, code: "already_sending" });
+    expect(getOutbox()).toHaveLength(1);
+  });
 });
 
 describe("AO2 / AO6 reminders", () => {

@@ -12,9 +12,11 @@
  * - closing / refreshing the tab (the browser's own `beforeunload` prompt: browsers do not allow a custom
  *   window there).
  * The window has 3 buttons: « Enregistrer et quitter » · « Quitter sans enregistrer » (red) ·
- * « Rester sur la page » (focused by default).
+ * « Rester sur la page » (focused by default). Client report 28 Dec 2026 BUG-12: it stays until one of these buttons is
+ * pressed on purpose — Escape, a key still held down, a double click, a refresh of the screen behind it or a save that
+ * failed never close it.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { AlertTriangleIcon, Loader2Icon } from 'lucide-react';
 
@@ -26,6 +28,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { isLeftoverPress } from '@/components/navigation/leave-question';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/components/providers/locale-provider';
 import { translate } from '@/lib/i18n/messages';
@@ -35,6 +38,8 @@ export type NavigationGuard = {
   isDirty: () => boolean;
   /** Saves the screen; resolves true when saved (false keeps the user on the page, e.g. validation errors). */
   save?: () => Promise<boolean>;
+  /** Called when the person chose to stay (e.g. to show the field that prevented the save). */
+  stayed?: () => void;
 };
 
 type NavigationGuardContextValue = {
@@ -52,6 +57,16 @@ const NavigationGuardContext = createContext<NavigationGuardContextValue | null>
 
 const HISTORY_MARK = '__robyUnsavedGuard';
 
+/** The end of the gesture that opened the window is not an answer. */
+function ignoreLeftoverPress(event: SyntheticEvent) {
+  const native = event.nativeEvent as KeyboardEvent | MouseEvent;
+  if (!isLeftoverPress(native)) return;
+  // Moving with a held Tab key stays possible.
+  if (native instanceof KeyboardEvent && native.key === 'Tab') return;
+  event.preventDefault();
+  event.stopPropagation();
+}
+
 export function NavigationGuardProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { locale } = useLocale();
@@ -64,6 +79,7 @@ export function NavigationGuardProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [canSave, setCanSave] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const pathname = usePathname();
 
   // After the user chose to leave, nothing asks again until the navigation happened (or 2 s for a closing modal).
@@ -84,12 +100,19 @@ export function NavigationGuardProvider({ children }: { children: ReactNode }) {
   const ask = useCallback((proceed: () => void, only?: NavigationGuard) => {
     const guard = only ? (Date.now() < suppressedUntil.current ? null : only.isDirty() ? only : null) : dirtyGuard();
     if (!guard) {
+      // Nothing left to lose: a question still open about it has no object any more.
+      if (pending.current && (!asked.current || !only || asked.current.guard === only)) {
+        pending.current = null;
+        asked.current = null;
+        setOpen(false);
+      }
       proceed();
       return;
     }
     pending.current = proceed;
     asked.current = { guard, only: Boolean(only) };
     setCanSave(Boolean(guard.save));
+    setSaveFailed(false);
     setOpen(true);
   }, [dirtyGuard]);
 
@@ -185,6 +208,14 @@ export function NavigationGuardProvider({ children }: { children: ReactNode }) {
     proceed?.();
   }, []);
 
+  const stay = useCallback(() => {
+    const guard = asked.current?.guard;
+    pending.current = null;
+    asked.current = null;
+    setOpen(false);
+    guard?.stayed?.();
+  }, []);
+
   const saveAndLeave = useCallback(async () => {
     const guard = asked.current?.guard ?? dirtyGuard();
     const save = guard?.save;
@@ -193,6 +224,7 @@ export function NavigationGuardProvider({ children }: { children: ReactNode }) {
       return;
     }
     setSaving(true);
+    setSaveFailed(false);
     try {
       const ok = await save();
       // Leaving the page: the window is saved, the page behind it may hold changes of its own.
@@ -201,9 +233,10 @@ export function NavigationGuardProvider({ children }: { children: ReactNode }) {
         asked.current = { guard: next, only: false };
         setCanSave(Boolean(next.save));
       } else if (ok) leave();
-      else setOpen(false);
+      // The window stays and says so: closing it here looked as if it had disappeared by itself.
+      else setSaveFailed(true);
     } catch {
-      setOpen(false);
+      setSaveFailed(true);
     } finally {
       setSaving(false);
     }
@@ -217,23 +250,28 @@ export function NavigationGuardProvider({ children }: { children: ReactNode }) {
   return (
     <NavigationGuardContext.Provider value={value}>
       {children}
-      <AlertDialog
-        open={open}
-        onOpenChange={(next) => {
-          if (!next && !saving) {
-            pending.current = null;
-            setOpen(false);
-          }
-        }}
-      >
-        <AlertDialogContent showCloseButton={false} className="max-w-md pr-5" data-testid="unsaved-changes-dialog">
+      {/* No onOpenChange: only the three buttons answer (Escape and any other request to close are ignored). */}
+      <AlertDialog open={open}>
+        <AlertDialogContent
+          showCloseButton={false}
+          className="max-w-md pr-5"
+          data-testid="unsaved-changes-dialog"
+          onEscapeKeyDown={(event) => event.preventDefault()}
+          onClickCapture={ignoreLeftoverPress}
+          onKeyDownCapture={ignoreLeftoverPress}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2 text-base">
-              <AlertTriangleIcon className="size-5 shrink-0 text-amber-500" aria-hidden />
+              <AlertTriangleIcon className="size-5 shrink-0 text-amber-700" aria-hidden />
               {t('title')}
             </AlertDialogTitle>
             <AlertDialogDescription className="text-sm leading-relaxed">{t('description')}</AlertDialogDescription>
           </AlertDialogHeader>
+          {saveFailed ? (
+            <p role="alert" className="text-sm text-destructive" data-testid="unsaved-save-failed">
+              {t('saveFailed')}
+            </p>
+          ) : null}
           <div className="flex flex-col gap-2">
             {canSave ? (
               <Button type="button" className="h-auto min-h-10 w-full whitespace-normal" disabled={saving} onClick={() => void saveAndLeave()} data-testid="unsaved-save-leave">
@@ -245,7 +283,7 @@ export function NavigationGuardProvider({ children }: { children: ReactNode }) {
               {t('leaveWithoutSaving')}
             </Button>
             <AlertDialogCancel asChild>
-              <Button type="button" variant="outline" className="h-auto min-h-10 w-full whitespace-normal" disabled={saving} data-testid="unsaved-stay">
+              <Button type="button" variant="outline" className="h-auto min-h-10 w-full whitespace-normal" disabled={saving} onClick={stay} data-testid="unsaved-stay">
                 {t('stay')}
               </Button>
             </AlertDialogCancel>

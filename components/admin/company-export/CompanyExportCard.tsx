@@ -24,7 +24,7 @@ export function CompanyExportCard({ companyId, locale }: { companyId: string; lo
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 space-y-1.5">
             <CardTitle className="flex items-center gap-2 font-heading text-xl">
-              <Archive className="size-5 text-blue-600" aria-hidden="true" />
+              <Archive className="size-5 text-blue-700" aria-hidden="true" />
               {t('title')}
             </CardTitle>
             <CardDescription>{t('description')}</CardDescription>

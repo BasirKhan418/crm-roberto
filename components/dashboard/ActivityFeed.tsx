@@ -124,7 +124,7 @@ export default function ActivityFeed({ activity = [], loading = false, error = n
       <Card className="flex h-full flex-col gap-0 overflow-hidden pt-0">
       <CardHeader className="border-b bg-slate-50 px-5 py-3.5 dark:bg-slate-900/40">
         <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-[11px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">
+          <CardTitle className="text-xs font-bold uppercase tracking-widest text-slate-600 dark:text-slate-400">
             {t.title}
           </CardTitle>
           <Button
@@ -132,7 +132,7 @@ export default function ActivityFeed({ activity = [], loading = false, error = n
             variant="ghost"
             size="sm"
             data-tour-dashboard-add-note
-            className="h-7 rounded-full px-2.5 text-[11px] font-semibold"
+            className="h-7 rounded-full px-2.5 text-xs font-semibold"
             onClick={() => setIsAddNoteOpen(true)}
           >
             <PlusIcon className="size-3.5" strokeWidth={2.2} />
@@ -192,7 +192,7 @@ export default function ActivityFeed({ activity = [], loading = false, error = n
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
                     <span
-                      className="text-[11px] text-muted-foreground"
+                      className="text-xs text-muted-foreground"
                       title={formatExactTimestamp(locale, item.createdAt)}
                     >
                       {formatActivityRelativeTime(locale, item.createdAt)}
@@ -219,7 +219,7 @@ export default function ActivityFeed({ activity = [], loading = false, error = n
           ) : null}
         </div>
 
-        {items.length > 5 ? <div className="px-5 py-2 text-[11px] text-muted-foreground">{translate(locale, 'activity.moreItems', { count: items.length - 5 })}</div> : null}
+        {items.length > 5 ? <div className="px-5 py-2 text-xs text-muted-foreground">{translate(locale, 'activity.moreItems', { count: items.length - 5 })}</div> : null}
       </CardContent>
       </Card>
       {isAddNoteOpen ? <AddNoteModal onClose={() => setIsAddNoteOpen(false)} onSuccess={onActionSuccess} /> : null}

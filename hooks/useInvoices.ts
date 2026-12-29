@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import type { InvoiceSendState } from '@/lib/invoices/send-state';
 
 export type InvoiceStatus = 'draft' | 'unpaid' | 'partial_paid' | 'paid' | 'overdue';
 export type InvoiceStatusFilter = 'all' | InvoiceStatus;
@@ -15,6 +16,8 @@ export interface InvoiceListItem {
   quoteId?: string | null;
   quoteNumber?: string | null;
   sentAt?: string | null;
+  /** Client report 27 Dec 2026: sending status, date and recipient (lib/invoices/send-state.ts). */
+  sendState?: InvoiceSendState;
   date: string;
   dueDate?: string | null;
   status: InvoiceStatus;
@@ -155,9 +158,18 @@ export function useInvoices(
     return params.toString();
   }, [filter, search, sort, page, limit, options?.clientId, options?.contactId, options?.extraQuery]);
 
-  const fetchInvoices = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const latestQuery = useRef(query);
+  useEffect(() => {
+    latestQuery.current = query;
+  }, [query]);
+
+  /** `background`: refresh the rows in place, without the loading state (a send in progress is followed this way). */
+  const fetchInvoices = useCallback(async (options?: { background?: boolean }) => {
+    const background = options?.background === true;
+    if (!background) {
+      setLoading(true);
+      setError(null);
+    }
 
     try {
       const response = await fetch(`/api/invoices?${query}`, { cache: 'no-store' });
@@ -167,22 +179,32 @@ export function useInvoices(
         throw new Error(localizeServerMessage(payload.message || 'Failed to load invoices'));
       }
 
+      if (background && latestQuery.current !== query) return;
       setInvoices(payload.data ?? []);
       setPagination(payload.pagination ?? { ...initialPagination, page, limit });
       setTotals({ ...initialTotals, ...(payload.totals ?? {}) });
     } catch (fetchError) {
+      if (background) return;
       setInvoices([]);
       setPagination((prev) => ({ ...prev, total: 0, totalPages: 0 }));
       setTotals(initialTotals);
       setError(fetchError instanceof Error ? fetchError.message : 'Failed to load invoices');
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   }, [query, page, limit]);
 
   useEffect(() => {
     fetchInvoices();
   }, [fetchInvoices]);
+
+  // Client report 27 Dec 2026: the sending status changes on its own while an e-mail is leaving (sent by the worker).
+  const sendRunning = invoices.some((invoice) => invoice.sendState?.status === 'sending');
+  useEffect(() => {
+    if (!sendRunning) return;
+    const timer = window.setInterval(() => void fetchInvoices({ background: true }), 4000);
+    return () => window.clearInterval(timer);
+  }, [sendRunning, fetchInvoices]);
 
   return {
     invoices,

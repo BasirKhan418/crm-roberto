@@ -356,13 +356,13 @@ export default function SettingsHomePage() {
                 {[t.walletMethods.applePay, t.walletMethods.googlePay].map((label) => (
                   <div key={label} className="flex items-center gap-2.5 rounded-lg border border-border/50 bg-muted/20 px-3 py-2">
                     {walletsActive ? (
-                      <CheckCircle2Icon className="size-3.5 text-green-500" aria-hidden />
+                      <CheckCircle2Icon className="size-3.5 text-green-700" aria-hidden />
                     ) : (
                       <CircleDashedIcon className="size-3.5 text-muted-foreground" aria-hidden />
                     )}
                     <p className={`text-sm font-medium ${walletsActive ? '' : 'text-muted-foreground'}`}>{label}</p>
                     {stripeStatus ? (
-                      <span className={`ml-auto text-xs ${walletsActive ? 'text-green-600' : 'text-muted-foreground'}`}>
+                      <span className={`ml-auto text-xs ${walletsActive ? 'text-green-700' : 'text-muted-foreground'}`}>
                         {walletsActive ? t.walletActive : t.walletInactive}
                       </span>
                     ) : null}

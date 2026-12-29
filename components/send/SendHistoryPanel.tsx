@@ -4,12 +4,14 @@
  * Client spec 21 Dec 2026 §1.3 (G3): the « Envois » history of a document — to whom (À / Cc), when, by whom, and per
  * recipient whether the e-mail was opened.
  */
+import { useId } from 'react';
 import useSWR from 'swr';
 import { CheckCircle2Icon, CircleIcon, MailIcon, PaperclipIcon, XCircleIcon } from 'lucide-react';
 
 import { useLocale } from '@/components/providers/locale-provider';
 import { Skeleton } from '@/components/ui/skeleton';
 import { translate } from '@/lib/i18n/messages';
+import { isSendRunning } from '@/lib/invoices/send-state';
 import type { SendDocType, SendRecipients, RecipientSuggestion } from '@/lib/send/recipients';
 import type { DocumentSendView } from '@/db/repository/document-send';
 import { cn } from '@/lib/utils';
@@ -25,7 +27,10 @@ export function sendHistoryKey(docType: SendDocType, docId: string | null | unde
 }
 
 export function useSendHistory(docType: SendDocType, docId: string | null | undefined) {
-  const { data, error, isLoading, isValidating, mutate } = useSWR<{ items: DocumentSendView[] }>(sendHistoryKey(docType, docId), getJson);
+  const { data, error, isLoading, isValidating, mutate } = useSWR<{ items: DocumentSendView[] }>(sendHistoryKey(docType, docId), getJson, {
+    // Client report 27 Dec 2026: while an e-mail is leaving, its status is followed without reloading the page.
+    refreshInterval: (latest) => (latest?.items.some((item) => isSendRunning(item)) ? 3000 : 0),
+  });
   return { items: data?.items ?? [], error, isLoading, isValidating, mutate };
 }
 
@@ -42,12 +47,13 @@ export function useSendPrefill(docType: SendDocType, docId: string | null | unde
 export function SendHistoryPanel({ docType, docId, className }: { docType: SendDocType; docId: string; className?: string }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `sendDialog.history.${key}`, vars);
+  const headingId = useId();
   const { items, isLoading, isValidating } = useSendHistory(docType, docId);
   const dateTime = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' });
 
   return (
-    <section className={cn('space-y-2', className)} aria-labelledby={`send-history-${docId}`} data-testid="send-history">
-      <h3 id={`send-history-${docId}`} className="inline-flex items-center gap-2 text-sm font-semibold">
+    <section className={cn('space-y-2', className)} aria-labelledby={headingId} data-testid="send-history">
+      <h3 id={headingId} className="inline-flex items-center gap-2 text-sm font-semibold">
         <MailIcon className="size-4 text-muted-foreground" aria-hidden />
         {t('title')}
       </h3>

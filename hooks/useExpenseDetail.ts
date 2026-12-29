@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import type { ExpensePaymentStatus, ExpenseStatus } from '@/lib/expenses/constants';
+import type { OcrWarning } from '@/lib/expenses/ocr-document-check';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 export type ExpenseAttachment = {
@@ -92,6 +93,8 @@ export type ExpenseDetail = {
   notes?: string | null;
   /** Raw OCR extraction of the receipt (supplierName etc.). */
   ocrExtraction?: { supplierName?: string | null } | null;
+  /** BUG-08: what does not look right on the scanned document of a draft. */
+  ocrWarnings?: OcrWarning[];
   expenseDate?: string | null;
   projectId?: string | null;
   createdAt?: string | null;

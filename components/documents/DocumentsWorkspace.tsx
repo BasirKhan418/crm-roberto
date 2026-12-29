@@ -4,6 +4,8 @@ import { useState } from 'react';
 
 import { ArchiveIcon, DownloadIcon, FileIcon, FileImageIcon, FileSpreadsheetIcon, FileTextIcon, LayoutGridIcon, ListIcon, PencilRulerIcon, SearchIcon, UploadIcon, type LucideIcon } from 'lucide-react';
 
+import { RecordPicker } from '@/components/contacts/RecordPicker';
+import { ProjectSelect } from '@/components/projects/ProjectSelect';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -12,11 +14,9 @@ import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { useClients } from '@/hooks/useClients';
 import { useDocumentCategories, type DocumentCategoryScope } from '@/hooks/useDocumentCategories';
 import { useDocuments, type DocumentListItem } from '@/hooks/useDocuments';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { useProjects } from '@/hooks/useProjects';
 import { formatDateTime } from '@/lib/business-center/format';
 import { fileKind, type FileKind } from '@/lib/documents/format';
 import { translate } from '@/lib/i18n/messages';
@@ -38,23 +38,6 @@ const KIND_ICON: Record<FileKind, LucideIcon> = {
 };
 
 export type DocumentPermissions = { canCreate: boolean; canEdit: boolean; canDelete: boolean; canViewProjects: boolean; canViewClients: boolean };
-
-function ClientFilter({ value, onChange, label, allLabel }: { value: string; onChange: (value: string) => void; label: string; allLabel: string }) {
-  const { clients } = useClients();
-  return (
-    <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
-      {label}
-      <select className="h-11 rounded-md border bg-background px-2 text-sm text-foreground sm:h-9" value={value} onChange={(event) => onChange(event.target.value)} data-testid="doc-filter-client">
-        <option value="">{allLabel}</option>
-        {clients.map((client) => (
-          <option key={client._id} value={client._id}>
-            {client.fullName}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
 
 /**
  * M03/F5: documents list/grid with filters (project, client, category, search), upload, versions and sharing.
@@ -82,7 +65,6 @@ export function DocumentsWorkspace({ projectId = null, permissions, testScope = 
   });
   const [uploadOpen, setUploadOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
-  const { projects } = useProjects({ limit: 100, sortBy: 'number', sortOrder: 'desc' }, permissions.canViewProjects && !projectId);
   const effectiveProject = projectId ?? (area === 'project' ? project || undefined : undefined);
   const categoryParam = selectedCategoryParam(selection);
   const params = { area, projectId: effectiveProject, clientId: client || undefined, categoryId: categoryParam || undefined, sort, search: search.trim() || undefined, limit: 100 };
@@ -97,7 +79,6 @@ export function DocumentsWorkspace({ projectId = null, permissions, testScope = 
     setSelection({ root: null, child: null });
     setProject('');
   }
-  const projectOptions = permissions.canViewProjects ? projects.map((row) => ({ _id: row._id, number: row.number, name: row.name })) : null;
 
   function changeView(next: 'list' | 'grid') {
     setView(next);
@@ -193,20 +174,18 @@ export function DocumentsWorkspace({ projectId = null, permissions, testScope = 
             <option value="name">{translate(locale, 'documentCategories.ui.sortName')}</option>
           </select>
         </label>
-        {!projectId && area === 'project' && projectOptions ? (
-          <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
-            {t('project')}
-            <select className="h-11 rounded-md border bg-background px-2 text-sm text-foreground sm:h-9" value={project} onChange={(event) => setProject(event.target.value)} data-testid="doc-filter-project">
-              <option value="">{t('allProjects')}</option>
-              {projectOptions.map((row) => (
-                <option key={row._id} value={row._id}>
-                  {row.number} · {row.name}
-                </option>
-              ))}
-            </select>
-          </label>
+        {!projectId && area === 'project' && permissions.canViewProjects ? (
+          <div className="flex min-w-0 flex-col gap-1 text-xs font-medium text-muted-foreground md:w-56">
+            <label htmlFor="doc-filter-project">{t('project')}</label>
+            <ProjectSelect id="doc-filter-project" value={project} onChange={(value) => setProject(value)} noneLabel={t('allProjects')} includeClosed testId="doc-filter-project" />
+          </div>
         ) : null}
-        {!projectId && area === 'project' && permissions.canViewClients ? <ClientFilter value={client} onChange={setClient} label={t('client')} allLabel={t('allClients')} /> : null}
+        {!projectId && area === 'project' && permissions.canViewClients ? (
+          <div className="flex min-w-0 flex-col gap-1 text-xs font-medium text-muted-foreground md:w-56">
+            <label htmlFor="doc-filter-client">{t('client')}</label>
+            <RecordPicker source="client" id="doc-filter-client" value={client} onChange={(value) => setClient(value)} noneLabel={t('allClients')} testId="doc-filter-client" />
+          </div>
+        ) : null}
         <div className="flex gap-2 md:ml-auto">
           {!isMobile ? (
             <div className="inline-flex rounded-lg border bg-background p-1" role="group" aria-label={t('viewMode')}>
@@ -300,7 +279,7 @@ export function DocumentsWorkspace({ projectId = null, permissions, testScope = 
           open={uploadOpen}
           onOpenChange={setUploadOpen}
           projectId={projectId ?? (area === 'project' && project ? project : null)}
-          projects={area === 'project' ? projectOptions : null}
+          pickProject={area === 'project' && permissions.canViewProjects}
           categoryId={categoryParam && categoryParam !== 'none' ? categoryParam : ''}
           onUploaded={() => mutate()}
         />

@@ -193,3 +193,21 @@ export function reportWorkItemLabel(
   const quantity = new Intl.NumberFormat(options.locale === "fr" ? "fr-FR" : "en-GB", { maximumFractionDigits: 3 }).format(line.quantity);
   return `${name} · +${quantity}${item.unit ? ` ${unitText(item.unit)}` : ""}`;
 }
+
+/**
+ * Client report 28 Dec 2026 BUG-12: what the panel of a day shows. `writing`: the form is already on screen — nothing the
+ * server answers in the meantime (an error, somebody else's report, a session being read again) may take it away.
+ */
+export function dayScreen(state: {
+  failed: boolean;
+  loaded: boolean;
+  hasReport: boolean;
+  writing: boolean;
+  canWrite: boolean;
+  isFuture: boolean;
+}): "loading" | "error" | "form" | "read" | "none" {
+  if (state.writing) return "form";
+  if (!state.loaded) return state.failed ? "error" : "loading";
+  if (state.hasReport) return "read";
+  return state.canWrite && !state.isFuture ? "form" : "none";
+}

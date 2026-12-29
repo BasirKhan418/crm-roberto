@@ -10,6 +10,7 @@ import { mutate as globalMutate } from 'swr';
 import { unitText } from '@/lib/units/display';
 import { MoneyOrHidden } from '@/components/business/MoneyOrHidden';
 import { useLocale } from '@/components/providers/locale-provider';
+import { ItemOrigin } from '@/components/purchasing/ItemOrigin';
 import { OrderWarnings } from '@/components/purchasing/OrderWarnings';
 import { SendHistoryPanel, sendHistoryKey } from '@/components/send/SendHistoryPanel';
 import { Button } from '@/components/ui/button';
@@ -25,6 +26,7 @@ import { usePriceRequest, useRefreshPriceRequests, type OfferProposal, type Pric
 import { formatDay } from '@/lib/business-center/format';
 import { translate, type TranslationLocale } from '@/lib/i18n/messages';
 import { formatQuantityWithUnit, toPriceText, normalizedPriceText } from '@/lib/materials/ui-format';
+import { computedOfferTotal, offerTotalMismatch } from '@/lib/purchasing/offers';
 import { parseDecimalInput } from '@/lib/tenders/review-editor';
 import { cn } from '@/lib/utils';
 
@@ -32,11 +34,18 @@ const OFFER_ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp,image/heic
 
 type OfferDraft = { unitPrices: string[]; total: string; deliveryDate: string; validUntil: string; note: string; source: 'ocr' | 'manual' };
 
+/** A unit price keeps the decimals it was given with (0,3355 €/ml), 2 at least: rounding it would change the total. */
+function unitPriceText(value: number, locale: 'en' | 'fr'): string {
+  const exact = Number(value.toFixed(4));
+  if (Math.abs(exact * 100 - Math.round(exact * 100)) < 1e-6) return toPriceText(exact, locale);
+  return locale === 'fr' ? String(exact).replace('.', ',') : String(exact);
+}
+
 function draftFrom(request: PriceRequestItem, supplier: PriceRequestSupplier, locale: 'en' | 'fr', proposal?: OfferProposal | null): OfferDraft {
   const prices = proposal?.unitPrices ?? supplier.offer?.unitPrices ?? [];
   const total = proposal ? proposal.totalExclTax : (supplier.offer?.totalExclTax ?? null);
   return {
-    unitPrices: request.items.map((_, index) => (typeof prices[index] === 'number' ? toPriceText(prices[index] as number, locale) : '')),
+    unitPrices: request.items.map((_, index) => (typeof prices[index] === 'number' ? unitPriceText(prices[index] as number, locale) : '')),
     total: typeof total === 'number' ? toPriceText(total, locale) : '',
     deliveryDate: (proposal ? proposal.deliveryDate : supplier.offer?.deliveryDate) ?? '',
     validUntil: (proposal ? proposal.validUntil : supplier.offer?.validUntil) ?? '',
@@ -50,7 +59,7 @@ function Badge({ tone, children, testId }: { tone: 'green' | 'blue' | 'red'; chi
     <span
       className={cn(
         'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold',
-        tone === 'green' && 'bg-emerald-600 text-white',
+        tone === 'green' && 'bg-emerald-700 text-white',
         tone === 'blue' && 'bg-blue-600 text-white',
         tone === 'red' && 'bg-red-600 text-white',
       )}
@@ -58,6 +67,18 @@ function Badge({ tone, children, testId }: { tone: 'green' | 'blue' | 'red'; chi
     >
       {children}
     </span>
+  );
+}
+
+/** BUG-06: the total typed or read is not quantity × unit price (the order is made from the unit prices). */
+function TotalMismatch({ mismatch, children, testId }: { mismatch: { typed: number; computed: number }; children?: React.ReactNode; testId: string }) {
+  const { locale } = useLocale();
+  const money = (value: number) => `${toPriceText(value, locale === 'fr' ? 'fr' : 'en')} €`;
+  return (
+    <div className="space-y-1.5 rounded-md border border-amber-400 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100" role="alert" data-testid={testId}>
+      <p>{translate(locale, 'purchasing.requests.totalMismatch', { typed: money(mismatch.typed), computed: money(mismatch.computed) })}</p>
+      {children}
+    </div>
   );
 }
 
@@ -69,9 +90,26 @@ function OfferForm({ request, supplier, initial, proposal, onCancel, onSaved }: 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const prices = draft.unitPrices.map((text) => parseDecimalInput(text, 4));
-  const allPriced = prices.every((price) => typeof price === 'number');
-  // Total of the typed unit prices (placeholder of the total field; the supplier's own total wins when typed).
-  const computed = allPriced ? request.items.reduce((sum, item, index) => sum + (prices[index] as number) * item.quantity, 0) : null;
+  const lang = locale === 'fr' ? 'fr' : 'en';
+  const quantities = request.items.map((item) => item.quantity);
+  const computed = computedOfferTotal(prices, quantities);
+  const typedTotal = draft.total.trim() ? parseDecimalInput(draft.total, 4) : null;
+  const mismatch = typeof typedTotal === 'number' ? offerTotalMismatch({ unitPrices: prices, totalExclTax: typedTotal }, quantities) : null;
+
+  /**
+   * Client report 27 Dec 2026 BUG-06: a new unit price recalculates the total (it kept the 9,00 € read from the file for
+   * 100 m² at 9,00 €/m²). A total typed afterwards stays, with a warning when it differs.
+   */
+  function changePrice(index: number, value: string) {
+    setDraft((current) => {
+      const unitPrices = current.unitPrices.map((text, other) => (other === index ? value : text));
+      const before = computedOfferTotal(current.unitPrices.map((text) => parseDecimalInput(text, 4)), quantities);
+      const after = computedOfferTotal(unitPrices.map((text) => parseDecimalInput(text, 4)), quantities);
+      // A price being removed: the total calculated from it goes too, a total of the supplier's own stays.
+      const wasComputed = before !== null && current.total === toPriceText(before, lang);
+      return { ...current, unitPrices, total: after !== null ? toPriceText(after, lang) : wasComputed ? '' : current.total };
+    });
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -79,7 +117,7 @@ function OfferForm({ request, supplier, initial, proposal, onCancel, onSaved }: 
     prices.forEach((price, index) => {
       if (price === undefined) next[`price-${index}`] = translate(locale, 'purchasing.validation.invalidPrice');
     });
-    const total = draft.total.trim() ? parseDecimalInput(draft.total, 4) : computed !== null ? Math.round(computed * 100) / 100 : null;
+    const total = draft.total.trim() ? typedTotal : computed;
     if (total === undefined) next.total = translate(locale, 'purchasing.validation.invalidPrice');
     setErrors(next);
     if (Object.keys(next).length > 0) return;
@@ -122,8 +160,8 @@ function OfferForm({ request, supplier, initial, proposal, onCancel, onSaved }: 
             autoComplete="off"
             placeholder={t('unitPricePlaceholder')}
             value={draft.unitPrices[index] ?? ''}
-            onChange={(event) => setDraft((current) => ({ ...current, unitPrices: current.unitPrices.map((value, other) => (other === index ? event.target.value : value)) }))}
-            onBlur={(event) => setDraft((current) => ({ ...current, unitPrices: current.unitPrices.map((value, other) => (other === index ? normalizedPriceText(event.target.value, locale === 'fr' ? 'fr' : 'en') : value)) }))}
+            onChange={(event) => changePrice(index, event.target.value)}
+            onBlur={(event) => setDraft((current) => ({ ...current, unitPrices: current.unitPrices.map((value, other) => (other === index ? normalizedPriceText(event.target.value, lang) : value)) }))}
             aria-invalid={Boolean(errors[`price-${index}`])}
             data-testid={`offer-price-${supplier.supplierId}-${index}`}
           />
@@ -139,10 +177,10 @@ function OfferForm({ request, supplier, initial, proposal, onCancel, onSaved }: 
             className="h-9"
             inputMode="decimal"
             autoComplete="off"
-            placeholder={computed !== null ? toPriceText(Math.round(computed * 100) / 100, locale === 'fr' ? 'fr' : 'en') : ''}
+            placeholder={computed !== null ? toPriceText(computed, lang) : ''}
             value={draft.total}
             onChange={(event) => setDraft((current) => ({ ...current, total: event.target.value }))}
-            onBlur={(event) => setDraft((current) => ({ ...current, total: normalizedPriceText(event.target.value, locale === 'fr' ? 'fr' : 'en') }))}
+            onBlur={(event) => setDraft((current) => ({ ...current, total: normalizedPriceText(event.target.value, lang) }))}
             aria-invalid={Boolean(errors.total)}
             data-testid={`offer-total-${supplier.supplierId}`}
           />
@@ -160,6 +198,13 @@ function OfferForm({ request, supplier, initial, proposal, onCancel, onSaved }: 
           <Input id={`offer-valid-${supplier.supplierId}`} type="date" className="h-9" value={draft.validUntil} onChange={(event) => setDraft((current) => ({ ...current, validUntil: event.target.value }))} data-testid={`offer-valid-${supplier.supplierId}`} />
         </div>
       </div>
+      {mismatch ? (
+        <TotalMismatch mismatch={mismatch} testId={`offer-total-mismatch-${supplier.supplierId}`}>
+          <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={() => setDraft((current) => ({ ...current, total: toPriceText(mismatch.computed, lang) }))} data-testid={`offer-total-use-computed-${supplier.supplierId}`}>
+            {t('useComputedTotal')}
+          </Button>
+        </TotalMismatch>
+      ) : null}
       <div className="space-y-1">
         <Label htmlFor={`offer-note-${supplier.supplierId}`} className="text-xs">
           {t('note')}
@@ -214,6 +259,7 @@ function SupplierCard({
   const [dragOver, setDragOver] = useState(false);
   const open = request.status === 'sent' && (supplier.status === 'sent' || supplier.status === 'answered');
   const total = supplier.badges.total ?? supplier.offer?.totalExclTax ?? null;
+  const mismatch = withPrices ? offerTotalMismatch(supplier.offer, request.items.map((item) => item.quantity)) : null;
 
   async function readFile(file: File | null | undefined) {
     if (!file) return;
@@ -292,14 +338,14 @@ function SupplierCard({
             <dd className="text-2xl font-bold tabular-nums" data-testid={`offer-total-value-${supplier.supplierId}`}>
               {withPrices ? <MoneyOrHidden euros={total} fallback="–" /> : '•••'}
             </dd>
-            {withPrices && !supplier.badges.complete ? <p className="text-[11px] text-amber-800 dark:text-amber-200">{t('incomplete')}</p> : null}
+            {withPrices && !supplier.badges.complete ? <p className="text-xs text-amber-800 dark:text-amber-200">{t('incomplete')}</p> : null}
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">{t('deliveryDate')}</dt>
             <dd className={cn('text-2xl font-bold tabular-nums', supplier.badges.tooLate && 'text-red-700 dark:text-red-300')} data-testid={`offer-delivery-value-${supplier.supplierId}`}>
               {supplier.offer.deliveryDate ? formatDay(locale, supplier.offer.deliveryDate) : '–'}
             </dd>
-            {supplier.offer.leadDays !== null ? <p className="text-[11px] text-muted-foreground">{t('leadDays', { days: supplier.offer.leadDays })}</p> : null}
+            {supplier.offer.leadDays !== null ? <p className="text-xs text-muted-foreground">{t('leadDays', { days: supplier.offer.leadDays })}</p> : null}
           </div>
           {withPrices && supplier.offer.unitPrices ? (
             <div className="col-span-2">
@@ -322,6 +368,11 @@ function SupplierCard({
                   ))}
                 </ul>
               </dd>
+            </div>
+          ) : null}
+          {mismatch ? (
+            <div className="col-span-2">
+              <TotalMismatch mismatch={mismatch} testId={`offer-card-mismatch-${supplier.supplierId}`} />
             </div>
           ) : null}
           {supplier.offer.validUntil ? (
@@ -512,7 +563,8 @@ export function PriceRequestDetail({ id, canEdit, canAccept }: { id: string; can
   const place = delivery ? (request.project && target === 'project' ? delivery.project : delivery.depot) : null;
   const offered = accepting?.offer?.unitPrices;
   const orderedItems = request.items.filter((_, index) => typeof offered?.[index] === 'number');
-  const orderTotal = offered ? Math.round(request.items.reduce((sum, item, index) => sum + (typeof offered[index] === 'number' ? (offered[index] as number) * item.quantity : 0), 0) * 100) / 100 : null;
+  const orderTotal = offered ? computedOfferTotal(offered.filter((price) => typeof price === 'number'), orderedItems.map((item) => item.quantity)) : null;
+  const acceptedMismatch = withPrices ? offerTotalMismatch(accepting?.offer, request.items.map((item) => item.quantity)) : null;
   const orderDate = accepting?.offer?.deliveryDate ?? request.neededBy;
   const others = accepting ? request.suppliers.filter((entry) => entry.supplierId !== accepting.supplierId && (entry.status === 'sent' || entry.status === 'answered')) : [];
 
@@ -552,7 +604,8 @@ export function PriceRequestDetail({ id, canEdit, canAccept }: { id: string; can
           {request.items.map((item, index) => (
             <li key={item._id}>
               <span className="text-muted-foreground">{index + 1}. </span>
-              {item.description} — <span className="font-semibold">{formatQuantityWithUnit(locale, item.quantity, item.unit)}</span>
+              {item.description} — <span className="font-semibold">{formatQuantityWithUnit(locale, item.quantity, item.unit)}</span>{' '}
+              <ItemOrigin catalogue={Boolean(item.materialId || item.supplierItemId || item.fromCatalogue)} locale={locale} testId={`price-request-origin-${index}`} />
             </li>
           ))}
         </ol>
@@ -649,6 +702,7 @@ export function PriceRequestDetail({ id, canEdit, canAccept }: { id: string; can
                 </div>
               </dl>
             ) : null}
+            {acceptedMismatch ? <TotalMismatch mismatch={acceptedMismatch} testId="offer-accept-mismatch" /> : null}
             {accepting && place ? <OrderWarnings address={place.address} contact={place.contact} toSite={Boolean(request.project) && target === 'project'} overOrders={target === 'project' ? (delivery?.overOrders ?? []) : []} /> : null}
             {others.length > 0 ? (
               <div className="flex items-start gap-2">

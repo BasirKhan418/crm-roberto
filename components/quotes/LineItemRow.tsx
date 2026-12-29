@@ -14,6 +14,7 @@ import { isImageAttachment, Thumbnail } from '@/components/ui/thumbnail';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NumberInput } from '@/components/ui/number-input';
+import { FIELD_ERROR_CLASS, RequiredMark } from '@/components/ui/required-mark';
 import { UNIT_DATALIST_ID } from '@/components/ui/unit-datalist';
 import { noAutofill } from '@/lib/no-autofill';
 
@@ -54,6 +55,8 @@ interface LineItemRowProps {
   subtotalCents?: number;
   /** M04/F3: Tab / Shift+Tab on a price cell; returns true when it moved the focus itself. */
   onPriceTab?: (index: number, backwards: boolean) => boolean;
+  /** After a refused save: an empty designation is shown in red. */
+  highlightMissing?: boolean;
 }
 
 
@@ -67,11 +70,11 @@ function getEffectiveBaseUnitPrice(row: QuoteLineItem): number {
   return Math.max(0, Math.round(unit));
 }
 
-export default function LineItemRow({ row, index, products, onChange, onDelete, structured = false, subtotalCents, onPriceTab }: LineItemRowProps) {
+export default function LineItemRow({ row, index, products, onChange, onDelete, structured = false, subtotalCents, onPriceTab, highlightMissing = false }: LineItemRowProps) {
   const { locale } = useLocale();
   const t = {
     en: {
-      product: 'Product',
+      product: 'Designation',
       discount: 'Discount %',
       discountAmount: 'Discount HT',
       qty: 'Qty',
@@ -81,12 +84,13 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
       totalInclTax: 'Total TTC',
       removeLine: 'Delete line',
       searchPlaceholder: 'Search product/service',
+      namePlaceholder: 'Product/service designation',
       noMatches: 'No matches',
       freeTextLabel: 'Free text block',
       freeTextPlaceholder: 'Type a section title, comment, or explanation...',
     },
     fr: {
-      product: 'Produit',
+      product: 'Désignation',
       discount: 'Remise %',
       discountAmount: 'Remise HT',
       qty: 'Qt\u00e9',
@@ -96,6 +100,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
       totalInclTax: 'Total TTC',
       removeLine: 'Supprimer la ligne',
       searchPlaceholder: 'Rechercher un produit/service',
+      namePlaceholder: 'Désignation du produit/service',
       noMatches: 'Aucun r\u00e9sultat',
       freeTextLabel: 'Bloc de texte libre',
       freeTextPlaceholder: 'Saisissez un titre de section, un commentaire ou une explication...',
@@ -106,6 +111,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
   const isCatalogRow = row.lineType === 'catalog';
   const kind = lineKind(row);
   const lineLabel = row.number?.trim() || String(index + 1);
+  const missingName = highlightMissing && !row.name.trim();
   const cell = (name: LineCell) => lineCellClass(name, structured);
   const s = (key: string, values?: Record<string, string | number>) => translate(locale, `quoteStructure.editor.${key}`, values);
 
@@ -186,10 +192,10 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
       <div
         data-testid={`quote-line-${index}`}
         data-kind={kind}
-        className="rounded-xl border border-border/70 bg-secondary/40 p-3 md:p-3.5"
+        className="rounded-xl border border-border/70 bg-secondary/40 p-3 md:px-2.5 md:py-3.5"
       >
         {/* Client report 24 Dec 2026 P2-06: the grid of the lines, so the subtotal excl. VAT sits in « Total HT ». */}
-        <div className={`grid grid-cols-[1fr_auto] items-center gap-2 ${lineGridClass(true)}`}>
+        <div className={`grid grid-cols-[1fr_auto] items-center gap-2 xl:gap-x-1.5 ${lineGridClass(true)}`}>
           {isSection ? (
             <>
               <Input
@@ -203,6 +209,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
               />
               <Input
                 data-testid="quote-line-name"
+                data-line-name
                 aria-label={s('sectionLabel', { line: lineLabel })}
                 value={row.name}
                 maxLength={4000}
@@ -245,10 +252,11 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
 
   if (kind === 'note') {
     return (
-      <div data-testid={`quote-line-${index}`} data-kind={kind} className="rounded-xl border border-dashed border-border/70 bg-background p-3 md:p-3.5">
+      <div data-testid={`quote-line-${index}`} data-kind={kind} className="rounded-xl border border-dashed border-border/70 bg-background p-3 md:px-2.5 md:py-3.5">
         <div className="grid grid-cols-1 gap-2 md:grid-cols-[1fr_auto] md:items-start">
           <textarea
             data-testid="quote-line-name"
+            data-line-name
             aria-label={s('noteLabel', { line: lineLabel })}
             className="min-h-16 w-full rounded-md border border-input bg-background px-3 py-2 text-sm italic outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             placeholder={s('notePlaceholder')}
@@ -274,12 +282,14 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
 
   if (isFreeTextRow) {
     return (
-      <div className="rounded-xl border border-border/70 bg-linear-to-b from-background to-secondary/25 p-3 md:p-3.5">
+      <div className="rounded-xl border border-border/70 bg-linear-to-b from-background to-secondary/25 p-3 md:px-2.5 md:py-3.5">
         <div className="grid grid-cols-1 gap-2 md:grid-cols-[1fr_auto] md:items-start">
           <div>
-            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t.freeTextLabel}</p>
+            <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{t.freeTextLabel}</p>
             <textarea
               className="min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              data-line-name
+              aria-label={t.freeTextLabel}
               placeholder={t.freeTextPlaceholder}
               value={row.name}
               onChange={(event) => onChange(index, { name: event.target.value, productId: null, productImageUrl: null, lineType: 'free_text' })}
@@ -302,11 +312,11 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
   }
 
   return (
-    <div data-testid={structured ? `quote-line-${index}` : undefined} data-kind={structured ? kind : undefined} className="rounded-xl border border-border/70 bg-linear-to-b from-background to-secondary/25 p-3 md:p-3.5">
-      <div className={`grid grid-cols-3 items-center gap-x-2 gap-y-2 ${lineGridClass(structured)} md:gap-2`}>
+    <div data-testid={structured ? `quote-line-${index}` : undefined} data-kind={structured ? kind : undefined} className="rounded-xl border border-border/70 bg-linear-to-b from-background to-secondary/25 p-3 md:px-2.5 md:py-3.5">
+      <div className={`grid grid-cols-3 items-center gap-x-2 gap-y-2 ${lineGridClass(structured)} md:gap-2 xl:gap-x-1.5`}>
         {structured ? (
           <div className={cell('number')}>
-            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden" aria-hidden="true">{s('number')}</p>
+            <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground md:hidden" aria-hidden="true">{s('number')}</p>
             <Input
               data-testid="quote-line-number"
               aria-label={s('numberLabel', { line: index + 1 })}
@@ -319,7 +329,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
         ) : null}
         {/* Product — full width on mobile (2 of 3 columns next to the N° in a structured quote) */}
         <div ref={productFieldRef} className={`relative ${structured ? 'col-span-2' : 'col-span-3'} ${cell('product')}`}>
-          <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.product}</p>
+          <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.product}<RequiredMark /></p>
           <div className="relative">
             {row.productImageUrl ? (
               <Thumbnail
@@ -331,7 +341,11 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
             ) : null}
             <Input
               data-testid="quote-line-name"
-              value={search || row.name}
+              data-line-name
+              value={row.name}
+              aria-label={`${t.product} ${lineLabel}`}
+              aria-required
+              aria-invalid={missingName}
               onFocus={() => setIsOpen(isCatalogRow)}
               onChange={(event) => {
                 const next = event.target.value;
@@ -344,9 +358,9 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
 
                 onChange(index, { name: next, productId: null, productImageUrl: null, lineType: 'custom' });
               }}
-              placeholder={t.searchPlaceholder}
+              placeholder={isCatalogRow ? t.searchPlaceholder : t.namePlaceholder}
               {...noAutofill(`line-${index}`)}
-              className={`${row.productImageUrl ? 'pl-9' : ''} ${row.productId ? 'border-emerald-500/50 ring-1 ring-emerald-500/20' : ''}`}
+              className={`${row.productImageUrl ? 'pl-9' : ''} ${row.productId ? 'border-emerald-500/50 ring-1 ring-emerald-500/20' : ''} ${missingName ? FIELD_ERROR_CLASS : ''}`}
             />
           </div>
           {isCatalogRow && isOpen ? (
@@ -387,7 +401,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
 
         {/* Test report C6: the unit on every line, structured or not. */}
         <div className={cell('unit')}>
-            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden" aria-hidden="true">{s('unit')}</p>
+            <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground md:hidden" aria-hidden="true">{s('unit')}</p>
             <Input
               data-testid="quote-line-unit"
               aria-label={s('unitLabel', { line: lineLabel })}
@@ -401,7 +415,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
         </div>
 
         <div className={cell('quantity')}>
-          <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.qty}</p>
+          <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.qty}</p>
           <NumberInput
             data-testid="quote-line-qty"
             aria-label={`${t.qty} ${lineLabel}`}
@@ -413,7 +427,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
         </div>
 
         <div data-testid={`quote-line-price-${index}`} className={cell('unitPrice')}>
-          <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.unitPrice}</p>
+          <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.unitPrice}</p>
           <NumberInput
             data-testid="quote-line-unit-price"
             data-price-index={index}
@@ -432,7 +446,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
         </div>
 
         <div className={cell('discountPercent')}>
-          <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.discount}</p>
+          <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.discount}</p>
           <NumberInput
             data-testid="quote-line-discount-pct"
             aria-label={`${t.discount} ${lineLabel}`}
@@ -446,7 +460,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
         </div>
 
         <div className={cell('discountAmount')}>
-          <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.discountAmount}</p>
+          <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.discountAmount}</p>
           <NumberInput
             data-testid="quote-line-discount-amount"
             aria-label={`${t.discountAmount} ${lineLabel}`}
@@ -459,7 +473,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
         </div>
 
         <div className={cell('vat')}>
-          <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.vatRate}</p>
+          <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.vatRate}</p>
           <NumberInput
             data-testid="quote-line-vat"
             aria-label={`${t.vatRate} ${lineLabel}`}
@@ -474,7 +488,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
         </div>
 
         <div className={cell('totalExclTax')}>
-          <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.totalExclTax}</p>
+          <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.totalExclTax}</p>
           <div className="flex h-9 items-center justify-end">
             {/* Client report 18 Dec 2026 B3: a « PM » / « Inclus » article shows that word until a price is typed. */}
             {lineMention ? (
@@ -486,7 +500,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
         </div>
 
         <div className={cell('totalInclTax')}>
-          <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.totalInclTax}</p>
+          <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.totalInclTax}</p>
           <div className="flex h-9 items-center justify-end">
             <PriceDisplay cents={computed.totalIncludingTax} className="whitespace-nowrap text-sm font-semibold" />
           </div>

@@ -16,6 +16,8 @@ const ItemSchema = new mongoose.Schema(
   {
     materialId: { type: ObjectId, ref: "Material", default: null },
     supplierItemId: { type: ObjectId, ref: "SupplierCatalogueItem", default: null },
+    /** Client report 27 Dec 2026 UX-25: picked in the company's own catalogue (false = typed freely). */
+    fromCatalogue: { type: Boolean, default: false },
     description: { type: String, required: true, trim: true, maxlength: 500 },
     quantity: { type: Number, required: true, min: 0.001 },
     unit: { type: String, trim: true, maxlength: 30, default: "" },

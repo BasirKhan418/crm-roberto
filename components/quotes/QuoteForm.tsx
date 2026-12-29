@@ -14,7 +14,7 @@ import { QuoteBillToField, QuoteGlobalDiscountField, QuotePaymentFields, QuoteSi
 import { useLocale } from '@/components/providers/locale-provider';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { quoteSubjectPlaceholder } from '@/lib/industry/quote-subject';
-import { useCompanyDefaults, type CompanyDefaultsResponse } from '@/hooks/useCompanyDefaults';
+import { useCompanyDefaults, useDefaultNotes, type CompanyDefaultsResponse } from '@/hooks/useCompanyDefaults';
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { Button } from '@/components/ui/button';
 import { AbandonFormDialog } from '@/components/navigation/AbandonFormDialog';
@@ -23,6 +23,8 @@ import { translate } from '@/lib/i18n/messages';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { FIELD_ERROR_CLASS, RequiredLegend, RequiredMark } from '@/components/ui/required-mark';
+import { cn } from '@/lib/utils';
 import { CustomFieldsSection, extractCustomFieldErrors, type CustomFieldErrors } from '@/components/custom-fields/CustomFieldsSection';
 import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
@@ -207,6 +209,16 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
       setValidityDaysInput(validity);
       init.validityDaysInput = validity;
     }
+  }
+
+  // Client report 27 Dec 2026: a new quote starts with the company's default notes and conditions, editable here.
+  const defaultNotes = useDefaultNotes('quote', mode === 'create');
+  const [notesPrefilled, setNotesPrefilled] = useState(false);
+  if (mode === 'create' && defaultNotes && !notesPrefilled) {
+    setNotesPrefilled(true);
+    const init = initialStateRef.current;
+    if (notes === init.notes) setNotes(defaultNotes);
+    init.notes = defaultNotes;
   }
 
   function normalizeValidityDays(value: string): number {
@@ -439,10 +451,13 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
         </div>
 
         <section className="space-y-3">
-          <h2 className="inline-flex items-center gap-2 font-heading text-base font-semibold">
-            <TagIcon className="size-4 text-muted-foreground" />
-            {t.generalInformation}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="inline-flex items-center gap-2 font-heading text-base font-semibold">
+              <TagIcon className="size-4 text-muted-foreground" />
+              {t.generalInformation}
+            </h2>
+            <RequiredLegend />
+          </div>
 
           {/* G-07: the subject column is the widest, so its example is not cut off. */}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,0.7fr)_minmax(0,1.6fr)_minmax(0,1.3fr)]">
@@ -452,20 +467,23 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="quote-date">{t.date}</Label>
+              <Label htmlFor="quote-date">{t.date}<RequiredMark /></Label>
               {/* G-07: the browser's own date picker icon only (a second, decorative icon sat on top of it). */}
               <Input
                 id="quote-date"
                 type="date"
                 value={date}
                 onChange={(event) => setDate(event.target.value)}
+                aria-required
+                aria-invalid={Boolean(errors.date)}
+                className={cn(errors.date && FIELD_ERROR_CLASS)}
               />
               {errors.date ? <p className="text-xs text-destructive">{errors.date}</p> : null}
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor="quote-subject">
-                {t.subject} <span className="text-destructive">*</span>
+                {t.subject}<RequiredMark />
               </Label>
               <Input
                 id="quote-subject"
@@ -475,6 +493,9 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
                 placeholder={subjectPlaceholder}
                 title={subject ? undefined : subjectPlaceholder}
                 maxLength={200}
+                aria-required
+                aria-invalid={Boolean(errors.subject)}
+                className={cn(errors.subject && FIELD_ERROR_CLASS)}
               />
               {errors.subject ? <p className="text-xs text-destructive">{errors.subject}</p> : null}
             </div>
@@ -482,7 +503,7 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
             <div className="space-y-1.5">
               <Label htmlFor="quote-client-input" className="inline-flex items-center gap-1.5">
                 <UserRoundIcon className="size-3.5 text-muted-foreground" />
-                {t.client} <span className="text-destructive">*</span>
+                <span>{t.client}<RequiredMark /></span>
               </Label>
               <ClientPicker inputId="quote-client-input" value={clientId} onChange={setClientId} onClientSelected={() => undefined} compact />
               {errors.clientId ? <p className="text-xs text-destructive">{errors.clientId}</p> : null}
@@ -502,9 +523,9 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
       <section data-tour-quote-items-step className="min-w-0 rounded-xl border border-border/70 bg-card p-4 shadow-sm">
         <h2 className="mb-3 inline-flex items-center gap-2 font-heading text-base font-semibold">
           <PackageIcon className="size-4 text-muted-foreground" />
-          {t.lineItems}
+          <span>{t.lineItems}<RequiredMark /></span>
         </h2>
-        <LineItemsBuilder lineItems={lineItems} onChange={setLineItems} defaultVatRate={mode === 'create' ? companyDefaults?.defaults.defaultVatRate : undefined} />
+        <LineItemsBuilder highlightMissing={Boolean(errors.lineItems)} lineItems={lineItems} onChange={setLineItems} defaultVatRate={mode === 'create' ? companyDefaults?.defaults.defaultVatRate : undefined} />
         {errors.lineItems ? <p className="mt-2 text-xs text-destructive">{errors.lineItems}</p> : null}
       </section>
 

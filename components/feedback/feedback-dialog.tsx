@@ -94,7 +94,7 @@ export function FeedbackDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             {t('title')}
           </DialogTitle>
           <DialogDescription>{t('description')}</DialogDescription>
-          <p className="text-[11px] leading-relaxed text-muted-foreground">
+          <p className="text-xs leading-relaxed text-muted-foreground">
             <span className="font-medium text-foreground">{user?.name}</span>
             {' · '}
             <span className="break-all">{user?.email}</span>

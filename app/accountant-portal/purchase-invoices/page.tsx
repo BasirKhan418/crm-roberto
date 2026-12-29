@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Download, Loader2, MessageSquarePlus, Paperclip, X } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { OptionPicker } from '@/components/contacts/RecordPicker';
 import { FinancialPeriodSelector } from '@/components/dashboard/financial-period-selector';
 import { useLocale } from '@/components/providers/locale-provider';
 import {
@@ -548,17 +549,16 @@ export default function AccountantPortalPurchaseInvoicesPage() {
                 <SelectItem value="paid">{t.paid}</SelectItem>
               </SelectContent>
             </Select>
-            <Select value={supplierId} onValueChange={setSupplierId} disabled={lookupLoading}>
-              <SelectTrigger>
-                <SelectValue placeholder={t.supplier} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{t.all}</SelectItem>
-                {lookups.suppliers.map((supplier) => (
-                  <SelectItem key={supplier.id} value={supplier.id}>{supplier.fullName}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <OptionPicker
+              id="accountant-supplier-filter"
+              testId="accountant-supplier-filter"
+              ariaLabel={t.supplier}
+              options={lookups.suppliers.map((supplier) => ({ _id: supplier.id, name: supplier.fullName, hint: supplier.companyName && supplier.companyName !== supplier.fullName ? supplier.companyName : null }))}
+              value={supplierId === 'all' ? '' : supplierId}
+              onChange={(value) => setSupplierId(value || 'all')}
+              noneLabel={`${t.supplier} · ${t.all}`}
+              loading={lookupLoading}
+            />
             <Select value={categoryId} onValueChange={setCategoryId} disabled={lookupLoading}>
               <SelectTrigger>
                 <SelectValue placeholder={t.category} />
@@ -649,7 +649,7 @@ export default function AccountantPortalPurchaseInvoicesPage() {
                         <div className="min-w-40 whitespace-normal">
                           <p className="font-medium text-slate-950">{item.supplier?.fullName || item.supplierRef || '-'}</p>
                           {item.supplier?.companyName ? <p className="text-xs text-muted-foreground">{item.supplier.companyName}</p> : null}
-                          {item.supplierRef ? <p className="mt-1 text-[11px] text-muted-foreground">{t.referenceLabel}: {item.supplierRef}</p> : null}
+                          {item.supplierRef ? <p className="mt-1 text-xs text-muted-foreground">{t.referenceLabel}: {item.supplierRef}</p> : null}
                         </div>
                       </TableCell>
                       <TableCell>
@@ -773,7 +773,7 @@ export default function AccountantPortalPurchaseInvoicesPage() {
           {ticketTarget ? (
             <div className="space-y-4">
               <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{t.ticketDialogPurchase}</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">{t.ticketDialogPurchase}</p>
                 <div className="mt-2 space-y-1.5 text-sm text-slate-700">
                   <p className="text-base font-semibold text-slate-950">{ticketTarget.supplier?.fullName || ticketTarget.supplierRef || '-'}</p>
                   <p>{t.referenceLabel}: {ticketTarget.supplierRef || '-'}</p>

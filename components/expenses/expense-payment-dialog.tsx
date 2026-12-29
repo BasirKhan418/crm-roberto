@@ -604,8 +604,8 @@ export function ExpensePaymentDialog({
               disabled={saving || !expenseId || remainingCents <= 0}
               className={`h-auto w-full whitespace-normal px-3 py-2 text-center sm:h-8 sm:w-auto sm:whitespace-nowrap ${
                 isSettleMode
-                  ? 'bg-orange-500 text-white hover:bg-orange-600 hover:text-white'
-                  : 'bg-emerald-600 text-white hover:bg-emerald-700 hover:text-white'
+                  ? 'bg-orange-700 text-white hover:bg-orange-800 hover:text-white'
+                  : 'bg-emerald-700 text-white hover:bg-emerald-800 hover:text-white'
               }`}
             >
               {saving ? <Loader2Icon className="size-4 animate-spin" /> : null}
@@ -648,8 +648,8 @@ export function ExpensePaymentDialog({
                   type="button"
                   className={`h-auto w-full whitespace-normal px-3 py-2 text-center sm:h-8 sm:w-auto sm:whitespace-nowrap ${
                     isSettleMode
-                      ? 'bg-orange-500 text-white hover:bg-orange-600 hover:text-white'
-                      : 'bg-emerald-600 text-white hover:bg-emerald-700 hover:text-white'
+                      ? 'bg-orange-700 text-white hover:bg-orange-800 hover:text-white'
+                      : 'bg-emerald-700 text-white hover:bg-emerald-800 hover:text-white'
                   }`}
                   disabled={saving || isBlocked}
                   onClick={() => {

@@ -128,7 +128,7 @@ function FieldRow({
         <p className="mt-0.5 font-mono text-xs text-muted-foreground">{definition.key}</p>
         <div className="mt-1.5 flex flex-wrap gap-1" aria-label={t('settings')}>
           {FLAG_KEYS.filter((flag) => definition[flag]).map((flag) => (
-            <span key={flag} className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-foreground/80">
+            <span key={flag} className="rounded-full bg-muted px-2 py-0.5 text-xs text-foreground/80">
               {t(`flags.${flag}`)}
             </span>
           ))}

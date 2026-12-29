@@ -8,20 +8,30 @@ import { toast } from 'sonner';
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
 import { useLocale } from '@/components/providers/locale-provider';
 import ClientPicker from '@/components/quotes/ClientPicker';
+import { ProjectSelect } from '@/components/projects/ProjectSelect';
+import { QuotePaymentFields } from '@/components/quotes/QuoteTermsFields';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useClients } from '@/hooks/useClients';
-import { openProjects, useProjects } from '@/hooks/useProjects';
+import { Textarea } from '@/components/ui/textarea';
+import { useMatchingClient, useRefreshClientOptions } from '@/hooks/useMatchingClient';
+import { useRecord } from '@/hooks/useRecordOptions';
 import { apiMessageText } from '@/hooks/business-query';
+import { matchingClient } from '@/lib/contacts/record-options';
 import { translate } from '@/lib/i18n/messages';
-import { clientPayloadFromName, sameClientName } from '@/lib/tenders/document-info';
+import { termsErrors, termsFromQuote, termsPayload, type QuoteTermsPayload, type QuoteTermsState } from '@/lib/quotes/terms';
+import { clientPayloadFromName } from '@/lib/tenders/document-info';
 
 /** Luxembourg standard VAT rate, used when the company has no default (M04/F2). */
 export const FALLBACK_VAT_RATE = 17;
 
 /** Client report 17 Dec 2026 B3/B4: billToClientId carries the syndic the document names (empty = the client). */
-export type ValidateValues = { clientId: string; billToClientId: string; date: string; defaultVatRate: number; title: string; projectId: string };
+export type ValidateValues = { clientId: string; billToClientId: string; date: string; defaultVatRate: number; title: string; projectId: string } & Pick<QuoteTermsPayload, 'paymentSchedule' | 'retentionPercent' | 'retentionMonths'> & {
+  /** undefined = left as proposed (the server takes the document's, else the company's). */
+  paymentTerms?: string | null;
+  /** An accepted offer turned into a draft, to complete before it is accepted. */
+  asDraft?: boolean;
+};
 
 function todayIso(): string {
   const now = new Date();
@@ -35,12 +45,16 @@ function todayIso(): string {
  * d'ouvrage other than the chosen client, a warning offers to use the matching client or to create it.
  * Client report 17 Dec 2026 B3/B4: the owner (maître d'ouvrage) and the syndic are shown apart; the syndic is
  * proposed as "Facturer à" (matching client preselected, or created in one click).
+ * Client report 28 Dec 2026: payment terms, schedule and retention are set here, before the quote exists; an accepted
+ * offer (`accepted`) says that the quote will be accepted and locked, and can also give a draft.
  */
 export function ValidateDialog({
   open,
   onOpenChange,
   initial,
   defaultVatRate,
+  accepted = false,
+  terms,
   canViewProjects,
   busy,
   errors,
@@ -50,6 +64,9 @@ export function ValidateDialog({
   onOpenChange: (open: boolean) => void;
   initial: { clientId: string | null; projectId: string | null; title: string; documentClientName?: string | null; documentSyndicName?: string | null; /** Who sent the tender: proposed as « Facturer à » (client report 24 Dec 2026 P2-03). */ senderClientId?: string | null; senderName?: string | null; senderEmail?: string | null; senderPhone?: string | null };
   defaultVatRate: number;
+  accepted?: boolean;
+  /** Read in the document (else the company's payment terms). */
+  terms?: { paymentTerms: string | null; paymentSchedule: Array<{ label?: string | null; percent: number }> };
   canViewProjects: boolean;
   busy: boolean;
   errors: Record<string, string>;
@@ -57,22 +74,19 @@ export function ValidateDialog({
 }) {
   const { locale } = useLocale();
   const t = (key: string) => translate(locale, `tenders.review.ui.${key}`);
-  const { projects: allProjects } = useProjects({ limit: 100 }, open && canViewProjects);
-  const projects = openProjects(allProjects, initial.projectId);
-  const { clients, refetch: refetchClients } = useClients();
+  const refreshClientOptions = useRefreshClientOptions();
   const [pickerRefresh, setPickerRefresh] = useState(0);
   const [creatingClient, setCreatingClient] = useState(false);
-  const sender = {
-    name: initial.senderName?.trim() || initial.senderEmail?.trim() || null,
-    match: clients.find((client) => client._id === initial.senderClientId || (initial.senderEmail && client.email?.toLowerCase() === initial.senderEmail.toLowerCase()) || (initial.senderName && sameClientName(client.fullName, initial.senderName))) ?? null,
-  };
+  const senderMatch = useMatchingClient({ id: initial.senderClientId, email: initial.senderEmail, name: initial.senderName });
+  const sender = { name: initial.senderName?.trim() || initial.senderEmail?.trim() || null, match: senderMatch };
   const [clientChoice, setClientId] = useState<string | null>(initial.clientId);
   // Nobody named as client: the one who sent the tender is the client of the offer.
   const clientId = clientChoice ?? initial.senderClientId ?? sender.match?._id ?? '';
   // The syndic the document names is billed; else the sender of the tender.
   const documentSyndic = initial.documentSyndicName?.trim() || null;
   const syndicName = documentSyndic ?? sender.name;
-  const syndicMatch = documentSyndic ? (clients.find((client) => sameClientName(client.fullName, documentSyndic)) ?? null) : sender.match;
+  const namedSyndic = useMatchingClient({ name: documentSyndic });
+  const syndicMatch = documentSyndic ? namedSyndic : sender.match;
   const [billToChoice, setBillToChoice] = useState<string | null>(null);
   // The syndic's client is proposed once the client list has loaded, until the user picks another one.
   const billToClientId = billToChoice ?? syndicMatch?._id ?? '';
@@ -81,23 +95,46 @@ export function ValidateDialog({
   const [title, setTitle] = useState(initial.title);
   const [projectId, setProjectId] = useState(initial.projectId ?? '');
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
+  const [paymentTerms, setPaymentTerms] = useState<string | null>(null);
+  const [payment, setPayment] = useState<QuoteTermsState>(() => termsFromQuote({ paymentSchedule: terms?.paymentSchedule ?? [] }));
+  const [paymentErrors, setPaymentErrors] = useState<Record<string, string>>({});
   const shown = { ...errors, ...localErrors };
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    create(false);
+  }
+
+  function create(asDraft: boolean) {
     const rate = Number(vat.replace(',', '.'));
     const next: Record<string, string> = {};
     if (!clientId) next.clientId = t('clientRequired');
     if (!Number.isFinite(rate) || rate < 0 || rate > 100 || vat.trim() === '') next.defaultVatRate = translate(locale, 'tenders.validation.vatInvalid');
     setLocalErrors(next);
-    if (Object.keys(next).length > 0) return;
-    onSubmit({ clientId, billToClientId: billToClientId && billToClientId !== clientId ? billToClientId : '', date, defaultVatRate: rate, title: title.trim(), projectId });
+    const wrongTerms = termsErrors(payment);
+    setPaymentErrors(wrongTerms);
+    if (Object.keys(next).length > 0 || Object.keys(wrongTerms).length > 0) return;
+    const { paymentSchedule, retentionPercent, retentionMonths } = termsPayload(payment);
+    onSubmit({
+      clientId,
+      billToClientId: billToClientId && billToClientId !== clientId ? billToClientId : '',
+      date,
+      defaultVatRate: rate,
+      title: title.trim(),
+      projectId,
+      paymentTerms: paymentTerms === null ? undefined : paymentTerms.trim() || null,
+      paymentSchedule,
+      retentionPercent,
+      retentionMonths,
+      ...(accepted ? { asDraft } : {}),
+    });
   }
 
   const documentName = initial.documentClientName?.trim() || null;
-  const chosen = clients.find((client) => client._id === clientId) ?? null;
-  const match = documentName ? (clients.find((client) => sameClientName(client.fullName, documentName)) ?? null) : null;
-  const mismatch = documentName !== null && !(chosen && sameClientName(chosen.fullName, documentName));
+  const chosen = useRecord('client', clientId);
+  const match = useMatchingClient({ name: documentName });
+  // While the chosen client is being read there is nothing to compare yet.
+  const mismatch = documentName !== null && !(clientId && !chosen) && !(chosen && matchingClient([chosen], { name: documentName }));
 
   async function createDocumentClient(name: string | null = documentName, select: (id: string) => void = setClientId, contact: { email?: string | null; phone?: string | null } = {}) {
     if (!name) return;
@@ -115,7 +152,7 @@ export function ValidateDialog({
       }
       select(body.data._id);
       setPickerRefresh((value) => value + 1);
-      await refetchClients();
+      await refreshClientOptions();
       toast.success(translate(locale, 'tenderInfo.clientCreated', { name }));
     } catch {
       toast.error(translate(locale, 'tenderInfo.createFailed'));
@@ -132,7 +169,7 @@ export function ValidateDialog({
     ) : null;
 
   return (
-    <ResponsivePanel open={open} onOpenChange={(next) => (busy ? undefined : onOpenChange(next))} title={t('validateTitle')} description={t('validateDescription')} testId="review-validate-panel"
+    <ResponsivePanel open={open} onOpenChange={(next) => (busy ? undefined : onOpenChange(next))} title={t('validateTitle')} description={t(accepted ? 'validateDescriptionAccepted' : 'validateDescription')} testId="review-validate-panel"
       // Client already known (tender import): focusing its picker would open the list over it and hide the name.
       initialFocusSelector={clientId ? '[data-testid="review-validate-submit"]' : undefined}
     >
@@ -150,7 +187,7 @@ export function ValidateDialog({
               <div className="flex flex-wrap gap-2">
                 {match ? (
                   <Button type="button" size="sm" variant="outline" className="h-auto max-w-full whitespace-normal py-1.5 text-left" onClick={() => setClientId(match._id)} data-testid="review-validate-use-client">
-                    {translate(locale, 'tenderInfo.useExisting', { name: match.fullName })}
+                    {translate(locale, 'tenderInfo.useExisting', { name: match.name })}
                   </Button>
                 ) : (
                   <Button type="button" size="sm" variant="outline" className="h-auto max-w-full whitespace-normal py-1.5 text-left" disabled={creatingClient} onClick={() => void createDocumentClient()} data-testid="review-validate-create-client">
@@ -210,28 +247,45 @@ export function ValidateDialog({
         {canViewProjects ? (
           <div className="space-y-1.5">
             <Label htmlFor="review-validate-project">{t('project')}</Label>
-            <select
-              id="review-validate-project"
-              className="h-11 w-full rounded-md border bg-background px-2 text-sm sm:h-9"
-              value={projectId}
-              onChange={(event) => setProjectId(event.target.value)}
-              data-testid="review-validate-project"
-            >
-              <option value="">{t('noProject')}</option>
-              {projects.map((project) => (
-                <option key={project._id} value={project._id}>
-                  {project.number} · {project.name}
-                </option>
-              ))}
-            </select>
+            <ProjectSelect id="review-validate-project" value={projectId} onChange={(value) => setProjectId(value)} noneLabel={t('noProject')} testId="review-validate-project" />
             {error('projectId')}
           </div>
         ) : null}
+        <section className="space-y-4 rounded-lg border p-3" aria-labelledby="review-validate-terms" data-testid="review-validate-terms">
+          <div>
+            <h3 id="review-validate-terms" className="text-sm font-semibold">
+              {t('termsSection')}
+            </h3>
+            <p className="text-xs text-muted-foreground">{t('termsHint')}</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="review-validate-payment-terms">{t('paymentTerms')}</Label>
+            <Textarea
+              id="review-validate-payment-terms"
+              rows={2}
+              maxLength={500}
+              placeholder={t('paymentTermsPlaceholder')}
+              value={paymentTerms ?? terms?.paymentTerms ?? ''}
+              onChange={(event) => setPaymentTerms(event.target.value)}
+              data-testid="review-validate-payment-terms"
+            />
+            {error('paymentTerms')}
+          </div>
+          <QuotePaymentFields value={payment} onChange={setPayment} errors={paymentErrors} locale={locale} retention />
+          {error('paymentSchedule')}
+          {error('retentionPercent')}
+          {error('retentionMonths')}
+        </section>
         {error('general')}
-        <div className="flex justify-end border-t pt-4">
+        <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:justify-end">
+          {accepted ? (
+            <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" disabled={busy} onClick={() => create(true)} data-testid="review-validate-draft">
+              {t('validateSubmitDraft')}
+            </Button>
+          ) : null}
           <Button type="submit" className="min-h-11 sm:min-h-9" disabled={busy} data-testid="review-validate-submit">
             {busy ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
-            {t('validateSubmit')}
+            {t(accepted ? 'validateSubmitAccepted' : 'validateSubmit')}
           </Button>
         </div>
       </form>

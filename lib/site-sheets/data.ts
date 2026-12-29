@@ -194,7 +194,7 @@ export function siteSheetPdfData(source: SiteSheetSource, company: { name: strin
     lines: {
       title: t("lines"),
       headers: { number: t("number"), description: t("description"), unit: t("unit"), quantity: t("quantity") },
-      rows: source.lines.map((line) => ({ number: line.number ?? "", description: line.description, instructions: line.instructions, unit: line.unit ?? "", quantity: typeof line.quantity === "number" ? formatQuantity(locale, line.quantity) : "", section: line.section })),
+      rows: source.lines.map((line) => ({ number: line.number ?? "", description: line.description, instructions: line.instructions, unit: unitText(line.unit), quantity: typeof line.quantity === "number" ? formatQuantity(locale, line.quantity) : "", section: line.section })),
       empty: t("noLines"),
     },
     equipment: { title: t("equipment"), rows: source.equipment, empty: t("noEquipment") },

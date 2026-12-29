@@ -119,7 +119,7 @@ export function AccountantPortalSidebar({ featureFlags, userName, userEmail, ...
                 />
                 <div className="space-y-1">
                   <p className="text-xs font-semibold uppercase tracking-[0.24em] text-sidebar-foreground/70">{t.workspace}</p>
-                  <p className="text-[11px] text-muted-foreground">{t.tagline}</p>
+                  <p className="text-xs text-muted-foreground">{t.tagline}</p>
                 </div>
               </div>
             </SidebarMenuButton>
@@ -203,7 +203,7 @@ export function AccountantPortalSidebar({ featureFlags, userName, userEmail, ...
             <SidebarGroupLabel className="px-3 pb-1">{t.session}</SidebarGroupLabel>
             <div className="mx-2 rounded-2xl border border-sidebar-border/60 bg-sidebar-accent/40 px-3 py-3">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-300">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
                   <ShieldCheck className="size-5" />
                 </div>
                 <div className="min-w-0 flex-1">

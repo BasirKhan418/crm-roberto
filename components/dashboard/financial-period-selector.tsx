@@ -101,7 +101,7 @@ export function FinancialPeriodSelector({ value, onChange }: FinancialPeriodSele
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-3">
       <div className="space-y-1">
-        <Label htmlFor={ids.kind} className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">{t.period}</Label>
+        <Label htmlFor={ids.kind} className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">{t.period}</Label>
         <Select
           value={value.kind}
           onValueChange={(nextValue) => onChange(buildPeriodDefaults(nextValue as FinancialPeriodKind))}
@@ -121,7 +121,7 @@ export function FinancialPeriodSelector({ value, onChange }: FinancialPeriodSele
       {value.kind === 'month' ? (
         <>
           <div className="space-y-1">
-            <Label htmlFor={ids.month} className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">{t.month}</Label>
+            <Label htmlFor={ids.month} className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">{t.month}</Label>
             <Select
               value={String(value.month ?? getDefaultFinancialPeriodSelection().month ?? 1)}
               onValueChange={(nextValue) => onChange({ ...value, month: Number(nextValue) })}
@@ -139,7 +139,7 @@ export function FinancialPeriodSelector({ value, onChange }: FinancialPeriodSele
             </Select>
           </div>
           <div className="space-y-1">
-            <Label htmlFor={ids.year} className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">{t.yearLabel}</Label>
+            <Label htmlFor={ids.year} className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">{t.yearLabel}</Label>
             <NumberInput
               id={ids.year}
               min={2000}
@@ -154,7 +154,7 @@ export function FinancialPeriodSelector({ value, onChange }: FinancialPeriodSele
       {value.kind === 'quarter' ? (
         <>
           <div className="space-y-1">
-            <Label htmlFor={ids.quarter} className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">{t.quarterLabel}</Label>
+            <Label htmlFor={ids.quarter} className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">{t.quarterLabel}</Label>
             <Select
               value={String(value.quarter ?? 1)}
               onValueChange={(nextValue) => onChange({ ...value, quarter: Number(nextValue) })}
@@ -171,7 +171,7 @@ export function FinancialPeriodSelector({ value, onChange }: FinancialPeriodSele
             </Select>
           </div>
           <div className="space-y-1">
-            <Label htmlFor={ids.year} className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">{t.yearLabel}</Label>
+            <Label htmlFor={ids.year} className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">{t.yearLabel}</Label>
             <NumberInput
               id={ids.year}
               min={2000}
@@ -185,7 +185,7 @@ export function FinancialPeriodSelector({ value, onChange }: FinancialPeriodSele
 
       {value.kind === 'year' ? (
         <div className="space-y-1">
-          <Label htmlFor={ids.year} className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">{t.yearLabel}</Label>
+          <Label htmlFor={ids.year} className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">{t.yearLabel}</Label>
           <NumberInput
             id={ids.year}
             min={2000}
@@ -199,7 +199,7 @@ export function FinancialPeriodSelector({ value, onChange }: FinancialPeriodSele
       {value.kind === 'custom' ? (
         <>
           <div className="space-y-1">
-            <Label htmlFor={ids.start} className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">{t.startDate}</Label>
+            <Label htmlFor={ids.start} className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">{t.startDate}</Label>
             <Input
               id={ids.start}
               type="date"
@@ -208,7 +208,7 @@ export function FinancialPeriodSelector({ value, onChange }: FinancialPeriodSele
             />
           </div>
           <div className="space-y-1">
-            <Label htmlFor={ids.end} className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">{t.endDate}</Label>
+            <Label htmlFor={ids.end} className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">{t.endDate}</Label>
             <Input
               id={ids.end}
               type="date"

@@ -270,7 +270,7 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, lin
   function renderDeclineQuestion(quote: QuoteListItem) {
     if (!isNeedsReview(quote)) return null;
     return (
-      <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400" data-testid={`quote-decline-question-${quote._id}`}>
+      <span className="text-xs font-medium text-amber-700 dark:text-amber-400" data-testid={`quote-decline-question-${quote._id}`}>
         {labels.declineHandled ?? (locale === 'fr' ? 'Refus traité ?' : 'Decline handled?')}
       </span>
     );
@@ -446,7 +446,7 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, lin
                       </Link>
                     ) : null}
                     {quote.vehicleSnapshot?.plate ? (
-                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      <p className="mt-0.5 text-xs text-muted-foreground">
                         <span className="font-mono">{quote.vehicleSnapshot.plate}</span>
                         {vehicleLabel(quote.vehicleSnapshot) ? ` · ${vehicleLabel(quote.vehicleSnapshot)}` : ''}
                       </p>
@@ -454,7 +454,7 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, lin
                     {isVisible('subject') && quote.subject ? (
                       <p className="mt-0.5 line-clamp-2 text-[12px] text-foreground/80">{quote.subject}</p>
                     ) : null}
-                    {isVisible('date') ? <p className="mt-1 text-[11px] text-muted-foreground">{formatDate(quote.date)}</p> : null}
+                    {isVisible('date') ? <p className="mt-1 text-xs text-muted-foreground">{formatDate(quote.date)}</p> : null}
                     <div className="mt-1"><CustomFieldCardValues columns={cfColumns} row={quote} /><WorkflowStepCardBadge workflow={wfColumn} row={quote} /></div>
                   </div>
                   <div className="flex flex-col items-end gap-1.5 shrink-0">
@@ -487,13 +487,13 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, lin
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               {isVisible('quoteNumber') ? (
-                <TableHead className="h-11 pl-5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                <TableHead className="h-11 pl-5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
                   {onToggleNumberSort ? (
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
-                      className="h-7 px-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground"
+                      className="h-7 px-1 text-xs font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground"
                       onClick={onToggleNumberSort}
                     >
                       {labels.quoteNumber}
@@ -504,15 +504,15 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, lin
                   )}
                 </TableHead>
               ) : null}
-              {isVisible('client') ? <TableHead className="h-11 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.client}</TableHead> : null}
-              {isVisible('subject') ? <TableHead className="h-11 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.subject}</TableHead> : null}
-              {isVisible('date') ? <TableHead className="h-11 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.date}</TableHead> : null}
-              {isVisible('totalIncludingTax') ? <TableHead className="h-11 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.totalIncludingTax}</TableHead> : null}
-              {isVisible('status') ? <TableHead className="h-11 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.status}</TableHead> : null}
-              {isVisible('invoiceLink') ? <TableHead className="h-11 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.invoiceLink}</TableHead> : null}
+              {isVisible('client') ? <TableHead className="h-11 text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.client}</TableHead> : null}
+              {isVisible('subject') ? <TableHead className="h-11 text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.subject}</TableHead> : null}
+              {isVisible('date') ? <TableHead className="h-11 text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.date}</TableHead> : null}
+              {isVisible('totalIncludingTax') ? <TableHead className="h-11 text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.totalIncludingTax}</TableHead> : null}
+              {isVisible('status') ? <TableHead className="h-11 text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.status}</TableHead> : null}
+              {isVisible('invoiceLink') ? <TableHead className="h-11 text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.invoiceLink}</TableHead> : null}
               <CustomFieldHeads columns={cfColumns} />
                     <WorkflowStepHead workflow={wfColumn} />
-              <TableHead className="h-11 pr-4 text-right text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.actions}</TableHead>
+              <TableHead className="h-11 pr-4 text-right text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.actions}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -582,7 +582,7 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, lin
                         {quote.subject ? (
                           <span className="line-clamp-2 text-sm text-foreground/85" title={quote.subject}>{quote.subject}</span>
                         ) : (
-                          <span className="text-xs text-muted-foreground/60">—</span>
+                          <span className="text-xs text-muted-foreground">—</span>
                         )}
                       </TableCell>
                     ) : null}

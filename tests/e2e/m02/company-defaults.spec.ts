@@ -55,8 +55,7 @@ test.describe("company defaults", () => {
       // New quote: VAT of a new line, payment terms prefilled.
       await page.goto("/quotes/new");
       await expect(page.locator("#quote-payment-terms")).toHaveValue("Payment within 45 days");
-      await page.getByRole("button", { name: "Add a line" }).click();
-      await page.getByRole("button", { name: "Add custom line" }).click();
+      await page.getByTestId("line-add-custom").click();
       await expect(page.getByTestId("quote-line-vat").first()).toHaveValue("8");
 
       // New invoice: due date = today + 45 days.

@@ -299,15 +299,16 @@ describe("tender → quote (Client report 18 Dec 2026 B3/B4)", () => {
       expect(mentions[0].unit ?? null).toBeNull();
       expect(items.filter((line) => !(line.unitPriceExcludingTax > 0) && !line.mention)).toEqual([]);
 
-      // What the quote view, the PDF and the sign page print: 3,00 % on each priced line, Σ discounts 6 870,12 €.
+      // What the quote view, the PDF and the sign page print: the overall discount in the totals only (client report
+      // 27 Dec 2026, BUG-03; it used to be on each priced line).
       const record = (await getQuoteById(A.scope, String(quote._id)))!;
       expect(unpricedItemCount(record)).toBe(0);
       const printed = computeQuotePdfLines(record);
       const pricedLines = printed.lineItems.filter((line) => line.kind === "item" && line.totalExcludingTaxBeforeDiscount !== 0);
       expect(pricedLines).toHaveLength(25);
-      expect(pricedLines.every((line) => line.discountPercentage === 3)).toBe(true);
-      expect(printed.lineItems.reduce((sum, line) => sum + line.discountAmountExcludingTax, 0)).toBe(COMPLEX_EXPECTED.quote.globalDiscount);
-      expect(printed.lineItems.filter((line) => line.kind === "item").reduce((sum, line) => sum + line.totalExcludingTax, 0)).toBe(COMPLEX_EXPECTED.quote.totalExcludingTax);
+      expect(pricedLines.every((line) => line.discountPercentage === 0)).toBe(true);
+      expect(printed.lineItems.reduce((sum, line) => sum + line.discountAmountExcludingTax, 0)).toBe(0);
+      expect(printed.lineItems.filter((line) => line.kind === "item").reduce((sum, line) => sum + line.totalExcludingTax, 0)).toBe(COMPLEX_EXPECTED.importedCents);
       expect(printed.lineItems.filter((line) => "mention" in line).map((line) => [line.number, (line as { mention?: string }).mention])).toEqual([
         [COMPLEX_EXPECTED.memo, "pm"],
         [COMPLEX_EXPECTED.included, "included"],

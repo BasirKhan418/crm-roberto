@@ -1,6 +1,6 @@
 'use client';
 
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
 
 import CrmShell from '@/components/crm-shell';
@@ -17,6 +17,7 @@ import { canAccessCrmPath, getDefaultCrmLandingPath, hasModuleActionAccess } fro
 export default function PurchaseOrderPage() {
   const router = useRouter();
   const params = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
   const { locale } = useLocale();
   const { user, loading: authLoading } = useAuthMe();
   const canAccess = canAccessCrmPath('/purchase-orders', user?.role, user?.modulePermissions, user?.featureFlags);
@@ -42,6 +43,7 @@ export default function PurchaseOrderPage() {
         access={purchaseOrdersUiAccess(user)}
         userId={user.id}
         role={user.role ?? null}
+        finalise={searchParams?.get('finalise') === '1'}
         canViewMedia={showsConstruction(user) && hasModuleActionAccess({ role: user.role, modulePermissions: user.modulePermissions, moduleKey: 'projectMedia', action: 'view' })}
       />
     </CrmShell>

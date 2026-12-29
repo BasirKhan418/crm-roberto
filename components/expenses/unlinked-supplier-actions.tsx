@@ -10,8 +10,11 @@ import { useState } from 'react';
 import { Link2Icon, Loader2Icon, PlusIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { RecordPicker } from '@/components/contacts/RecordPicker';
 import { Button } from '@/components/ui/button';
 import { createInlineExpenseSupplier, type ExpenseLookupSupplier } from '@/hooks/useExpenseLookups';
+import { recordOptionsKey } from '@/hooks/useRecordOptions';
+import { recordNamed, type RecordOption } from '@/lib/contacts/record-options';
 import { localizeServerMessage } from '@/lib/i18n/client-locale';
 import { cn } from '@/lib/utils';
 
@@ -37,7 +40,6 @@ const COPY = {
     created: 'Fournisseur créé et rattaché à la dépense',
     linked: 'Fournisseur rattaché à la dépense',
     failed: 'Impossible de rattacher le fournisseur',
-    noSuppliers: 'Aucun fournisseur enregistré',
     prompt: (name: string) => `« ${name} » a été lu sur le justificatif mais n'est rattaché à aucun fournisseur.`,
   },
   en: {
@@ -48,7 +50,6 @@ const COPY = {
     created: 'Supplier created and linked to the expense',
     linked: 'Supplier linked to the expense',
     failed: 'Unable to link the supplier',
-    noSuppliers: 'No supplier yet',
     prompt: (name: string) => `"${name}" was read on the receipt but is not linked to a supplier.`,
   },
 } as const;
@@ -71,6 +72,14 @@ export function findSupplierByName(suppliers: readonly ExpenseLookupSupplier[], 
       (supplier) => normalizedSupplierName(supplier.fullName) === wanted || normalizedSupplierName(supplier.companyName) === wanted
     ) ?? null
   );
+}
+
+/** The same search among every supplier of the company. A search that fails stops the creation (no blind duplicate). */
+async function findStoredSupplier(name: string, fallbackMessage: string): Promise<RecordOption | null> {
+  const response = await fetch(recordOptionsKey('expenseSupplier', name), { cache: 'no-store' });
+  const payload = (await response.json().catch(() => null)) as { items?: RecordOption[]; message?: string } | null;
+  if (!response.ok || !payload?.items) throw new Error(localizeServerMessage(payload?.message || fallbackMessage));
+  return recordNamed(payload.items, name);
 }
 
 async function linkSupplierToExpense(expenseId: string, supplierId: string, fallbackMessage: string) {
@@ -98,13 +107,15 @@ export function UnlinkedSupplierActions({
   const t = COPY[locale];
   const [busy, setBusy] = useState<'create' | 'link' | null>(null);
   const [picking, setPicking] = useState(false);
+  const [linkingId, setLinkingId] = useState('');
 
   async function handleCreate() {
     if (busy) return;
     setBusy('create');
     try {
       // A supplier with the same name (e.g. created by an earlier click whose link failed) is reused, never duplicated.
-      const existing = findSupplierByName(suppliers, supplierName);
+      // `suppliers` holds the first ones only: the name is also looked up among all of them.
+      const existing = findSupplierByName(suppliers, supplierName) ?? (await findStoredSupplier(supplierName, t.failed));
       const supplierId = existing ? existing._id : (await createInlineExpenseSupplier({ fullName: supplierName }))._id;
       if (!existing) await onSupplierCreated?.();
       await linkSupplierToExpense(expenseId, supplierId, t.failed);
@@ -126,6 +137,7 @@ export function UnlinkedSupplierActions({
       setPicking(false);
       await onLinked();
     } catch (error) {
+      setLinkingId('');
       toast.error(error instanceof Error ? error.message : t.failed);
     } finally {
       setBusy(null);
@@ -140,20 +152,20 @@ export function UnlinkedSupplierActions({
       </Button>
       {picking ? (
         <>
-          <select
-            aria-label={t.pick}
-            className="h-8 max-w-56 rounded-md border border-input bg-background px-2 text-sm"
-            defaultValue=""
-            disabled={disabled || Boolean(busy) || suppliers.length === 0}
-            onChange={(event) => void handleLink(event.target.value)}
-          >
-            <option value="">{suppliers.length ? t.pick : t.noSuppliers}</option>
-            {suppliers.map((supplier) => (
-              <option key={supplier._id} value={supplier._id}>
-                {supplier.fullName || supplier.companyName}
-              </option>
-            ))}
-          </select>
+          <RecordPicker
+            source="expenseSupplier"
+            id={`link-supplier-${expenseId}`}
+            testId="expense-link-supplier"
+            className="w-full sm:w-64"
+            ariaLabel={t.pick}
+            value={linkingId}
+            onChange={(value) => {
+              setLinkingId(value);
+              void handleLink(value);
+            }}
+            noneLabel={t.pick}
+            disabled={disabled || Boolean(busy)}
+          />
           {busy === 'link' ? <Loader2Icon className="size-3.5 animate-spin text-muted-foreground" /> : null}
           <Button type="button" size="sm" variant="ghost" className="h-8" disabled={Boolean(busy)} onClick={() => setPicking(false)}>
             {t.cancel}

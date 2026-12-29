@@ -61,7 +61,7 @@ export function ThreadList({ threads, activeId, locale, onSelect }: { threads: T
                           key={person.id}
                           title={person.name}
                           className={cn(
-                            'flex size-5 items-center justify-center rounded-full border border-background text-[10px] font-semibold',
+                            'flex size-6 items-center justify-center rounded-full border border-background text-xs font-semibold',
                             person.external ? 'bg-amber-100 text-amber-900' : 'bg-sky-100 text-sky-900'
                           )}
                         >
@@ -69,7 +69,7 @@ export function ThreadList({ threads, activeId, locale, onSelect }: { threads: T
                         </span>
                       ))}
                       {people.length > MAX_AVATARS ? (
-                        <span className="flex size-5 items-center justify-center rounded-full border border-background bg-muted text-[10px] font-semibold text-foreground">+{people.length - MAX_AVATARS}</span>
+                        <span className="flex size-6 items-center justify-center rounded-full border border-background bg-muted text-xs font-semibold text-foreground">+{people.length - MAX_AVATARS}</span>
                       ) : null}
                     </span>
                   ) : null}

@@ -6,6 +6,7 @@ import { Columns3Icon, FilterIcon, ListIcon, Loader2Icon, PlusIcon, RotateCcwIco
 import { toast } from 'sonner';
 
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
+import { ProjectSelect } from '@/components/projects/ProjectSelect';
 import { useLocale } from '@/components/providers/locale-provider';
 import { TaskBoard } from '@/components/tasks/TaskBoard';
 import { TaskList } from '@/components/tasks/TaskList';
@@ -19,15 +20,17 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { useProjects } from '@/hooks/useProjects';
+import { useRecord } from '@/hooks/useRecordOptions';
 import { useTerm } from '@/hooks/useTerm';
 import { useTaskAssignees, useTasks, type TaskListItem } from '@/hooks/useTasks';
-import { isProjectLockedFor } from '@/lib/projects/status';
+import { isProjectLockedFor, PROJECT_STATUSES } from '@/lib/projects/status';
 import { translate } from '@/lib/i18n/messages';
 import { OPEN_TASK_STATUSES, TASK_PRIORITIES, TASK_STATUSES, type TaskPriority, type TaskStatus } from '@/lib/tasks/constants';
 import { cn } from '@/lib/utils';
 
 const LIST_LIMIT = 100;
 const selectClass = 'h-11 w-full min-w-0 rounded-md border bg-background px-2 text-sm';
+const OPEN_PROJECT_STATUSES = PROJECT_STATUSES.filter((status) => !isProjectLockedFor(status));
 type Filters = { statuses: TaskStatus[]; priorities: TaskPriority[]; projectId: string; dueAfter: string; dueBefore: string };
 const DEFAULT_FILTERS: Filters = { statuses: [...OPEN_TASK_STATUSES], priorities: [], projectId: '', dueAfter: '', dueBefore: '' };
 
@@ -103,16 +106,17 @@ export function TaskWorkspace({
   const [quickDueDate, setQuickDueDate] = useState('');
   // Tasks ticked done here: kept on screen (struck through) even when the status filter hides done tasks.
   const [kept, setKept] = useState<Record<string, TaskListItem>>({});
-  const { projects, isLoading: projectsLoading } = useProjects({ limit: 100, sortBy: 'name', sortOrder: 'asc' }, canViewProjects && !projectId);
+  // The project filtered on (its name and status), and whether there is any project a task can be put on.
+  const filterProject = useRecord('project', projectId ? null : filters.projectId, canViewProjects);
+  const { projects: anyOpenProject, isLoading: projectsLoading } = useProjects({ limit: 1, status: OPEN_PROJECT_STATUSES }, canViewProjects && !projectId);
   const assignees = useTaskAssignees(canCreate && canAssignOthers);
   // Client list 23 Dec 2026 §3: « Nouvel ordre de travail » in the company's own words.
   const { termLabel } = useTerm();
   const newLabel = termLabel(t('newTask'), 'task');
   const openCreate = () => setCreateOpen(true);
   // Nothing can be added to a cancelled or closed project (server rule).
-  const openProjects = projects.filter((project) => !isProjectLockedFor(project.status));
   const needsProject = !projectId && canViewProjects;
-  const quickProject = quickProjectId || (needsProject && openProjects.some((project) => project._id === filters.projectId) ? filters.projectId : '');
+  const quickProject = quickProjectId || (needsProject && filterProject && !isProjectLockedFor(filterProject.status) ? filterProject._id : '');
 
   const params = useMemo(() => {
     const out: Record<string, string | string[]> = { limit: String(LIST_LIMIT), sortBy: 'dueDate', sortOrder: 'asc' };
@@ -167,10 +171,7 @@ export function TaskWorkspace({
       ? [
           {
             key: 'project',
-            label: (() => {
-              const project = projects.find((item) => item._id === filters.projectId);
-              return project ? `${project.number} · ${project.name}` : t('project');
-            })(),
+            label: filterProject?.name ?? t('project'),
             remove: () => updateFilters({ ...filters, projectId: '' }),
           },
         ]
@@ -225,14 +226,7 @@ export function TaskWorkspace({
         {!projectId && canViewProjects ? (
           <div className="space-y-1">
             <Label htmlFor={`${testScope}-filter-project`} className="text-xs">{t('project')}</Label>
-            <select id={`${testScope}-filter-project`} className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={filters.projectId} onChange={(event) => updateFilters({ ...filters, projectId: event.target.value })}>
-              <option value="">{t('allProjects')}</option>
-              {projects.map((project) => (
-                <option key={project._id} value={project._id}>
-                  {project.number} · {project.name}
-                </option>
-              ))}
-            </select>
+            <ProjectSelect id={`${testScope}-filter-project`} value={filters.projectId} onChange={(value) => updateFilters({ ...filters, projectId: value })} noneLabel={t('allProjects')} includeClosed testId={`${testScope}-filter-project`} />
           </div>
         ) : null}
         <div className="space-y-1">
@@ -285,7 +279,7 @@ export function TaskWorkspace({
               <Button type="button" variant="outline" size="sm" onClick={() => setFiltersOpen(true)} data-testid={`${testScope}-filters-open`}>
                 <FilterIcon className="size-3.5" aria-hidden />
                 {t('filters')}
-                {activeFilters.length > 0 ? <span className="rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground">{activeFilters.length}</span> : null}
+                {activeFilters.length > 0 ? <span className="rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground">{activeFilters.length}</span> : null}
               </Button>
             ) : null}
           </div>
@@ -347,26 +341,18 @@ export function TaskWorkspace({
           {needsProject ? (
             <div className="space-y-1.5">
               <Label htmlFor={`${testScope}-quick-add-project`}>{t('project')}</Label>
-              <select
+              <ProjectSelect
                 id={`${testScope}-quick-add-project`}
-                data-testid="task-quick-add-project"
-                className={cn(selectClass, !quickProject && 'text-muted-foreground')}
+                testId="task-quick-add-project"
                 value={quickProject}
                 required
-                aria-required="true"
-                onChange={(event) => setQuickProjectId(event.target.value)}
+                onChange={(value) => setQuickProjectId(value)}
+                noneLabel={t('quickAddChooseProject')}
                 disabled={adding}
-              >
-                <option value="">{t('quickAddChooseProject')}</option>
-                {openProjects.map((project) => (
-                  <option key={project._id} value={project._id}>
-                    {project.number} · {project.name}
-                  </option>
-                ))}
-              </select>
+              />
               {!quickProject ? (
                 <p className="text-xs text-muted-foreground" data-testid="task-quick-add-hint">
-                  {!projectsLoading && openProjects.length === 0 ? t('quickAddNoProject') : t('quickAddProjectHint')}
+                  {!projectsLoading && anyOpenProject.length === 0 ? t('quickAddNoProject') : t('quickAddProjectHint')}
                 </p>
               ) : null}
             </div>

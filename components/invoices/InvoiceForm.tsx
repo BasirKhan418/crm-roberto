@@ -8,7 +8,7 @@ import { CustomFieldsSection, extractCustomFieldErrors, type CustomFieldErrors }
 import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import { useRouter } from 'next/navigation';
 
-import { FileTextIcon, NotebookTextIcon, UserRoundIcon } from 'lucide-react';
+import { CheckCircle2Icon, FileTextIcon, Loader2Icon, NotebookTextIcon, SendIcon, UserRoundIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import ClientPicker from '@/components/quotes/ClientPicker';
@@ -17,9 +17,12 @@ import { usesVehicles } from '@/lib/industry/modules';
 import LineItemsBuilder from '@/components/quotes/LineItemsBuilder';
 import type { QuoteLineItem } from '@/components/quotes/LineItemRow';
 import QuoteTotals from '@/components/quotes/QuoteTotals';
+import { ValidateInvoiceDialog } from '@/components/invoices/ValidateInvoiceDialog';
+import { FIELD_ERROR_CLASS, RequiredLegend, RequiredMark } from '@/components/ui/required-mark';
+import { cn } from '@/lib/utils';
 import { useLocale } from '@/components/providers/locale-provider';
 import { useAuthMe } from '@/hooks/useAuthMe';
-import { addDaysIso, useCompanyDefaults, type CompanyDefaultsResponse } from '@/hooks/useCompanyDefaults';
+import { addDaysIso, useCompanyDefaults, useDefaultNotes, type CompanyDefaultsResponse } from '@/hooks/useCompanyDefaults';
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { formatInvoiceDisplayNumber, translate } from '@/lib/i18n/messages';
 import { AbandonFormDialog } from '@/components/navigation/AbandonFormDialog';
@@ -58,9 +61,15 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
       lineItems: 'Products / Services',
       notes: 'Notes',
       notesPlaceholder: 'Add payment or legal notes...',
-      createInvoice: 'Create invoice',
-      creating: 'Creating...',
-      createSuccess: 'Invoice created successfully',
+      notesFromQuoteHint: 'Empty: the notes of the quote or, without any, the default notes of the company.',
+      saveDraft: 'Save as draft',
+      validateInvoice: 'Validate invoice',
+      validateAndSend: 'Validate and send',
+      actionsHint: 'A draft stays editable and has no number. Validating gives the final number and locks the invoice.',
+      creating: 'Saving...',
+      createSuccess: 'Invoice saved as draft',
+      validated: (number: string) => `Invoice validated: ${number}`,
+      validateFailed: 'The invoice is saved as a draft, but it could not be validated.',
       createFailed: 'Failed to create invoice',
       clientRequired: 'Client is required',
       dateRequired: 'Date is required',
@@ -91,9 +100,15 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
       lineItems: 'Produits / Services',
       notes: 'Notes',
       notesPlaceholder: 'Ajoutez des notes de paiement ou l\u00e9gales...',
-      createInvoice: 'Cr\u00e9er la facture',
-      creating: 'Cr\u00e9ation...',
-      createSuccess: 'Facture cr\u00e9\u00e9e avec succ\u00e8s',
+      notesFromQuoteHint: 'Vide : les notes du devis ou, à défaut, les notes par défaut de l’entreprise.',
+      saveDraft: 'Enregistrer en brouillon',
+      validateInvoice: 'Valider la facture',
+      validateAndSend: 'Valider et envoyer',
+      actionsHint: 'Un brouillon reste modifiable et n’a pas de numéro. La validation attribue le numéro définitif et verrouille la facture.',
+      creating: 'Enregistrement...',
+      createSuccess: 'Facture enregistrée en brouillon',
+      validated: (number: string) => `Facture validée : ${number}`,
+      validateFailed: 'La facture est enregistrée en brouillon, mais elle n’a pas pu être validée.',
       createFailed: 'Impossible de cr\u00e9er la facture',
       clientRequired: 'Le client est requis',
       dateRequired: 'La date est requise',
@@ -144,6 +159,17 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
   }
 
   const convertFromQuote = Boolean(defaultQuoteId);
+  // Client report 27 Dec 2026: the company's default notes, editable here. An invoice made from a quote keeps the
+  // quote's notes (the server falls back to the default when the quote has none).
+  const defaultNotes = useDefaultNotes('invoice', !convertFromQuote);
+  const [appliedNotes, setAppliedNotes] = useState('');
+  if (defaultNotes && !appliedNotes) {
+    setAppliedNotes(defaultNotes);
+    if (!notes.trim()) setNotes(defaultNotes);
+  }
+  // « Valider la facture » / « Valider et envoyer »: allowed to whoever may issue (edit) and send (manage) an invoice.
+  const can = (action: 'edit' | 'manage') => hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'invoices', action });
+  const [validateIntent, setValidateIntent] = useState<'validate' | 'send' | null>(null);
   // Client report 17 Dec 2026 (I8): warn as soon as a client without an address is picked.
   const [selectedClientAddressMissing, setSelectedClientAddressMissing] = useState(false);
   const handleClientSelected = useCallback((client: ClientOption | null) => {
@@ -228,14 +254,17 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
   const isDirty =
     Boolean(subject.trim()) ||
     lineItems.length > 0 ||
-    Boolean(notes.trim()) ||
+    notes.trim() !== appliedNotes ||
     Boolean(clientId && clientId !== (defaultClientId ?? '')) ||
     Object.keys(customFields).length > 0;
   const leaveGuard = useUnsavedChangesGuard({ isDirty, onSave: () => handleSubmit(true) });
   const [abandonOpen, setAbandonOpen] = useState(false);
 
-  /** `leaving`: called by « Enregistrer et quitter » — the guard then goes where the user clicked. */
-  async function handleSubmit(leaving = false): Promise<boolean> {
+  /**
+   * `leaving`: called by « Enregistrer et quitter » — the guard then goes where the user clicked.
+   * `intent`: validate the draft just created (same route as the invoice page), then open the send window or not.
+   */
+  async function handleSubmit(leaving = false, intent: 'draft' | 'validate' | 'send' = 'draft'): Promise<boolean> {
     if (!validate()) {
       return false;
     }
@@ -282,6 +311,28 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
       }
 
       const createdId = result._id || result.data?._id;
+      if (createdId && intent !== 'draft') {
+        const issued = await fetch(`/api/invoices/${createdId}/issue`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          // The dialog showed the missing address of the client picked here; for a quote the invoice page asks.
+          body: JSON.stringify({ confirmMissingAddress: selectedClientAddressMissing }),
+        });
+        const answer = (await issued.json().catch(() => null)) as { success?: boolean; code?: string; message?: string; data?: { invoiceNumber?: string } } | null;
+        leaveGuard.allowLeave();
+        if (issued.ok && answer?.success) {
+          toast.success(t.validated(formatInvoiceDisplayNumber(locale, answer.data?.invoiceNumber ?? '')));
+          router.push(intent === 'send' ? `/invoices/${createdId}?action=send` : `/invoices/${createdId}`);
+          return true;
+        }
+        if (answer?.code === 'missing_client_address') {
+          router.push(`/invoices/${createdId}?action=${intent === 'send' ? 'issue-send' : 'issue'}`);
+          return true;
+        }
+        toast.error(answer?.message ? localizeServerMessage(answer.message) : t.validateFailed, answer?.message ? { description: t.validateFailed } : undefined);
+        router.push(`/invoices/${createdId}`);
+        return true;
+      }
       toast.success(t.createSuccess);
       leaveGuard.allowLeave();
       if (leaving) return true;
@@ -296,7 +347,13 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
       return false;
     } finally {
       setSubmitting(false);
+      setValidateIntent(null);
     }
+  }
+
+  /** The form is checked before the confirmation, so the confirmation is the last step. */
+  function askValidation(intent: 'validate' | 'send') {
+    if (validate()) setValidateIntent(intent);
   }
 
   return (
@@ -314,6 +371,7 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
             </button>
             <h1 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">{t.title}</h1>
             <p className="text-sm text-muted-foreground">{t.subtitle}</p>
+            <RequiredLegend />
           </div>
         </div>
 
@@ -331,13 +389,13 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
             <Input id="invoice-number" value={locale === 'fr' ? 'Brouillon' : 'Draft'} readOnly className="bg-muted/40" data-testid="invoice-number-draft" />
             <p className="text-xs text-muted-foreground">
               {locale === 'fr'
-                ? `Numéro attribué à l'émission (prochain : ${formatInvoiceDisplayNumber(locale, invoiceNumber)})`
-                : `Number given when issued (next: ${formatInvoiceDisplayNumber(locale, invoiceNumber)})`}
+                ? `Numéro attribué à la validation (prochain : ${formatInvoiceDisplayNumber(locale, invoiceNumber)})`
+                : `Number given when validated (next: ${formatInvoiceDisplayNumber(locale, invoiceNumber)})`}
             </p>
           </div>
 
           <div className="space-y-1.5 rounded-lg border border-border/70 bg-background/80 p-3">
-            <Label htmlFor="invoice-date">{t.date}</Label>
+            <Label htmlFor="invoice-date">{t.date}<RequiredMark /></Label>
             {/* G-07: the browser's own date picker icon only. */}
             <div>
               <Input
@@ -351,7 +409,9 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
                     setDueDate(addDaysIso(event.target.value, companyDefaults.defaults.paymentTermsDays));
                   }
                 }}
-                
+                aria-required
+                aria-invalid={Boolean(errors.date)}
+                className={cn(errors.date && FIELD_ERROR_CLASS)}
                 disabled={convertFromQuote}
               />
             </div>
@@ -359,11 +419,11 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
           </div>
 
           <div className="space-y-1.5 rounded-lg border border-border/70 bg-background/80 p-3">
-            <Label htmlFor="invoice-due-date">{t.dueDate}</Label>
+            <Label htmlFor="invoice-due-date">{t.dueDate}<RequiredMark /></Label>
             <Input data-tour-invoice-due-date id="invoice-due-date" type="date" value={dueDate} min={date || todayIso} onChange={(event) => {
                 setDueDateTouched(true);
                 setDueDate(event.target.value);
-              }} />
+              }} aria-required aria-invalid={Boolean(errors.dueDate)} className={cn(errors.dueDate && FIELD_ERROR_CLASS)} />
             {errors.dueDate ? <p className="text-xs text-destructive">{errors.dueDate}</p> : null}
           </div>
         </div>
@@ -377,9 +437,9 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
           {!convertFromQuote ? (
             <section data-tour-invoice-client-step className="rounded-xl border border-border/70 bg-card p-4 shadow-sm">
               <h2 className="mb-3 inline-flex items-center gap-2 font-heading text-base font-semibold">
-                <span className="flex size-6 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">{clientId ? '✓' : '1'}</span>
+                <span className="flex size-6 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{clientId ? '✓' : '1'}</span>
                 <UserRoundIcon className="size-4 text-muted-foreground" />
-                {t.client}
+                <span>{t.client}<RequiredMark /></span>
                 <span className="text-xs font-normal text-muted-foreground">— {t.step1}</span>
               </h2>
               <ClientPicker
@@ -391,8 +451,8 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
               {selectedClientAddressMissing ? (
                 <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200" data-testid="invoice-client-address-missing">
                   {locale === 'fr'
-                    ? "Ce client n'a pas d'adresse. L'adresse du client est une mention obligatoire de la facture : complétez la fiche client avant d'émettre la facture."
-                    : 'This client has no address. The client address is a mandatory mention on an invoice: complete the client record before issuing the invoice.'}
+                    ? "Ce client n'a pas d'adresse. L'adresse du client est une mention obligatoire de la facture : complétez la fiche client avant de valider la facture."
+                    : 'This client has no address. The client address is a mandatory mention on an invoice: complete the client record before validating the invoice.'}
                 </p>
               ) : null}
               {errors.clientId ? <p className="mt-2 text-xs text-destructive">{errors.clientId}</p> : null}
@@ -406,12 +466,15 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
 
           {!convertFromQuote ? (
             <section className="rounded-xl border border-border/70 bg-card p-4 shadow-sm">
-              <Label htmlFor="invoice-subject">{t.subject}</Label>
+              <Label htmlFor="invoice-subject">{t.subject}<RequiredMark /></Label>
               <Input
                 id="invoice-subject"
                 value={subject}
                 onChange={(event) => setSubject(event.target.value)}
                 placeholder={subjectPlaceholder}
+                aria-required
+                aria-invalid={Boolean(errors.subject)}
+                className={cn('mt-1.5', errors.subject && FIELD_ERROR_CLASS)}
               />
               {errors.subject ? <p className="mt-2 text-xs text-destructive">{errors.subject}</p> : null}
             </section>
@@ -420,12 +483,12 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
           {!convertFromQuote ? (
             <section data-tour-invoice-items-step className="rounded-xl border border-border/70 bg-card p-4 shadow-sm">
               <h2 className="mb-3 inline-flex items-center gap-2 font-heading text-base font-semibold">
-                <span className="flex size-6 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">{lineItems.length > 0 ? '✓' : '2'}</span>
+                <span className="flex size-6 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{lineItems.length > 0 ? '✓' : '2'}</span>
                 <FileTextIcon className="size-4 text-muted-foreground" />
-                {t.lineItems}
+                <span>{t.lineItems}<RequiredMark /></span>
                 <span className="text-xs font-normal text-muted-foreground">— {t.step2}</span>
               </h2>
-              <LineItemsBuilder mode="invoice" lineItems={lineItems} onChange={setLineItems} defaultVatRate={companyDefaults?.defaults.defaultVatRate} />
+              <LineItemsBuilder mode="invoice" highlightMissing={Boolean(errors.lineItems)} lineItems={lineItems} onChange={setLineItems} defaultVatRate={companyDefaults?.defaults.defaultVatRate} />
               {errors.lineItems ? <p className="mt-2 text-xs text-destructive">{errors.lineItems}</p> : null}
             </section>
           ) : null}
@@ -433,13 +496,38 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
 
         <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
           <div data-tour-invoice-create-action className="rounded-xl border border-border/70 bg-background/95 p-4 shadow-sm">
-            <Button type="button" data-tour-invoice-create-button className="h-11 w-full rounded-xl text-sm font-semibold" disabled={submitting} onClick={() => void handleSubmit()}>
-              {submitting ? t.creating : t.createInvoice}
-            </Button>
+            <div className="space-y-2">
+              <Button type="button" variant="outline" data-tour-invoice-create-button className="h-11 w-full rounded-xl text-sm font-semibold" disabled={submitting} onClick={() => void handleSubmit()} data-testid="invoice-save-draft">
+                {submitting && !validateIntent ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
+                {submitting && !validateIntent ? t.creating : t.saveDraft}
+              </Button>
+              {can('edit') ? (
+                <Button type="button" variant={can('manage') ? 'secondary' : 'default'} className="h-11 w-full rounded-xl text-sm font-semibold" disabled={submitting} onClick={() => askValidation('validate')} data-testid="invoice-validate">
+                  <CheckCircle2Icon className="size-4" aria-hidden />
+                  {t.validateInvoice}
+                </Button>
+              ) : null}
+              {can('edit') && can('manage') ? (
+                <Button type="button" className="h-11 w-full rounded-xl text-sm font-semibold" disabled={submitting} onClick={() => askValidation('send')} data-testid="invoice-validate-send">
+                  <SendIcon className="size-4" aria-hidden />
+                  {t.validateAndSend}
+                </Button>
+              ) : null}
+              <p className="text-xs text-muted-foreground">{t.actionsHint}</p>
+            </div>
             <Button type="button" variant="ghost" className="mt-2 h-10 w-full rounded-xl text-sm" disabled={submitting} onClick={() => setAbandonOpen(true)} data-testid="invoice-form-cancel">
               {translate(locale, 'abandonForm.cancel')}
             </Button>
           </div>
+          <ValidateInvoiceDialog
+            open={validateIntent !== null}
+            onOpenChange={(open) => (open ? undefined : setValidateIntent(null))}
+            locale={locale}
+            busy={submitting}
+            addressMissing={!convertFromQuote && selectedClientAddressMissing}
+            andSend={validateIntent === 'send'}
+            onConfirm={() => void handleSubmit(false, validateIntent ?? 'draft')}
+          />
           <AbandonFormDialog
             open={abandonOpen}
             onOpenChange={setAbandonOpen}
@@ -453,7 +541,7 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
           {!convertFromQuote ? (
             <div data-tour-invoice-totals-step>
               <h2 className="mb-3 inline-flex items-center gap-2 font-heading text-base font-semibold">
-                <span className="flex size-6 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">3</span>
+                <span className="flex size-6 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">3</span>
                 {t.step3}
               </h2>
               <QuoteTotals lineItems={lineItems} />
@@ -462,7 +550,7 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
 
           <section className="rounded-xl border border-border/70 bg-card p-4 shadow-sm space-y-4">
             <h2 className="inline-flex items-center gap-2 font-heading text-base font-semibold">
-              <span className="flex size-6 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">4</span>
+              <span className="flex size-6 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">4</span>
               {t.step4}
             </h2>
 
@@ -478,6 +566,7 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
               />
+              {convertFromQuote ? <p className="text-xs text-muted-foreground">{t.notesFromQuoteHint}</p> : null}
             </div>
             <CustomFieldsSection entity="invoice" value={customFields} onChange={setCustomFields} errors={customFieldErrors} disabled={submitting} />
           </section>

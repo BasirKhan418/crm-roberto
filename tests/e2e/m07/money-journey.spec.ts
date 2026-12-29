@@ -21,6 +21,7 @@ import { devices, type Page } from "@playwright/test";
 
 import { authFile, chooseMainRecipient, expect, expectNoHorizontalScroll, expectToast, isMobileProject, seedIds, test } from "../fixtures";
 import { allKeys } from "../m06/helpers";
+import { pickRecord } from "../../setup/pick-record";
 import {
   amendmentTokenFor,
   createJourneyProject,
@@ -466,7 +467,7 @@ test.describe("M07 money journey (§5.1): advance → progress → amendment →
         expect(clientName).not.toBe("");
         await page.goto("/documents");
         await page.getByTestId("doc-area-project").click();
-        await page.getByTestId("doc-filter-client").selectOption(CLIENT_ID);
+        await pickRecord(page, "doc-filter-client", CLIENT_ID);
         const clientRow = page.getByTestId(`doc-row-${documentId}`);
         await expect(clientRow).toContainText("Completion report v1");
         await expect(clientRow).toContainText(clientName);

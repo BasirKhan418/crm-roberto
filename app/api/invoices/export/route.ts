@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import Invoice from "@/db/models/Invoice";
 import Payment from "@/db/models/Payment";
 import Project from "@/db/models/Project";
+import { documentIdsWithFailedLastSend } from "@/db/repository/document-send";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { payableTotalOf } from "@/lib/construction/retention";
 import { internalError } from "@/lib/custom-fields/http";
@@ -11,6 +12,7 @@ import type { ExportRow } from "@/lib/exports/table-export";
 import { getInvoiceStatusLabel } from "@/lib/i18n/messages";
 import { invoiceSign, isCreditNote, isFullyCredited } from "@/lib/invoices/kind";
 import { invoiceBucketFilter, type InvoiceBucket } from "@/lib/invoices/list-stats";
+import { INVOICE_SENDS, isInvoiceSendFilter } from "@/lib/invoices/send-state";
 import { scopedFilter } from "@/lib/tenant";
 import { loadTerminologySources } from "@/db/repository/industry-templates";
 import { resolveTermOverride } from "@/lib/terminology";
@@ -28,6 +30,9 @@ export async function GET(request: NextRequest) {
   try {
     const auth = await authorizeCompanyRoute({ moduleKey: "invoices", action: "export" });
     if (!auth.success) return auth.response;
+    // Client report 27 Dec 2026: the sending filter of the list (same rules as GET /api/invoices).
+    const sendStatus = request.nextUrl.searchParams.get("sendStatus");
+    const failedIds = sendStatus === "failed" ? await documentIdsWithFailedLastSend(auth.companyId, INVOICE_SENDS) : [];
     return await handleListExport(request, auth, {
       entity: "invoice",
       model: Invoice,
@@ -44,6 +49,10 @@ export async function GET(request: NextRequest) {
           // the list and the cards); the « Brouillons » tab exports its drafts.
           out.$and = [invoiceBucketFilter(status as InvoiceBucket, { includePartial: status === "unpaid", excludeOverdue: true })];
           out.status = status === "draft" ? "draft" : { $ne: "draft" };
+        }
+        if (isInvoiceSendFilter(sendStatus)) {
+          const send = sendStatus === "sent" ? { sentAt: { $ne: null } } : sendStatus === "not_sent" ? { sentAt: null } : { _id: { $in: failedIds } };
+          out.$and = [...((out.$and as unknown[] | undefined) ?? []), { status: { $ne: "draft" } }, send];
         }
         const clientId = params.get("clientId");
         if (clientId) {

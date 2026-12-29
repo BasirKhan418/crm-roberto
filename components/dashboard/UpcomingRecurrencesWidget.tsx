@@ -108,7 +108,7 @@ export default function UpcomingRecurrencesWidget() {
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          <Repeat2Icon className="size-4 text-blue-600" />
+          <Repeat2Icon className="size-4 text-blue-700" />
           {translate(locale, 'dashboard.recurrences.title')}
         </CardTitle>
       </CardHeader>

@@ -89,6 +89,8 @@ export const creditNoteSchema = z
       (value) => (typeof value === "string" ? value : value === undefined || value === null ? "" : value),
       z.string().trim().min(1, i18nKey("creditNotes.reasonRequired")).max(CREDIT_NOTE_REASON_MAX, i18nKey("creditNotes.reasonTooLong"))
     ),
+    /** Client report 27 Dec 2026: notes printed on the credit note (prefilled with the company's default). */
+    notes: z.preprocess(emptyToNull, z.string().trim().max(2000, i18nKey("billing.validation.notesTooLong")).nullable().optional()),
   })
   .strip()
   .superRefine((data, ctx) => {

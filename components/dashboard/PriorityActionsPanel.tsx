@@ -266,7 +266,7 @@ function getSmartToneClasses(tone: SmartActionTone): { row: string; icon: string
   return {
     row: 'border-sky-200/80 bg-sky-50/70 dark:border-sky-900/50 dark:bg-sky-950/20',
     icon: 'bg-sky-100 text-sky-700 dark:bg-sky-900/60 dark:text-sky-200',
-    badge: 'bg-sky-600 text-white',
+    badge: 'bg-sky-700 text-white',
   };
 }
 
@@ -760,10 +760,10 @@ export default function PriorityActionsPanel({
                       : 'rounded-2xl border border-border/70 bg-muted/30 p-3 text-foreground'
                   }
                 >
-                  <p className="text-[11px] font-bold uppercase tracking-wider opacity-80">{t.nextAction}</p>
+                  <p className="text-xs font-bold uppercase tracking-wider opacity-80">{t.nextAction}</p>
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-sm font-semibold">
                     <span>{nextAction.item.title ?? t.addNote}</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] ${nextAction.badgeClass}`}>{nextAction.badge}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-xs ${nextAction.badgeClass}`}>{nextAction.badge}</span>
                     <span className="text-xs font-medium">{nextAction.dateLabel}</span>
                   </div>
                 </div>
@@ -783,7 +783,7 @@ export default function PriorityActionsPanel({
                           <p className="text-xs text-muted-foreground">{item.item.linkedId?.fullName ?? t.unknown}</p>
                         </div>
                         <div className="flex items-center gap-1.5">
-                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${item.badgeClass}`}>{item.badge}</span>
+                          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${item.badgeClass}`}>{item.badge}</span>
                           <ArrowRightIcon className="size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5" strokeWidth={2} />
                         </div>
                       </Link>

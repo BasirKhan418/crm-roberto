@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import DocumentModel from "@/db/models/Document";
+import { withSendLock } from "@/db/repository/send-lock";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { internalError, readJson } from "@/lib/projects/http";
 import { checkRecipients } from "@/lib/send/recipients";
@@ -43,18 +44,24 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       const message = createI18nKey(recipients.messageKey);
       return NextResponse.json({ success: false, message, errors: [{ field: recipients.field, message, code: "custom" }], fieldErrors: { [recipients.field]: [message] } }, { status: 400 });
     }
-    const result = await sendTenderAnswer({
-      companyId: auth.companyObjectId,
-      id,
-      actorId: auth.user.id,
-      to: recipients.value.to,
-      cc: recipients.value.cc,
-      subject: parsed.data.subject,
-      message: parsed.data.message,
-      attachments: parsed.data.attachments,
-      loadCompanyDocuments,
-      ipAddress: getClientIp(request),
-    });
+    const { to, cc } = recipients.value;
+    // Client report 27 Dec 2026: a second request while the answer is being sent is refused, not sent twice.
+    const send = await withSendLock("tender_response", id, () =>
+      sendTenderAnswer({
+        companyId: auth.companyObjectId,
+        id,
+        actorId: auth.user.id,
+        to,
+        cc,
+        subject: parsed.data.subject,
+        message: parsed.data.message,
+        attachments: parsed.data.attachments,
+        loadCompanyDocuments,
+        ipAddress: getClientIp(request),
+      }),
+    );
+    if (!send.ran) return NextResponse.json({ success: false, code: "already_sending", message: createI18nKey("sendDialog.errors.alreadySending") }, { status: 409 });
+    const result = send.result;
     if (!result.success) return tenderFailureResponse(result);
     return NextResponse.json({ success: true, sendId: result.data.sendId, tender: toTenderView(result.data.tender) });
   } catch (error) {

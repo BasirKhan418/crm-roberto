@@ -13,7 +13,8 @@
 import { detectHeaderRow } from "@/lib/tenders/extract/header";
 import { normalizeSpaces, type ColumnRole, type RawLine } from "@/lib/tenders/extract/types";
 import { splitNumbering } from "@/lib/tenders/numbering";
-import { PRICE_IN_WORDS_PATTERN, PROPOSED_PRODUCT_PATTERN, subtotalKindOf } from "@/lib/tenders/zones";
+import { quantityLineOf } from "@/lib/tenders/positions";
+import { isDottedField, PRICE_IN_WORDS_PATTERN, PROPOSED_PRODUCT_PATTERN, subtotalKindOf } from "@/lib/tenders/zones";
 
 export const LINE_TOLERANCE = 2;
 export const REPEATED_HEADER_RATIO = 0.6;
@@ -180,7 +181,8 @@ function endsTable(segments: readonly Segment[], spans: ColumnSpan[]): boolean {
 /** Client spec 21 Dec 2026 §2.3: a carry-over or a fill-in line of a bordereau (kept even when repeated). */
 export function isFillInLine(text: string): boolean {
   const kind = subtotalKindOf(text);
-  return kind === "carry_forward" || kind === "carried" || PRICE_IN_WORDS_PATTERN.test(text) || PROPOSED_PRODUCT_PATTERN.test(text);
+  // Client report 27 Dec 2026: « m2  40  ……  …… » printed at the same height on most pages closes a position: never a page header.
+  return kind === "carry_forward" || kind === "carried" || PRICE_IN_WORDS_PATTERN.test(text) || PROPOSED_PRODUCT_PATTERN.test(text) || isDottedField(text) || quantityLineOf(text) !== null;
 }
 
 export type LayoutResult = { lines: RawLine[]; removedHeaders: string[]; headerDetected: boolean; columns: ColumnSpan[] | null };

@@ -86,12 +86,12 @@ export function MaterialCheckPanel({ projectId }: { projectId: string }) {
                     </TableCell>
                     <TableCell className="text-right text-sm whitespace-nowrap tabular-nums">
                       {qty(row, row.planned)}
-                      {row.plannedByHand > 0 ? <span className="block text-[11px] font-normal text-foreground/80">{t('plannedByHand', { quantity: quantityWithUnit(row.plannedByHand, row.unit, lang) })}</span> : null}
+                      {row.plannedByHand > 0 ? <span className="block text-xs font-normal text-foreground/80">{t('plannedByHand', { quantity: quantityWithUnit(row.plannedByHand, row.unit, lang) })}</span> : null}
                     </TableCell>
                     <TableCell className={cn('text-right text-sm whitespace-nowrap tabular-nums', row.gaps.toOrder > 0 && red)}>{qty(row, row.ordered)}</TableCell>
                     <TableCell className={cn('text-right text-sm whitespace-nowrap tabular-nums', (row.gaps.notDelivered > 0 || row.gaps.installedOverDelivered > 0) && red)}>
                       {qty(row, row.delivered)}
-                      {row.fromDepot > 0 ? <span className="block text-[11px] font-normal text-foreground/80">{t('fromDepot', { quantity: quantityWithUnit(row.fromDepot, row.unit, lang) })}</span> : null}
+                      {row.fromDepot > 0 ? <span className="block text-xs font-normal text-foreground/80">{t('fromDepot', { quantity: quantityWithUnit(row.fromDepot, row.unit, lang) })}</span> : null}
                     </TableCell>
                     <TableCell className="text-right text-sm whitespace-nowrap tabular-nums" data-testid={`material-check-on-site-${row.materialId}`}>{qty(row, row.onSite)}</TableCell>
                     <TableCell className={cn('text-right text-sm whitespace-nowrap tabular-nums', row.gaps.installedOverDelivered > 0 && red)}>{row.installed === null ? '–' : qty(row, row.installed)}</TableCell>

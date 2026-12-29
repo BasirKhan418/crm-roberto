@@ -17,7 +17,7 @@ import {
   type ReminderLevelKey,
 } from '@/lib/reminders/core';
 import { Badge } from '@/components/ui/badge';
-import { RecipientsField } from '@/components/send/RecipientsField';
+import { RecipientsField, type RecipientsFieldHandle } from '@/components/send/RecipientsField';
 import { useSendPrefill } from '@/components/send/SendHistoryPanel';
 import { checkRecipients, type SendRecipients } from '@/lib/send/recipients';
 import { Button } from '@/components/ui/button';
@@ -247,6 +247,8 @@ export default function SendReminderModal({
   const [previewError, setPreviewError] = useState<string | null>(null);
   const previewRequest = useRef(0);
   const [sending, setSending] = useState(false);
+  const recipientsRef = useRef<RecipientsFieldHandle>(null);
+  const inFlight = useRef(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [subjectTouched, setSubjectTouched] = useState(false);
   const [bodyTouched, setBodyTouched] = useState(false);
@@ -402,7 +404,9 @@ export default function SendReminderModal({
         ? 'Hide preview'
         : 'Show preview';
 
-  async function performSend() {
+  async function performSend(sendTo: SendRecipients = shownRecipients) {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setSending(true);
 
     try {
@@ -414,8 +418,8 @@ export default function SendReminderModal({
           subject: subject.trim(),
           body: body.trim(),
           locale,
-          email: shownRecipients.to,
-          cc: shownRecipients.cc,
+          email: sendTo.to,
+          cc: sendTo.cc,
         }),
       });
 
@@ -430,6 +434,7 @@ export default function SendReminderModal({
     } catch (error) {
       toast.error(resolveTranslatedError(locale, error, t('reminders.collection.sendModal.sendFailed')));
     } finally {
+      inFlight.current = false;
       setSending(false);
     }
   }
@@ -448,7 +453,13 @@ export default function SendReminderModal({
       return;
     }
 
-    const checked = checkRecipients(shownRecipients);
+    // Client report 27 Dec 2026: an address typed but not confirmed yet is part of this click.
+    const typed = recipientsRef.current?.flush() ?? { ok: true as const, value: shownRecipients };
+    if (!typed.ok) {
+      setRecipientError(typed.message);
+      return;
+    }
+    const checked = checkRecipients(typed.value);
     if (!checked.ok) {
       setRecipientError(translate(locale, checked.messageKey, { email: checked.email ?? '' }));
       return;
@@ -462,7 +473,7 @@ export default function SendReminderModal({
       return;
     }
 
-    await performSend();
+    await performSend(checked.value);
   }
 
   function renderLateFeeBadge(levelValue: ReminderLevel) {
@@ -479,7 +490,7 @@ export default function SendReminderModal({
     return (
       <Badge
         variant="secondary"
-        className="ml-0 h-auto max-w-full shrink-0 whitespace-normal px-2 py-0.5 text-[10px] font-medium leading-tight sm:ml-auto sm:max-w-40"
+        className="ml-0 h-auto max-w-full shrink-0 whitespace-normal px-2 py-0.5 text-xs font-medium leading-tight sm:ml-auto sm:max-w-40"
       >
         {label}
       </Badge>
@@ -532,7 +543,7 @@ export default function SendReminderModal({
                       <span className="min-w-0 flex-1">{t(`reminders.levels.${mapLevelToKey(lvl)}`)}</span>
                     </div>
                     {notYetOverdue ? (
-                      <span className="mt-0.5 basis-full text-[10px] font-medium uppercase tracking-wide text-amber-600 dark:text-amber-400">
+                      <span className="mt-0.5 basis-full text-xs font-medium uppercase tracking-wide text-amber-700 dark:text-amber-400">
                         {t('reminders.collection.sendModal.formalNoticeNotOverdueShort')}
                       </span>
                     ) : (
@@ -543,7 +554,7 @@ export default function SendReminderModal({
               })}
             </RadioGroup>
             {showFormalNoticeNotOverdueWarning ? (
-              <p className="text-[11px] text-amber-600 dark:text-amber-400">
+              <p className="text-xs text-amber-700 dark:text-amber-400">
                 {t('reminders.collection.sendModal.formalNoticeNotOverdueWarning', { days: daysUntilDue })}
               </p>
             ) : null}
@@ -589,6 +600,7 @@ export default function SendReminderModal({
 
           <div className="space-y-1.5">
             <RecipientsField
+              ref={recipientsRef}
               value={shownRecipients}
               onChange={(next) => {
                 setRecipients(next);
@@ -654,7 +666,7 @@ export default function SendReminderModal({
                 <span className="block text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   {t('reminders.collection.sendModal.preview')}
                 </span>
-                <span className="mt-1 block text-[11px] whitespace-normal text-muted-foreground sm:text-xs">
+                <span className="mt-1 block text-xs whitespace-normal text-muted-foreground">
                   {t('reminders.collection.sendModal.previewHint')}
                 </span>
               </span>
@@ -684,12 +696,12 @@ export default function SendReminderModal({
                               key={name}
                               className={
                                 isEmpty && !optional
-                                  ? 'inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-900 dark:bg-amber-900/40 dark:text-amber-100'
-                                  : 'inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-foreground'
+                                  ? 'inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900 dark:bg-amber-900/40 dark:text-amber-100'
+                                  : 'inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-xs text-foreground'
                               }
                               title={buildLockedMarker(name, previewVariableLabels)}
                             >
-                              <span className="font-mono text-[10px] opacity-70">{previewVariableLabels[name] ?? name}</span>
+                              <span className="font-mono text-xs opacity-70">{previewVariableLabels[name] ?? name}</span>
                               <span className="max-w-64 truncate font-medium">
                                 {isEmpty ? (optional ? '—' : t('reminders.collection.sendModal.emptyValue')) : String(value)}
                               </span>
@@ -698,15 +710,15 @@ export default function SendReminderModal({
                         })}
                     </div>
 
-                    <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{t('reminders.collection.sendModal.previewSubject')}</p>
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">{t('reminders.collection.sendModal.previewSubject')}</p>
                     <p className="font-medium wrap-break-word" data-testid="reminder-preview-subject">{preview.subject}</p>
-                    <p className="mt-3 text-[11px] uppercase tracking-wide text-muted-foreground">{t('reminders.collection.sendModal.previewEmail')}</p>
+                    <p className="mt-3 text-xs uppercase tracking-wide text-muted-foreground">{t('reminders.collection.sendModal.previewEmail')}</p>
                     <div className="mt-1 rounded-md border bg-background p-3">
                       <p className="border-b pb-2 text-sm font-semibold" data-testid="reminder-preview-heading">{preview.heading}</p>
                       <p className="mt-2 whitespace-pre-wrap wrap-break-word text-muted-foreground" data-testid="reminder-preview-body">{preview.body}</p>
                     </div>
                     {level === 4 && preview.variables.legalDeadline ? (
-                      <p className="mt-3 border-t pt-2 text-[11px] italic text-muted-foreground">
+                      <p className="mt-3 border-t pt-2 text-xs italic text-muted-foreground">
                         {t('reminders.collection.sendModal.legalDeadlinePreview', {
                           date: preview.variables.legalDeadline,
                         })}

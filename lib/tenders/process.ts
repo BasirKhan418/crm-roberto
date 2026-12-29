@@ -18,6 +18,7 @@ import { TenderExtractionError, userSafeTenderError } from "@/lib/tenders/errors
 import { readAndHash } from "@/lib/tenders/inspect";
 import { runTenderPipeline } from "@/lib/tenders/pipeline";
 import { computeTenderStats } from "@/lib/tenders/stats";
+import { TENDER_ZONES_VERSION } from "@/lib/tenders/zones";
 
 export type ProcessTenderResult = { status: "review" | "failed" | "skipped"; durationMs: number; rowCount: number; error?: string };
 
@@ -95,6 +96,7 @@ export async function processTenderExtraction(params: {
           zones: result.zones,
           zonesDetectedAt: finishedAt,
           zonesFilledAt: finishedAt,
+          zonesVersion: TENDER_ZONES_VERSION,
           stats: computeTenderStats(result.rows),
           "extraction.method": result.method,
           "extraction.columnMap": result.columnMap,

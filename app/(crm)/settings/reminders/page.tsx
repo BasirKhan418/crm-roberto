@@ -1268,7 +1268,7 @@ function ReminderSettingsPageContent({ embedded = false, lockedSection }: Remind
                                 disabled={hasVariableToken(activeTemplate.subject, name)}
                               >
                                 <span className="w-full wrap-break-word">{pageChrome.addToSubject}</span>
-                                <span className="w-full text-[11px] leading-4 text-muted-foreground wrap-break-word">
+                                <span className="w-full text-xs leading-4 text-muted-foreground wrap-break-word">
                                   {hasVariableToken(activeTemplate.subject, name) ? pageChrome.alreadyInSubject : pageChrome.notInSubject}
                                 </span>
                               </Button>
@@ -1280,7 +1280,7 @@ function ReminderSettingsPageContent({ embedded = false, lockedSection }: Remind
                                 disabled={hasVariableToken(activeTemplate.body, name)}
                               >
                                 <span className="w-full wrap-break-word">{pageChrome.addToBody}</span>
-                                <span className="w-full text-[11px] leading-4 text-muted-foreground wrap-break-word">
+                                <span className="w-full text-xs leading-4 text-muted-foreground wrap-break-word">
                                   {hasVariableToken(activeTemplate.body, name) ? pageChrome.alreadyInBody : pageChrome.notInBody}
                                 </span>
                               </Button>
@@ -1292,7 +1292,7 @@ function ReminderSettingsPageContent({ embedded = false, lockedSection }: Remind
                                 disabled={!hasVariableToken(activeTemplate.subject, name)}
                               >
                                 <span className="w-full wrap-break-word">{pageChrome.removeFromSubject}</span>
-                                <span className="w-full text-[11px] leading-4 text-muted-foreground wrap-break-word">
+                                <span className="w-full text-xs leading-4 text-muted-foreground wrap-break-word">
                                   {hasVariableToken(activeTemplate.subject, name) ? pageChrome.alreadyInSubject : pageChrome.notInSubject}
                                 </span>
                               </Button>
@@ -1304,7 +1304,7 @@ function ReminderSettingsPageContent({ embedded = false, lockedSection }: Remind
                                 disabled={!hasVariableToken(activeTemplate.body, name)}
                               >
                                 <span className="w-full wrap-break-word">{pageChrome.removeFromBody}</span>
-                                <span className="w-full text-[11px] leading-4 text-muted-foreground wrap-break-word">
+                                <span className="w-full text-xs leading-4 text-muted-foreground wrap-break-word">
                                   {hasVariableToken(activeTemplate.body, name) ? pageChrome.alreadyInBody : pageChrome.notInBody}
                                 </span>
                               </Button>

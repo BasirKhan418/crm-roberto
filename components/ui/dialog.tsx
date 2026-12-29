@@ -82,19 +82,20 @@ function DialogContent({
 }
 
 function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div data-slot="dialog-header" className={cn('flex flex-col gap-1.5', className)} {...props} />;
+  return <div data-slot="dialog-header" className={cn('flex min-w-0 flex-col gap-1.5', className)} {...props} />;
 }
 
 function DialogFooter({ className, ...props }: React.ComponentProps<'div'>) {
   return <div data-slot="dialog-footer" className={cn('flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)} {...props} />;
 }
 
+/** Client report 27 Dec 2026 BUG-05: a long title (a reference without spaces too) wraps before the close button. */
 function DialogTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {
-  return <DialogPrimitive.Title data-slot="dialog-title" className={cn('font-heading text-lg font-semibold', className)} {...props} />;
+  return <DialogPrimitive.Title data-slot="dialog-title" className={cn('min-w-0 font-heading text-lg font-semibold [overflow-wrap:anywhere]', className)} {...props} />;
 }
 
 function DialogDescription({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Description>) {
-  return <DialogPrimitive.Description data-slot="dialog-description" className={cn('text-sm text-muted-foreground', className)} {...props} />;
+  return <DialogPrimitive.Description data-slot="dialog-description" className={cn('min-w-0 text-sm [overflow-wrap:anywhere] text-muted-foreground', className)} {...props} />;
 }
 
 export {

@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
 import { useLocale } from '@/components/providers/locale-provider';
+import { ProjectSelect } from '@/components/projects/ProjectSelect';
 import ClientPicker from '@/components/quotes/ClientPicker';
 import {
   AlertDialog,
@@ -144,7 +145,7 @@ export function AppointmentForm({
   item,
   draft,
   users,
-  projects,
+  canViewProjects,
   canViewClients,
   canEdit,
   canDelete,
@@ -155,7 +156,7 @@ export function AppointmentForm({
   item: CalendarFeedItem | null;
   draft: AppointmentDraft | null;
   users: Array<{ _id: string; name: string }> | null;
-  projects: Array<{ _id: string; number: string; name: string }> | null;
+  canViewProjects: boolean;
   canViewClients: boolean;
   canEdit: boolean;
   canDelete: boolean;
@@ -484,24 +485,10 @@ export function AppointmentForm({
             />
           ) : null}
 
-          {projects ? (
+          {canViewProjects ? (
             <div className="space-y-1.5">
               <Label htmlFor="appointment-project">{t('project')}</Label>
-              <select
-                id="appointment-project"
-                className="h-11 w-full rounded-md border bg-background px-2 text-sm sm:h-9"
-                value={state.projectId}
-                onChange={(event) => set('projectId', event.target.value)}
-                data-testid="appointment-project"
-              >
-                <option value="">{t('noProject')}</option>
-                {state.projectId && !projects.some((project) => project._id === state.projectId) ? <option value={state.projectId}>{state.projectId}</option> : null}
-                {projects.map((project) => (
-                  <option key={project._id} value={project._id}>
-                    {project.number} · {project.name}
-                  </option>
-                ))}
-              </select>
+              <ProjectSelect id="appointment-project" value={state.projectId} onChange={(projectId) => set('projectId', projectId)} noneLabel={t('noProject')} testId="appointment-project" />
               {fieldError('projectId')}
             </div>
           ) : null}

@@ -5,6 +5,7 @@
  */
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { PdfLogo } from "@/lib/pdf/PdfLogo";
+import { breakLongWords } from "@/lib/pdf/break-long-words";
 
 export type PurchaseOrderPdfLabels = Record<
   | "title"
@@ -63,7 +64,7 @@ const styles = StyleSheet.create({
   value: { fontSize: 10, color: "#0f172a" },
   partySection: { marginBottom: 12, borderBottomWidth: 1, borderBottomColor: "#e2e8f0", paddingBottom: 10 },
   partyRow: { flexDirection: "row", gap: 12 },
-  partyBox: { flex: 1, borderWidth: 1, borderColor: "#e2e8f0", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 },
+  partyBox: { flex: 1, minWidth: 0, borderWidth: 1, borderColor: "#e2e8f0", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 },
   sectionTitle: { fontSize: 9, fontWeight: 700, letterSpacing: 0.6, textTransform: "uppercase", color: "#334155", marginBottom: 6 },
   infoRow: { borderBottomWidth: 1, borderBottomColor: "#e2e8f0", paddingVertical: 3 },
   infoRowLast: { borderBottomWidth: 0 },
@@ -74,8 +75,8 @@ const styles = StyleSheet.create({
   tableRow: { flexDirection: "row", minHeight: 22, alignItems: "center", borderBottomWidth: 1, borderBottomColor: "#e2e8f0" },
   th: { fontSize: 8, fontWeight: 700, color: "#334155", paddingHorizontal: 6 },
   td: { fontSize: 9, color: "#0f172a", paddingHorizontal: 6, paddingVertical: 4 },
-  colDescription: { width: "38%" },
-  colQuantity: { width: "10%", textAlign: "right" },
+  colDescription: { width: "36%" },
+  colQuantity: { width: "12%", textAlign: "right" },
   colUnit: { width: "10%" },
   colUnitPrice: { width: "16%", textAlign: "right" },
   colVat: { width: "8%", textAlign: "right" },
@@ -86,13 +87,22 @@ const styles = StyleSheet.create({
   notes: { marginTop: 12, fontSize: 9, color: "#334155", lineHeight: 1.4 },
 });
 
+/**
+ * Client report 27 Dec 2026 BUG-04: inner widths (points) of the places a long word can overflow. A4 less the page
+ * margins is 515 pt: three party boxes with two gaps, their borders and padding; the table columns less their padding.
+ */
+const PARTY_WIDTH = 140;
+const DESCRIPTION_WIDTH = 170;
+const UNIT_WIDTH = 38;
+const PAGE_WIDTH = 510;
+
 function PartyBox({ title, rows }: { title: string; rows: string[] }) {
   return (
     <View style={styles.partyBox}>
       <Text style={styles.sectionTitle}>{title}</Text>
       {rows.map((row, index) => (
         <View key={`${title}-${index}`} style={index === rows.length - 1 ? [styles.infoRow, styles.infoRowLast] : styles.infoRow}>
-          <Text style={styles.infoValue}>{row}</Text>
+          <Text style={styles.infoValue}>{breakLongWords(row, PARTY_WIDTH, 10)}</Text>
         </View>
       ))}
     </View>
@@ -149,9 +159,9 @@ export function PurchaseOrderPdfTemplate({ data }: { data: PurchaseOrderPdfData 
             </View>
             {data.lines.map((line, index) => (
               <View key={`line-${index}`} style={styles.tableRow} wrap={false}>
-                <Text style={[styles.td, styles.colDescription]}>{line.description}</Text>
+                <Text style={[styles.td, styles.colDescription]}>{breakLongWords(line.description, DESCRIPTION_WIDTH, 9)}</Text>
                 <Text style={[styles.td, styles.colQuantity]}>{line.quantity}</Text>
-                <Text style={[styles.td, styles.colUnit]}>{line.unit}</Text>
+                <Text style={[styles.td, styles.colUnit]}>{breakLongWords(line.unit, UNIT_WIDTH, 9)}</Text>
                 <Text style={[styles.td, styles.colUnitPrice]}>{line.unitPrice}</Text>
                 <Text style={[styles.td, styles.colVat]}>{line.vat}</Text>
                 <Text style={[styles.td, styles.colTotal]}>{line.total}</Text>
@@ -177,7 +187,7 @@ export function PurchaseOrderPdfTemplate({ data }: { data: PurchaseOrderPdfData 
         {data.notes ? (
           <View wrap={false}>
             <Text style={styles.sectionTitle}>{t.notes}</Text>
-            <Text style={styles.notes}>{data.notes}</Text>
+            <Text style={styles.notes}>{breakLongWords(data.notes, PAGE_WIDTH, 9)}</Text>
           </View>
         ) : null}
       </Page>

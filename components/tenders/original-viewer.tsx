@@ -7,6 +7,7 @@ import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, Loader2Icon, ZoomInIco
 
 import { Button } from '@/components/ui/button';
 import type { TenderSourceType } from '@/lib/tenders/constants';
+import { drawPdfPage } from '@/lib/tenders/pdf-canvas';
 import type { EditorRow } from '@/lib/tenders/review-editor';
 import { parseCsvRecords, sanitizeOriginalHtml, sheetColumnName } from '@/lib/tenders/original-preview';
 import { translate } from '@/lib/i18n/messages';
@@ -79,7 +80,7 @@ function PdfThumb({ pdf, page, active, label, onClick }: { pdf: PdfDocument; pag
   return (
     <button type="button" onClick={onClick} aria-label={label} aria-current={active ? 'page' : undefined} className={cn('shrink-0 rounded border p-0.5', active ? 'border-primary ring-2 ring-primary/40' : 'border-border')}>
       <canvas ref={canvasRef} className="block bg-white" aria-hidden />
-      <span className="block text-center text-[10px] tabular-nums">{page}</span>
+      <span className="block text-center text-xs tabular-nums">{page}</span>
     </button>
   );
 }
@@ -104,10 +105,11 @@ function PdfViewer({ url, scan, located, t }: { url: string; scan: boolean; loca
     void pdf.getPage(Math.min(Math.max(page, 1), pdf.numPages)).then((proxy) => {
       const canvas = canvasRef.current;
       if (cancelled || !canvas) return;
-      const viewport = proxy.getViewport({ scale });
-      canvas.width = Math.ceil(viewport.width);
-      canvas.height = Math.ceil(viewport.height);
-      task = proxy.render({ canvas, viewport });
+      const drawn = drawPdfPage(proxy, canvas, scale);
+      const viewport = drawn.shown;
+      canvas.style.width = `${viewport.width}px`;
+      canvas.style.height = `${viewport.height}px`;
+      task = drawn.task;
       void task.promise.then(
         () => {
           if (!cancelled) setSize({ width: viewport.width, height: viewport.height, page });

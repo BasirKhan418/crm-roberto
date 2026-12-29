@@ -77,7 +77,7 @@ export type TenderDetail = {
   /** Client spec 21 Dec 2026 §2 (AO): the answer to the general contractor. */
   responseView?: TenderResponseView;
   zones?: TenderZone[];
-  pricing?: { adjustmentPercent?: number; vatRate?: number; validityDays?: number; leadTime?: string | null; reservations?: string | null; updatedAt?: string | null } | null;
+  pricing?: { adjustmentPercent?: number; vatRate?: number; validityDays?: number; leadTime?: string | null; reservations?: string | null; signatoryName?: string | null; signatoryTitle?: string | null; updatedAt?: string | null } | null;
   pricedFile?: TenderGeneratedFile | null;
   offerLetter?: TenderGeneratedFile | null;
 };

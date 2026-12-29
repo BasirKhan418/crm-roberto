@@ -191,6 +191,11 @@ const ExpenseSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    /** Client report 27 Dec 2026 BUG-08: archived while still a draft (restoring it must not validate it). */
+    archivedFromDraft: {
+      type: Boolean,
+      default: false,
+    },
     deletedAt: {
       type: Date,
       default: null,

@@ -174,6 +174,8 @@ const TenderDocumentSchema = new mongoose.Schema(
     zonesDetectedAt: { type: Date, default: null },
     // Client list 23 Dec 2026 §1: every article has been given a position (lib/tenders/zones-backfill.ts).
     zonesFilledAt: { type: Date, default: null },
+    // Client report 27 Dec 2026: rules the zones were made with (TENDER_ZONES_VERSION); an older tender is completed once.
+    zonesVersion: { type: Number, default: 0 },
     // §2.4: global percentage under the TOTAL (negative = discount, positive = mark-up) and the cover letter.
     pricing: {
       adjustmentPercent: { type: Number, default: 0, min: -100, max: 1000 },
@@ -181,6 +183,9 @@ const TenderDocumentSchema = new mongoose.Schema(
       validityDays: { type: Number, default: 90, min: 1, max: 730 },
       leadTime: { type: String, default: null, maxlength: 300 },
       reservations: { type: String, default: null, maxlength: 4000 },
+      // Client report 28 Dec 2026: the signatory chosen for the offer letter (full name and position).
+      signatoryName: { type: String, default: null, maxlength: 120 },
+      signatoryTitle: { type: String, default: null, maxlength: 120 },
       updatedAt: { type: Date, default: null },
     },
     pricedFile: { type: TenderStoredFileSchema, default: null },
@@ -195,6 +200,10 @@ const TenderDocumentSchema = new mongoose.Schema(
       channel: { type: String, enum: [...TENDER_ACCEPT_CHANNELS, null], default: null },
       date: { type: Date, default: null },
       contactName: { type: String, default: null, maxlength: 120 },
+      contactPhone: { type: String, default: null, maxlength: 40 },
+      contactEmail: { type: String, default: null, maxlength: 254 },
+      location: { type: String, default: null, maxlength: 300 },
+      orderReference: { type: String, default: null, maxlength: 120 },
       note: { type: String, default: null, maxlength: 2000 },
       attachmentId: { type: String, default: null },
       recordedAt: { type: Date, default: null },

@@ -95,6 +95,8 @@ export const sendPurchaseOrderSchema = z
     subject: optionalText(300, "purchaseOrders.validation.messageTooLong"),
     message: optionalText(PURCHASE_ORDER_MESSAGE_MAX, "purchaseOrders.validation.messageTooLong"),
     resend: z.boolean().optional(),
+    /** Client report 27 Dec 2026 UX-21: « Valider et envoyer » — approve the draft / submitted order first (manage). */
+    validate: z.boolean().optional(),
   })
   .strip();
 export type SendPurchaseOrderInput = z.infer<typeof sendPurchaseOrderSchema>;

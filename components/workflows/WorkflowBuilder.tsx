@@ -179,7 +179,7 @@ function StepRow({
               onChange={(event) => onKey(event.target.value)}
             />
             {step.keyLocked ? (
-              <p id={`wf-step-key-hint-${index}`} className="text-[11px] text-foreground/75">
+              <p id={`wf-step-key-hint-${index}`} className="text-xs text-foreground/75">
                 {t('stepKeyLocked')}
               </p>
             ) : null}
@@ -346,7 +346,7 @@ function AutomationCard({
               ))}
             </SelectContent>
           </Select>
-          {!taskModuleAvailable ? <p className="text-[11px] text-muted-foreground">{t('actionTypes.create_task')}: {t('taskUnavailable')}</p> : null}
+          {!taskModuleAvailable ? <p className="text-xs text-muted-foreground">{t('actionTypes.create_task')}: {t('taskUnavailable')}</p> : null}
         </div>
       </div>
 
@@ -809,7 +809,7 @@ export function WorkflowBuilder({
                           disabled={disabled}
                           onChange={(allowedRoles) => updateTransition(transition, { allowedRoles })}
                         />
-                        <p className="text-[11px] text-muted-foreground">{t('anyRole')}</p>
+                        <p className="text-xs text-muted-foreground">{t('anyRole')}</p>
                       </fieldset>
                       <div className="flex items-center gap-2">
                         <Switch

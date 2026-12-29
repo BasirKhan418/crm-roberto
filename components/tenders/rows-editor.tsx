@@ -6,7 +6,7 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AlertTriangleIcon, ArrowDownIcon, ArrowUpIcon, CheckCircle2Icon, EyeIcon, EyeOffIcon, GripVerticalIcon, LocateIcon, MergeIcon, MoreHorizontalIcon, RotateCcwIcon, ScissorsIcon, Trash2Icon } from 'lucide-react';
+import { AlertTriangleIcon, ArrowDownIcon, ArrowUpIcon, CheckCircle2Icon, ChevronDownIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, GripVerticalIcon, LocateIcon, MergeIcon, MoreHorizontalIcon, RotateCcwIcon, ScissorsIcon, Trash2Icon } from 'lucide-react';
 
 import { DELETED_ROW_CLASS, lineDeletionText, LotDeletionButton, type LineDeletion } from '@/components/tenders/LineDeletion';
 import { sortableAccessibility } from '@/components/dnd/sortable-accessibility';
@@ -27,6 +27,7 @@ import { translate } from '@/lib/i18n/messages';
 import { formatCents } from '@/lib/construction/billing-ui';
 import { lineMentionText } from '@/lib/quote-calculations';
 import type { TenderRowKind } from '@/lib/tenders/constants';
+import { groupNotes, paragraphCount, type NoteEntry, type NoteGroup } from '@/lib/tenders/note-groups';
 import {
   autoNumbers,
   canMergeWithNext,
@@ -58,7 +59,8 @@ type Locale = 'en' | 'fr';
  */
 export const REVIEW_ROW_HEIGHT = 44;
 export const REVIEW_ROW_NOTE_HEIGHT = 66;
-export const REVIEW_CARD_HEIGHT = 232;
+/** Client report 28 Dec 2026: the line that stands for the paragraphs of an introduction. */
+export const REVIEW_GROUP_HEIGHT = 40;
 
 /**
  * Height of one row in the table layout: one line, plus one when it shows alerts, a hidden reason or (client report
@@ -67,6 +69,12 @@ export const REVIEW_CARD_HEIGHT = 232;
 export function reviewRowHeight(row: Pick<EditorRow, 'issues' | 'hidden'> & Partial<Pick<EditorRow, 'kind' | 'option'>>, missingQuantity: boolean): number {
   const option = row.kind === 'item' && Boolean(row.option) && !row.hidden;
   return row.issues.length > 0 || row.hidden || missingQuantity || option ? REVIEW_ROW_NOTE_HEIGHT : REVIEW_ROW_HEIGHT;
+}
+
+/** Height of one card on a phone: a title or a text has no figures under it, and only a line with a remark needs its room. */
+export function reviewCardHeight(row: Pick<EditorRow, 'issues' | 'hidden'> & Partial<Pick<EditorRow, 'kind' | 'option'>>, missingQuantity: boolean): number {
+  const remark = reviewRowHeight(row, missingQuantity) === REVIEW_ROW_NOTE_HEIGHT;
+  return (row.kind === 'item' ? 172 : 112) + (remark ? 30 : 0);
 }
 
 const GRID_COLUMNS = 'grid-cols-[24px_32px_60px_minmax(0,1fr)_104px_72px_92px_56px_96px_36px]';
@@ -197,7 +205,7 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
 
   const caption = (field: string, text: string) =>
     compact ? (
-      <Label htmlFor={id(field)} className="text-[11px] font-medium text-muted-foreground">
+      <Label htmlFor={id(field)} className="text-xs font-medium text-muted-foreground">
         {text}
       </Label>
     ) : null;
@@ -320,28 +328,28 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
     row.issues.length > 0 || props.missingQuantity || row.hidden || option ? (
       <div className="flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap" data-testid={`review-row-issues-${row.rowId}`}>
         {row.hidden ? (
-          <span className={cn('truncate rounded px-1.5 text-[11px] font-medium', deleted ? 'bg-red-100 text-red-800 dark:bg-red-900/60 dark:text-red-100' : 'bg-muted text-foreground/80')}>
+          <span className={cn('truncate rounded px-1.5 text-xs font-medium', deleted ? 'bg-red-100 text-red-800 dark:bg-red-900/60 dark:text-red-100' : 'bg-muted text-foreground/80')}>
             {row.hiddenReason ? t(`hiddenReason_${row.hiddenReason}`) : t('hiddenBadge')}
           </span>
         ) : null}
         {deleted && editable ? (
-          <button type="button" className="shrink-0 rounded border border-red-300 px-1.5 text-[11px] font-medium text-foreground hover:bg-background" onClick={() => props.onAction(row.rowId, { type: 'restore' })} data-testid={`review-row-restore-${row.rowId}`}>
+          <button type="button" className="shrink-0 rounded border border-red-300 px-1.5 text-xs font-medium text-foreground hover:bg-background" onClick={() => props.onAction(row.rowId, { type: 'restore' })} data-testid={`review-row-restore-${row.rowId}`}>
             {lineDeletionText(locale, 'restore')}
           </button>
         ) : null}
         {option ? (
-          <span className="inline-flex items-center gap-1 rounded bg-sky-100 px-1.5 text-[11px] font-medium text-sky-900 dark:bg-sky-900/60 dark:text-sky-100" title={t('optionHint')} data-testid={`review-row-option-${row.rowId}`}>
+          <span className="inline-flex items-center gap-1 rounded bg-sky-100 px-1.5 text-xs font-medium text-sky-900 dark:bg-sky-900/60 dark:text-sky-100" title={t('optionHint')} data-testid={`review-row-option-${row.rowId}`}>
             {t('optionBadge')}
           </span>
         ) : null}
         {verified && !row.hidden ? (
-          <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-1.5 text-[11px] font-medium text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-100" data-testid={`review-row-verified-${row.rowId}`}>
+          <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-1.5 text-xs font-medium text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-100" data-testid={`review-row-verified-${row.rowId}`}>
             <CheckCircle2Icon className="size-3" aria-hidden />
             {t('verifiedBadge')}
           </span>
         ) : null}
         {props.missingQuantity && !row.hidden ? (
-          <span className="inline-flex items-center gap-1 rounded bg-rose-100 px-1.5 text-[11px] font-medium text-rose-900 dark:bg-rose-900/60 dark:text-rose-100">
+          <span className="inline-flex items-center gap-1 rounded bg-rose-100 px-1.5 text-xs font-medium text-rose-900 dark:bg-rose-900/60 dark:text-rose-100">
             <AlertTriangleIcon className="size-3" aria-hidden />
             {t('missingQuantity')}
           </span>
@@ -354,7 +362,7 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
                 <span
                   key={code}
                   className={cn(
-                    'inline-flex min-w-0 items-center gap-1 rounded px-1.5 text-[11px] font-medium',
+                    'inline-flex min-w-0 items-center gap-1 rounded px-1.5 text-xs font-medium',
                     verified ? 'bg-muted text-foreground/80 line-through' : 'bg-amber-100 text-amber-900 dark:bg-amber-900/60 dark:text-amber-100'
                   )}
                 >
@@ -363,14 +371,14 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
                 </span>
               ))}
         {!row.hidden && !verified && row.issues.includes('unit_unknown') && editable && item ? (
-          <button type="button" className="shrink-0 rounded border border-amber-400 px-1.5 text-[11px] font-medium text-amber-900 hover:bg-amber-50 dark:text-amber-100" onClick={openUnitList} data-testid={`review-row-choose-unit-${row.rowId}`}>
+          <button type="button" className="shrink-0 rounded border border-amber-400 px-1.5 text-xs font-medium text-amber-900 hover:bg-amber-50 dark:text-amber-100" onClick={openUnitList} data-testid={`review-row-choose-unit-${row.rowId}`}>
             {t('chooseUnit')}
           </button>
         ) : null}
         {!row.hidden && row.issues.length > 0 && !props.missingQuantity && editable && !compact ? (
           <button
             type="button"
-            className="shrink-0 rounded px-1.5 text-[11px] font-medium text-muted-foreground underline-offset-2 hover:underline"
+            className="shrink-0 rounded px-1.5 text-xs font-medium text-muted-foreground underline-offset-2 hover:underline"
             onClick={() => props.onAction(row.rowId, { type: verified ? 'unverify' : 'verify' })}
             data-testid={`review-row-verify-${row.rowId}`}
           >
@@ -523,7 +531,7 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
           <div className="flex items-center gap-1.5">
             {checkbox}
             {handle}
-            <div className="w-24">{numberInput}</div>
+            <div className="w-20">{numberInput}</div>
             <span className="flex-1 truncate text-xs text-muted-foreground">{translate(locale, `quoteStructure.kind.${row.kind}`)}</span>
             {lotButton}
             {menu}
@@ -579,6 +587,34 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
     </div>
   );
 });
+
+/** The paragraphs of an introduction together: their number and first words; « Afficher » gives the lines back. */
+function NoteGroupRow({ group, top, open, rowIndex, editable, deletion, locale, onToggle }: { group: NoteGroup<EditorRow>; top: number; open: boolean; rowIndex: number; editable: boolean; deletion: LineDeletion; locale: Locale; onToggle: (id: string) => void }) {
+  const shown = group.rows.filter((row) => !row.hidden);
+  const text = (key: string, vars?: Record<string, string | number>) => translate(locale, `tenderResponse.respond.${key}`, vars);
+  const title = text(group.introductory ? 'introGroup' : 'textGroup', { count: paragraphCount(group) });
+  return (
+    <div role="row" aria-rowindex={rowIndex} className="absolute inset-x-0 border-b bg-muted/40 px-1" style={{ top, height: REVIEW_GROUP_HEIGHT }} data-testid={`review-note-group-${group.id}`}>
+      <div role="gridcell" className="flex h-full items-center gap-2 px-1 text-sm">
+        {editable ? (
+          <input
+            type="checkbox"
+            className="size-4 shrink-0 accent-primary"
+            aria-label={lineDeletionText(locale, 'select', { n: title })}
+            checked={shown.every((row) => deletion.selected.has(row.rowId))}
+            onChange={(event) => shown.forEach((row) => deletion.toggle(row.rowId, event.target.checked))}
+          />
+        ) : null}
+        <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" aria-expanded={open} onClick={() => onToggle(group.id)}>
+          {open ? <ChevronDownIcon className="size-4 shrink-0" aria-hidden /> : <ChevronRightIcon className="size-4 shrink-0" aria-hidden />}
+          <span className="shrink-0 font-semibold">{title}</span>
+          <span className="min-w-0 flex-1 truncate text-muted-foreground">{open ? '' : shown[0]?.description}</span>
+          <span className="shrink-0 underline underline-offset-2">{text(open ? 'hideGroup' : 'showGroup')}</span>
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /**
  * M04/F2: virtualised editor of the tender lines (only the rows in view + 8 are rendered, so 2,000 lines scroll
@@ -643,25 +679,41 @@ export function RowsEditor({
     return () => observer.disconnect();
   }, [compact]);
 
-  const display = useMemo(
-    () => (issuesOnly ? rows.filter((row) => !row.hidden && ((row.issues.length > 0 && !row.verified) || missingRowIds.has(row.rowId))) : rows),
-    [issuesOnly, missingRowIds, rows]
+  // Client report 28 Dec 2026: the introductory paragraphs are folded into one line (not while showing only the alerts).
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleGroup = useCallback(
+    (id: string) =>
+      setOpenGroups((current) => {
+        const next = new Set(current);
+        if (!next.delete(id)) next.add(id);
+        return next;
+      }),
+    []
   );
+  const entriesOf = useCallback(
+    (list: readonly EditorRow[]): Array<NoteEntry<EditorRow>> =>
+      issuesOnly
+        ? list.filter((row) => !row.hidden && ((row.issues.length > 0 && !row.verified) || missingRowIds.has(row.rowId))).map((row) => ({ type: 'row', row }))
+        : groupNotes(list).flatMap((entry) => (entry.type === 'group' && openGroups.has(entry.group.id) ? [entry, ...entry.group.rows.map((row) => ({ type: 'row' as const, row }))] : [entry])),
+    [issuesOnly, missingRowIds, openGroups]
+  );
+  const display = useMemo(() => entriesOf(rows), [entriesOf, rows]);
   const positions = useMemo(() => new Map(rows.map((row, index) => [row.rowId, index])), [rows]);
   const autoNumberOf = useMemo(() => autoNumbers(rows), [rows]);
   // v3 I15: rows are one line high; a row with alerts gets a second line (offsets[i] = top of display row i).
   const heightOf = useCallback(
-    (row: EditorRow) => (compact ? REVIEW_CARD_HEIGHT : reviewRowHeight(row, missingRowIds.has(row.rowId))),
+    (row: EditorRow) => (compact ? reviewCardHeight : reviewRowHeight)(row, missingRowIds.has(row.rowId)),
     [compact, missingRowIds]
   );
+  const entryHeight = useCallback((entry: NoteEntry<EditorRow>) => (entry.type === 'group' ? REVIEW_GROUP_HEIGHT : heightOf(entry.row)), [heightOf]);
   const offsets = useMemo(() => {
     const tops = new Array<number>(display.length + 1);
     tops[0] = 0;
-    display.forEach((row, index) => {
-      tops[index + 1] = tops[index] + heightOf(row);
+    display.forEach((entry, index) => {
+      tops[index + 1] = tops[index] + entryHeight(entry);
     });
     return tops;
-  }, [display, heightOf]);
+  }, [display, entryHeight]);
   const totalHeight = offsets[display.length] ?? 0;
   const rowsScrollTop = Math.max(0, scrollTop - headerHeight);
   const firstAt = (top: number) => {
@@ -676,24 +728,25 @@ export function RowsEditor({
   };
   const start = Math.max(0, firstAt(rowsScrollTop) - OVERSCAN);
   const end = Math.min(display.length, firstAt(rowsScrollTop + viewport) + 1 + OVERSCAN);
-  const windowRows = display.slice(start, end);
+  const windowEntries = display.slice(start, end);
   const draggable = editable && !issuesOnly;
 
   /** Keeps a moved row inside the viewport (so it stays rendered and keeps the focus). */
   const reveal = useCallback(
     (rowId: string, list: EditorRow[]) => {
       const element = scrollRef.current;
-      const index = list.findIndex((row) => row.rowId === rowId);
+      const shown = entriesOf(list);
+      const index = shown.findIndex((entry) => entry.type === 'row' && entry.row.rowId === rowId);
       if (!element || index < 0) return;
       let top = 0;
-      for (let position = 0; position < index; position += 1) top += heightOf(list[position]);
-      const height = heightOf(list[index]);
+      for (let position = 0; position < index; position += 1) top += entryHeight(shown[position]);
+      const height = entryHeight(shown[index]);
       const visibleTop = element.scrollTop;
       const visibleHeight = element.clientHeight - headerHeight;
       if (top < visibleTop) element.scrollTop = top;
       else if (top + height > visibleTop + visibleHeight) element.scrollTop = top + height - visibleHeight;
     },
-    [headerHeight, heightOf]
+    [entriesOf, entryHeight, headerHeight]
   );
 
   const onEdit = useCallback((rowId: string, patch: Partial<EditorRow>, group: string) => onChange(updateRow(rows, rowId, patch), group), [onChange, rows]);
@@ -717,7 +770,7 @@ export function RowsEditor({
         case 'up':
         case 'down': {
           const next = moveRow(current, rowId, action.type === 'up' ? -1 : 1);
-          reveal(rowId, issuesOnly ? next.filter((row) => display.some((shown) => shown.rowId === row.rowId)) : next);
+          reveal(rowId, next);
           return onChange(next);
         }
         case 'hide':
@@ -740,7 +793,7 @@ export function RowsEditor({
           return onLocate(rowId);
       }
     },
-    [display, issuesOnly, newRowId, onChange, onLocate, onReset, reveal, rows, sessionRowIds]
+    [newRowId, onChange, onLocate, onReset, reveal, rows, sessionRowIds]
   );
 
   const onCaret = useCallback((rowId: string, caret: number) => carets.current.set(rowId, caret), []);
@@ -830,10 +883,26 @@ export function RowsEditor({
               container: typeof document === 'undefined' ? undefined : document.body,
             }}
           >
-            <SortableContext items={windowRows.map((row) => row.rowId)} strategy={verticalListSortingStrategy}>
+            <SortableContext items={windowEntries.flatMap((entry) => (entry.type === 'row' ? [entry.row.rowId] : []))} strategy={verticalListSortingStrategy}>
               <div style={{ height: totalHeight + 48, position: 'relative' }}>
-                {windowRows.map((row, offset) => {
+                {windowEntries.map((entry, offset) => {
                   const displayIndex = start + offset;
+                  if (entry.type === 'group') {
+                    return (
+                      <NoteGroupRow
+                        key={`group-${entry.group.id}`}
+                        group={entry.group}
+                        top={offsets[displayIndex]}
+                        open={openGroups.has(entry.group.id)}
+                        rowIndex={displayIndex + 2}
+                        editable={editable}
+                        deletion={deletion}
+                        locale={locale}
+                        onToggle={toggleGroup}
+                      />
+                    );
+                  }
+                  const row = entry.row;
                   const index = positions.get(row.rowId) ?? displayIndex;
                   return (
                     <ReviewRow

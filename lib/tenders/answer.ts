@@ -161,8 +161,9 @@ export function offerLetterData(params: {
   tender: TenderRecord;
   company: { name: string; rows: string[]; logoUrl: string | null; city: string | null };
   client: { name: string; rows: string[] } | null;
-  /** Name of the person who sends the offer. */
+  /** Name and position of the person who makes the letter, used when no signatory was chosen on the tender. */
   signatory?: string | null;
+  signatoryTitle?: string | null;
   locale: TranslationLocale;
   now: Date;
 }): OfferLetterPdfData {
@@ -206,7 +207,9 @@ export function offerLetterData(params: {
     closing: t("closing"),
     signature: params.company.name,
     // Client report 24 Dec 2026 P3-02: who signs, and the place for the signature.
-    signatory: params.signatory?.trim() || null,
+    // Client report 28 Dec 2026: the signatory chosen on the tender, with the position; else who makes the letter.
+    signatory: tender.pricing?.signatoryName?.trim() || params.signatory?.trim() || null,
+    signatoryTitle: (tender.pricing?.signatoryName?.trim() ? tender.pricing.signatoryTitle : params.signatoryTitle)?.trim() || null,
     signatureLabel: t("signatureLabel"),
     footer: [params.company.name, ...params.company.rows].join(" · "),
   };
@@ -231,9 +234,9 @@ export async function generateOfferLetter(params: { companyId: IdLike; id: strin
   const locale = params.locale ?? "fr";
   const company = await companyBlock(params.companyId);
   const client = await clientBlock(tender);
-  const signatory = (await User.findOne({ _id: oid(params.actorId) }).select("name").lean<{ name?: string } | null>())?.name ?? null;
+  const maker = await User.findOne({ _id: oid(params.actorId) }).select("name jobTitle").lean<{ name?: string; jobTitle?: string | null } | null>();
   const element = (logoUrl: string | null) =>
-    React.createElement(TenderOfferLetterPdf, { data: offerLetterData({ tender, company: { ...company, logoUrl }, client, signatory, locale, now }) }) as unknown as React.ReactElement<DocumentProps>;
+    React.createElement(TenderOfferLetterPdf, { data: offerLetterData({ tender, company: { ...company, logoUrl }, client, signatory: maker?.name ?? null, signatoryTitle: maker?.jobTitle ?? null, locale, now }) }) as unknown as React.ReactElement<DocumentProps>;
   const finalize = (pdf: Buffer) => finalizeCompanyPdf({ companyId: params.companyId, documentKey: `tenderOffer:${String(tender._id)}`, createdAt: now, pdf });
   let pdf: Buffer;
   try {
@@ -404,7 +407,7 @@ export async function saveTenderPricingSettings(params: {
   companyId: IdLike;
   id: string;
   actorId: string;
-  input: { adjustmentPercent?: number; vatRate?: number; validityDays?: number; leadTime?: string | null; reservations?: string | null };
+  input: { adjustmentPercent?: number; vatRate?: number; validityDays?: number; leadTime?: string | null; reservations?: string | null; signatoryName?: string | null; signatoryTitle?: string | null };
   confirmSentChange?: boolean;
 }): Promise<TenderResult<TenderRecord>> {
   await ConnectDb();
@@ -414,7 +417,7 @@ export async function saveTenderPricingSettings(params: {
   const locked = await sentOfferGuard({ tender, changes: adjusted, confirmed: Boolean(params.confirmSentChange), userId: params.actorId });
   if (locked) return locked;
   const set: Record<string, unknown> = { "pricing.updatedAt": new Date() };
-  for (const key of ["adjustmentPercent", "vatRate", "validityDays", "leadTime", "reservations"] as const) {
+  for (const key of ["adjustmentPercent", "vatRate", "validityDays", "leadTime", "reservations", "signatoryName", "signatoryTitle"] as const) {
     if (params.input[key] !== undefined) set[`pricing.${key}`] = params.input[key];
   }
   const updated = await TenderDocument.findOneAndUpdate({ _id: tender._id, companyId: tender.companyId, deletedAt: null }, { $set: set }, { returnDocument: "after", timestamps: false, runValidators: true })

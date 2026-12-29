@@ -19,8 +19,8 @@ interface FinancialTotalsBarProps {
 
 const toneClassName: Record<FinancialMetricTone, string> = {
   neutral: 'text-foreground',
-  success: 'text-emerald-600 dark:text-emerald-400',
-  danger: 'text-red-600 dark:text-red-400',
+  success: 'text-emerald-700 dark:text-emerald-400',
+  danger: 'text-red-700 dark:text-red-400',
 };
 
 export default function FinancialTotalsBar({ metrics, locale }: FinancialTotalsBarProps) {
@@ -36,7 +36,7 @@ export default function FinancialTotalsBar({ metrics, locale }: FinancialTotalsB
               key={metric.key}
               className={`min-w-42 px-3 py-2.5 text-right ${index > 0 ? 'border-l border-border/60' : ''}`}
             >
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{metric.label}</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{metric.label}</p>
               {metric.kind === 'currency' ? (
                 <PriceDisplay
                   cents={metric.value}

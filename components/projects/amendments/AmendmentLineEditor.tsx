@@ -11,6 +11,7 @@ import { SignedCents, useAmendmentUiText } from '@/components/projects/amendment
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { UnitInput } from '@/components/ui/unit-input';
 import { Label } from '@/components/ui/label';
 import { apiMessageText } from '@/hooks/business-query';
 import { patchAmendment, type AmendmentLineView, type AmendmentView, type ContractPreview } from '@/hooks/useProjectAmendments';
@@ -180,7 +181,7 @@ export function AmendmentLineEditor({
                     <Input id={`${id}-description`} className="min-h-11" maxLength={4000} value={line.description} onChange={(event) => patch(index, { description: event.target.value })} aria-invalid={Boolean(errorFor('description'))} data-testid={`${id}-description`} />
                   </Field>
                   <Field id={`${id}-unit`} label={t('unit')} error={null}>
-                    <Input id={`${id}-unit`} className="min-h-11" maxLength={20} value={line.unit} onChange={(event) => patch(index, { unit: event.target.value })} data-testid={`${id}-unit`} />
+                    <UnitInput id={`${id}-unit`} className="min-h-11" locale={locale} maxLength={20} value={line.unit} onChange={(unit) => patch(index, { unit })} testId={`${id}-unit`} />
                   </Field>
                   <Field id={`${id}-quantity`} label={t('quantityAdd')} error={errorFor('quantityDelta')}>
                     <Input id={`${id}-quantity`} className="min-h-11" inputMode="decimal" autoComplete="off" value={line.quantityText} onChange={(event) => patch(index, { quantityText: event.target.value })} aria-invalid={Boolean(errorFor('quantityDelta'))} data-testid={`${id}-quantity`} />

@@ -305,11 +305,11 @@ const TOUR_BY_ROUTE: Record<string, (locale: Locale) => TourStep[]> = {
     },
     {
       element: '[data-tour-invoice-create-action]',
-      title: locale === 'fr' ? 'Créer la facture' : 'Create invoice',
+      title: locale === 'fr' ? 'Enregistrer ou valider' : 'Save or validate',
       description:
         locale === 'fr'
-          ? 'Cette action finalise la facture. Vous pourrez ensuite envoyer, télécharger PDF et suivre le paiement.'
-          : 'This action finalizes the invoice. Then you can send it, download PDF, and track payment status.',
+          ? 'Le brouillon reste modifiable. « Valider la facture » attribue le numéro définitif et la verrouille ; « Valider et envoyer » ouvre ensuite la fenêtre d’envoi.'
+          : 'The draft stays editable. “Validate invoice” gives the final number and locks it; “Validate and send” then opens the sending window.',
     },
   ],
   '/invoices/[id]': (locale) => [

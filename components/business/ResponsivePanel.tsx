@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { XIcon } from 'lucide-react';
 
@@ -11,6 +11,29 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import type { WindowGuardOption } from '@/components/ui/window-guard';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
+
+/**
+ * Drawer or side sheet, decided when the panel opens. Client report 28 Dec 2026 BUG-12: turning a phone (or narrowing
+ * the window) while the panel was open swapped one for the other, which rebuilt the form and lost what was typed.
+ */
+function usePanelMode(open: boolean): boolean {
+  const isMobile = useIsMobile();
+  const latest = useRef(isMobile);
+  useEffect(() => {
+    latest.current = isMobile;
+  }, [isMobile]);
+  const [kept, setKept] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    // The screen size is only known just after the first display (useIsMobile).
+    const timer = window.setTimeout(() => setKept(latest.current), 250);
+    return () => {
+      window.clearTimeout(timer);
+      setKept(null);
+    };
+  }, [open]);
+  return kept ?? isMobile;
+}
 
 /**
  * M03/F2: side Sheet on desktop, bottom Drawer below 768 px (same pattern as /settings/workflows).
@@ -39,7 +62,7 @@ export function ResponsivePanel({
   /** Unsaved changes (components/ui/window-guard.tsx): automatic unless set; false for filters and previews. */
   guard?: WindowGuardOption;
 }) {
-  const isMobile = useIsMobile();
+  const isMobile = usePanelMode(open);
   const { locale } = useLocale();
   // M04/T6: panels open from state (no DialogTrigger), so Radix would send focus to <body> on close. The element
   // focused when the panel opens (the opener) gets the focus back when it closes.

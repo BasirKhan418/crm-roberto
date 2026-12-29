@@ -43,7 +43,7 @@ const WORK_ITEM = alpha.quoteProject.workItems[1];
 
 async function openReview(page: Page) {
   await page.goto(`/tenders/${TENDER}/review`);
-  await expect(page.getByTestId("review-status")).toHaveText("To check");
+  await expect(page.getByTestId("review-status")).toHaveText(/^(To check( \(\d+\))?|Lines checked)$/);
   await expect(page.locator('[role="row"][data-row-id]').first()).toBeVisible();
   await expect(page.getByTestId("review-save-state")).toHaveAttribute("data-state", "saved");
 }

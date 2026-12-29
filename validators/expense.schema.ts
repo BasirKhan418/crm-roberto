@@ -159,6 +159,8 @@ export const updateExpenseSchema = z
   .object({
     status: z.enum(EXPENSE_STATUS).optional(),
     confirmPaidFinancialChange: z.boolean().optional(),
+    /** BUG-08: the user has read the warnings of the scanned document and validates it anyway. */
+    confirmOcrWarnings: z.boolean().optional(),
     amountExclVatCents: optionalMoneyToCentsSchema,
     vatRate: z.preprocess(toNumber, z.number().min(0).max(100).optional()),
     expenseDate: optionalDateSchema.optional(),
@@ -206,7 +208,7 @@ export const updateExpenseSchema = z
       });
     }
   })
-  .refine((input) => Object.keys(input).some((key) => key !== "confirmPaidFinancialChange"), {
+  .refine((input) => Object.keys(input).some((key) => key !== "confirmPaidFinancialChange" && key !== "confirmOcrWarnings"), {
     message: createI18nKey("serverMessages.atLeastOneFieldMustBeProvided"),
   });
 

@@ -34,7 +34,7 @@ export function ContactProfileTabs({ tabs, active, onChange, ...rest }: { tabs: 
               className="h-auto min-h-9 flex-none rounded-full border border-border bg-background px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground dark:data-active:border-primary dark:data-active:bg-primary dark:data-active:text-primary-foreground"
             >
               {tab.label}
-              {tab.count ? <span className="rounded-full bg-foreground/10 px-1.5 text-[11px] font-semibold tabular-nums">{tab.count}</span> : null}
+              {tab.count ? <span className="rounded-full bg-foreground/10 px-1.5 text-xs font-semibold tabular-nums">{tab.count}</span> : null}
             </TabsTrigger>
           ))}
         </TabsList>

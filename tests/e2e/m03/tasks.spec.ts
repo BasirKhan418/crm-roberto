@@ -10,6 +10,7 @@
  */
 import type { APIRequestContext } from "@playwright/test";
 
+import { pickRecord } from "../../setup/pick-record";
 import { TEST_BASE_URL } from "../../setup/test-env";
 import { authFile, expect, expectNoHorizontalScroll, expectToast, isMobileProject, seedIds, test } from "../fixtures";
 
@@ -63,7 +64,7 @@ test.describe("tasks", () => {
       // is on the team of the seeded "from quote" project, which no API test counts tasks on.
       await expect(page.getByTestId("task-quick-add-submit")).toBeDisabled();
       await expect(page.getByTestId("task-quick-add-hint")).toBeVisible();
-      await page.getByTestId("task-quick-add-project").selectOption(alpha.quoteProject.project);
+      await pickRecord(page, "task-quick-add-project", alpha.quoteProject.project);
       await page.getByTestId("task-quick-add").press("Enter");
       const body = (await (await createdResponse).json()) as { item: { _id: string; assigneeId: string; projectId: string } };
       created.push(body.item._id);

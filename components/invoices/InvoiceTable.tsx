@@ -7,9 +7,10 @@ import { ArrowDownIcon, ArrowUpIcon, BellIcon, CheckCircle2Icon, DownloadIcon, F
 
 import { CustomFieldCardValues, CustomFieldCells, CustomFieldHeads, useCustomFieldColumns } from '@/components/custom-fields/customFieldColumns';
 import { useWorkflowStepColumn, WorkflowStepCardBadge, WorkflowStepCell, WorkflowStepHead } from '@/components/workflows/WorkflowStepColumn';
+import { InvoiceSendStatusBadge, InvoiceValidationBadge } from '@/components/invoices/InvoiceSendStatusBadge';
 import type { InvoiceListItem } from '@/hooks/useInvoices';
 import { InvoiceStatusBadge } from '@/components/ui/InvoiceStatusBadge';
-import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
+import { formatInvoiceDisplayNumber, translate } from '@/lib/i18n/messages';
 import { invoiceSign, isCreditNote, isFullyCredited } from '@/lib/invoices/kind';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { Button } from '@/components/ui/button';
@@ -98,7 +99,7 @@ function ReminderStateBadge({
 
   return (
     <span
-      className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold shadow-xs ring-1 ring-inset ring-current/10 whitespace-nowrap ${tone} ${compact ? 'text-[11px]' : 'text-xs'}`}
+      className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold shadow-xs ring-1 ring-inset ring-current/10 whitespace-nowrap ${tone} ${compact ? 'text-xs' : 'text-xs'}`}
       title={label}
     >
       <BellIcon className={compact ? 'size-3.5' : 'size-4'} />
@@ -139,13 +140,18 @@ interface InvoiceTableProps {
     paymentProgress: string;
     depositAmount: string;
     depositPaymentDate: string;
+    /** Payment status (client report 27 Dec 2026: validation, sending and payment are three statuses). */
     status: string;
+    validation?: string;
+    sending?: string;
     actions: string;
     quickActions: string;
     view: string;
     edit: string;
     send: string;
     sendInvoice: string;
+    /** After a first successful send. */
+    resendInvoice?: string;
     sendReminder: string;
     createTicket?: string;
     recordPayment?: string;
@@ -179,6 +185,8 @@ export type InvoiceTableColumnKey =
   | 'paymentProgress'
   | 'depositAmount'
   | 'depositPaymentDate'
+  | 'validation'
+  | 'sending'
   | 'status';
 
 export default function InvoiceTable({
@@ -254,6 +262,8 @@ export default function InvoiceTable({
   const selectedIdsSet = new Set(selectedInvoiceIds);
   const allVisibleSelected = items.length > 0 && items.every((invoice) => selectedIdsSet.has(invoice._id));
 
+  const sendLabel = (invoice: InvoiceListItem) => ((invoice.sendState?.sentBefore ?? Boolean(invoice.sentAt)) ? labels.resendInvoice ?? labels.sendInvoice : labels.sendInvoice);
+
   function renderPrimaryAction(invoice: InvoiceListItem, className?: string) {
     if (!canManageActions) {
       return (
@@ -286,7 +296,7 @@ export default function InvoiceTable({
           }}
         >
           <SendIcon className="size-3.5" />
-          {labels.sendInvoice}
+          {sendLabel(invoice)}
         </Button>
       );
     }
@@ -355,7 +365,7 @@ export default function InvoiceTable({
             </Link>
           </DropdownMenuItem>
           {/* Client report 17 Dec 2026 (I8): only a draft is edited (an issued invoice is corrected by a credit note). */}
-          {canManageActions && invoice.status === 'draft' && !invoice.quoteId ? (
+          {canManageActions && invoice.status === 'draft' ? (
             <DropdownMenuItem asChild>
               <Link href={`/invoices/${invoice._id}/edit`}>
                 <PencilIcon className="size-4" />
@@ -368,14 +378,14 @@ export default function InvoiceTable({
             <DropdownMenuItem asChild>
               <Link href={`/invoices/${invoice._id}?action=issue`} data-testid="invoice-row-issue">
                 <CheckCircle2Icon className="size-4" />
-                {locale === 'fr' ? 'Émettre la facture' : 'Issue invoice'}
+                {locale === 'fr' ? 'Valider la facture' : 'Validate invoice'}
               </Link>
             </DropdownMenuItem>
           ) : null}
           {canManageActions ? (
             <DropdownMenuItem onSelect={() => onSend(invoice)} disabled={invoice.status === 'draft' || (invoice.status === 'paid' && !isCreditNote(invoice))}>
               <SendIcon className="size-4" />
-              {labels.sendInvoice}
+              {sendLabel(invoice)}
             </DropdownMenuItem>
           ) : null}
           {canManageActions && onSendReminder && invoice.status !== 'paid' && invoice.status !== 'draft' && !isCreditNote(invoice) && !isFullyCredited(invoice) ? (
@@ -484,19 +494,21 @@ export default function InvoiceTable({
                           {invoice.clientSnapshot.fullName}
                         </Link>
                       ) : null}
-                      <p className="mt-0.5 text-[11px] font-medium text-muted-foreground">{displayInvoiceNumber}</p>
+                      <p className="mt-0.5 text-xs font-medium text-muted-foreground">{displayInvoiceNumber}</p>
                       {isVisible('dueDate') ? (
-                        <p className="mt-1 text-[11px]" style={getDueDateStyle(invoice.dueDate, invoice.status)}>
+                        <p className="mt-1 text-xs" style={getDueDateStyle(invoice.dueDate, invoice.status)}>
                           {labels.dueDate}: {formatDate(invoice.dueDate)}
                         </p>
                       ) : null}
                       <div className="mt-1"><CustomFieldCardValues columns={cfColumns} row={invoice} /><WorkflowStepCardBadge workflow={wfColumn} row={invoice} /></div>
                     </div>
                     <div className="flex flex-col items-end gap-1.5 shrink-0">
-                      {isVisible('status') ? <InvoiceStatusBadge status={invoice.status} creditNote={isCreditNote(invoice)} fullyCredited={isFullyCredited(invoice)} locale={locale} className="mt-0.5" /> : null}
+                      {isVisible('validation') && invoice.status !== 'draft' ? <InvoiceValidationBadge draft={false} locale={locale} /> : null}
+                      {isVisible('status') || invoice.status === 'draft' ? <InvoiceStatusBadge status={invoice.status} creditNote={isCreditNote(invoice)} fullyCredited={isFullyCredited(invoice)} locale={locale} className="mt-0.5" /> : null}
+                      {isVisible('sending') && invoice.sendState && invoice.status !== 'draft' ? <InvoiceSendStatusBadge state={invoice.sendState} locale={locale} /> : null}
                       <ReminderStateBadge invoice={invoice} locale={locale} compact />
                       {invoice.status === 'partial_paid' ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-700 dark:bg-amber-950/30 dark:text-amber-400">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-amber-700 dark:bg-amber-950/30 dark:text-amber-400">
                           <span className="size-1.5 rounded-full bg-amber-500 animate-ping" />
                           {locale === 'fr' ? 'Partiel' : 'Partial'}
                         </span>
@@ -506,7 +518,7 @@ export default function InvoiceTable({
 
                   {showDepositSummary ? (
                     <div className="mx-4 rounded-lg border border-border/60 bg-background/70 px-3 py-2">
-                      <div className="grid grid-cols-2 gap-3 text-[11px]">
+                      <div className="grid grid-cols-2 gap-3 text-xs">
                         {isVisible('depositAmount') ? (
                           <div className="min-w-0">
                             <p className="text-muted-foreground">{labels.depositAmount}</p>
@@ -531,7 +543,7 @@ export default function InvoiceTable({
 
                   {showPaymentSummary ? (
                     <div className="mx-4 rounded-lg border border-border/60 bg-background/70 px-3 py-2">
-                      <div className="grid grid-cols-2 gap-3 text-[11px]">
+                      <div className="grid grid-cols-2 gap-3 text-xs">
                         {isVisible('amountPaid') ? (
                           <div className="min-w-0">
                             <p className="text-muted-foreground">{labels.amountPaid}</p>
@@ -547,7 +559,7 @@ export default function InvoiceTable({
                       </div>
                       {isVisible('paymentProgress') ? (
                         <div className="mt-2">
-                          <div className="mb-1 flex items-center justify-between text-[10px] text-muted-foreground">
+                          <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
                             <span>{labels.paymentProgress}</span>
                             <span className="font-semibold text-foreground">{paymentProgressPercent}%</span>
                           </div>
@@ -605,13 +617,13 @@ export default function InvoiceTable({
                   />
                 </TableHead>
               ) : null}
-              <TableHead className="h-11 pl-5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              <TableHead className="h-11 pl-5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 {onToggleNumberSort ? (
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-7 px-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground"
+                    className="h-7 px-1 text-xs font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground"
                     onClick={onToggleNumberSort}
                   >
                     {labels.invoiceNumber}
@@ -621,19 +633,21 @@ export default function InvoiceTable({
                   labels.invoiceNumber
                 )}
               </TableHead>
-              {isVisible('client') ? <TableHead className="h-11 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.client}</TableHead> : null}
-              {isVisible('date') ? <TableHead className="h-11 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.date}</TableHead> : null}
-              {isVisible('dueDate') ? <TableHead className="h-11 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.dueDate}</TableHead> : null}
-              {isVisible('totalIncludingTax') ? <TableHead className="h-11 text-right text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.totalIncludingTax}</TableHead> : null}
-              {isVisible('amountPaid') ? <TableHead className="h-11 text-right text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.amountPaid}</TableHead> : null}
-              {isVisible('remainingAmount') ? <TableHead className="h-11 text-right text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.remainingAmount}</TableHead> : null}
-              {isVisible('paymentProgress') ? <TableHead className="h-11 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.paymentProgress}</TableHead> : null}
-              {showDepositColumns && isVisible('depositAmount') ? <TableHead className="h-11 text-right text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.depositAmount}</TableHead> : null}
-              {showDepositColumns && isVisible('depositPaymentDate') ? <TableHead className="h-11 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.depositPaymentDate}</TableHead> : null}
-              {isVisible('status') ? <TableHead className="h-11 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.status}</TableHead> : null}
+              {isVisible('client') ? <TableHead className="h-11 text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.client}</TableHead> : null}
+              {isVisible('date') ? <TableHead className="h-11 text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.date}</TableHead> : null}
+              {isVisible('dueDate') ? <TableHead className="h-11 text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.dueDate}</TableHead> : null}
+              {isVisible('totalIncludingTax') ? <TableHead className="h-11 text-right text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.totalIncludingTax}</TableHead> : null}
+              {isVisible('amountPaid') ? <TableHead className="h-11 text-right text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.amountPaid}</TableHead> : null}
+              {isVisible('remainingAmount') ? <TableHead className="h-11 text-right text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.remainingAmount}</TableHead> : null}
+              {isVisible('paymentProgress') ? <TableHead className="h-11 text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.paymentProgress}</TableHead> : null}
+              {showDepositColumns && isVisible('depositAmount') ? <TableHead className="h-11 text-right text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.depositAmount}</TableHead> : null}
+              {showDepositColumns && isVisible('depositPaymentDate') ? <TableHead className="h-11 text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.depositPaymentDate}</TableHead> : null}
+              {isVisible('validation') ? <TableHead className="h-11 text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.validation ?? 'Validation'}</TableHead> : null}
+              {isVisible('sending') ? <TableHead className="h-11 text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.sending ?? translate(locale, 'sendDialog.status.label')}</TableHead> : null}
+              {isVisible('status') ? <TableHead className="h-11 text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.status}</TableHead> : null}
               <CustomFieldHeads columns={cfColumns} />
                     <WorkflowStepHead workflow={wfColumn} />
-              <TableHead className="h-11 pr-4 text-right text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.quickActions}</TableHead>
+              <TableHead className="h-11 pr-4 text-right text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.quickActions}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -651,6 +665,8 @@ export default function InvoiceTable({
                     {isVisible('paymentProgress') ? <TableCell className="py-4"><Skeleton className="h-4 w-20" /></TableCell> : null}
                     {showDepositColumns && isVisible('depositAmount') ? <TableCell className="py-4"><Skeleton className="ml-auto h-5 w-20" /></TableCell> : null}
                     {showDepositColumns && isVisible('depositPaymentDate') ? <TableCell className="py-4"><Skeleton className="h-4 w-24" /></TableCell> : null}
+                    {isVisible('validation') ? <TableCell className="py-4"><Skeleton className="h-5 w-16 rounded-full" /></TableCell> : null}
+                    {isVisible('sending') ? <TableCell className="py-4"><Skeleton className="h-5 w-24 rounded-full" /></TableCell> : null}
                     {isVisible('status') ? <TableCell className="py-4"><Skeleton className="h-5 w-16 rounded-full" /></TableCell> : null}
                     {cfColumns.map((column) => <TableCell key={column.id} className="py-4"><Skeleton className="h-4 w-16" /></TableCell>)}
                     {wfColumn ? <TableCell className="py-4"><Skeleton className="h-4 w-16" /></TableCell> : null}
@@ -733,7 +749,7 @@ export default function InvoiceTable({
                       {isVisible('paymentProgress') ? (
                         <TableCell className="py-4 align-middle">
                           {isCreditNote(invoice) ? <span className="text-sm text-muted-foreground">—</span> : <div className="max-w-28">
-                            <div className="mb-1 flex items-center justify-between text-[11px]">
+                            <div className="mb-1 flex items-center justify-between text-xs">
                               <span className="text-muted-foreground">{paymentProgressPercent}%</span>
                             </div>
                             <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted/70">
@@ -761,10 +777,21 @@ export default function InvoiceTable({
                           </span>
                         </TableCell>
                       ) : null}
+                      {isVisible('validation') ? (
+                        <TableCell className="py-4 align-middle">
+                          <InvoiceValidationBadge draft={invoice.status === 'draft'} locale={locale} />
+                        </TableCell>
+                      ) : null}
+                      {isVisible('sending') ? (
+                        <TableCell className="max-w-52 py-4 align-middle">
+                          {invoice.status === 'draft' || !invoice.sendState ? <span className="text-sm text-muted-foreground">—</span> : <InvoiceSendStatusBadge state={invoice.sendState} locale={locale} details />}
+                        </TableCell>
+                      ) : null}
                       {isVisible('status') ? (
                         <TableCell className="py-4 align-middle">
                           <div className="flex flex-col items-start gap-1">
-                            <InvoiceStatusBadge status={invoice.status} creditNote={isCreditNote(invoice)} fullyCredited={isFullyCredited(invoice)} locale={locale} />
+                            {/* A draft has no payment status; without the validation column its badge stays here. */}
+                            {invoice.status === 'draft' && isVisible('validation') ? <span className="text-sm text-muted-foreground">—</span> : <InvoiceStatusBadge status={invoice.status} creditNote={isCreditNote(invoice)} fullyCredited={isFullyCredited(invoice)} locale={locale} />}
                             <ReminderStateBadge invoice={invoice} locale={locale} />
                           </div>
                         </TableCell>

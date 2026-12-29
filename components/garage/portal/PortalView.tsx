@@ -94,7 +94,7 @@ export function PortalView({ token, locale }: { token: string; locale: Locale })
       <div className="mx-auto w-full max-w-3xl space-y-5">
         <header className="space-y-1">
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <ShieldCheckIcon className="size-4 text-emerald-600" aria-hidden />
+            <ShieldCheckIcon className="size-4 text-emerald-700" aria-hidden />
             {t(item.kind === 'customer' ? 'customerOf' : 'claimOf', { company: item.companyName })}
           </p>
           <h1 className="text-2xl font-semibold tracking-tight" data-testid="portal-public-title">

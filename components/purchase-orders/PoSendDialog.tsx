@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 
 import { ExternalLinkIcon, Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -8,7 +8,8 @@ import { toast } from 'sonner';
 import { StateDialog } from '@/components/materials/StateDialog';
 import { useLocale } from '@/components/providers/locale-provider';
 import { OrderWarnings } from '@/components/purchasing/OrderWarnings';
-import { RecipientsField } from '@/components/send/RecipientsField';
+import { RecipientsField, type RecipientsFieldHandle } from '@/components/send/RecipientsField';
+import { SEND_WINDOW_CLASS } from '@/components/send/send-window';
 import { SendHistoryPanel, useSendPrefill } from '@/components/send/SendHistoryPanel';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
@@ -26,10 +27,12 @@ import { PURCHASE_ORDER_MESSAGE_MAX, sendPurchaseOrderSchema } from '@/validator
  * recipient (the supplier's e-mail by default, or the last send's) + unlimited Cc, and the send history. The PDF is
  * rendered by the server at send time; "Preview PDF" appears once a PDF exists.
  */
-export function PoSendDialog({ order, onOpenChange, onDone }: { order: PurchaseOrderItem; onOpenChange: (open: boolean) => void; onDone: (order: PurchaseOrderItem) => void }) {
+export function PoSendDialog({ order, onOpenChange, onDone, onRefresh }: { order: PurchaseOrderItem; onOpenChange: (open: boolean) => void; onDone: (order: PurchaseOrderItem) => void; onRefresh?: () => void }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `purchaseOrders.ui.${key}`, vars);
   const resend = order.status === 'sent';
+  // Client report 27 Dec 2026 UX-21: opened on a draft or submitted order, the window validates it, then sends it.
+  const validate = order.status === 'draft' || order.status === 'pending_approval';
   const fallback: SendRecipients =
     order.sentTo.length > 0 ? { to: order.sentTo[0], cc: order.sentTo.slice(1) } : { to: order.supplier?.email ? order.supplier.email.toLowerCase() : '', cc: [] };
   const { prefill } = useSendPrefill('purchase_order', order._id, true);
@@ -44,28 +47,42 @@ export function PoSendDialog({ order, onOpenChange, onDone }: { order: PurchaseO
   const [recipientError, setRecipientError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const recipientsRef = useRef<RecipientsFieldHandle>(null);
+  // Set at once, before the button is redrawn as disabled: a double click sends one e-mail.
+  const inFlight = useRef(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (inFlight.current) return;
     setFormError(null);
-    const checked = checkRecipients(recipients);
+    // An address typed and not confirmed counts: one click sends.
+    const typed = recipientsRef.current?.flush() ?? { ok: true as const, value: recipients };
+    if (!typed.ok) {
+      setRecipientError(typed.message);
+      return;
+    }
+    const checked = checkRecipients(typed.value);
     if (!checked.ok) {
       setRecipientError(translate(locale, checked.messageKey, { email: checked.email ?? '' }));
       return;
     }
-    const check = sendPurchaseOrderSchema.safeParse({ to: checked.value.to, cc: checked.value.cc, message, ...(resend ? { resend: true } : {}) });
+    const check = sendPurchaseOrderSchema.safeParse({ to: checked.value.to, cc: checked.value.cc, message, ...(resend ? { resend: true } : {}), ...(validate ? { validate: true } : {}) });
     if (!check.success) {
       setRecipientError(apiMessageText(locale, check.error.issues[0]?.message));
       return;
     }
+    inFlight.current = true;
     setSaving(true);
     const result = await sendBusinessRequest<{ item: PurchaseOrderItem }>(`/api/purchase-orders/${order._id}/send`, 'POST', check.data);
+    inFlight.current = false;
     setSaving(false);
     if (!result.ok) {
       const fields = apiFieldErrors(locale, result.errors);
       const recipientField = Object.keys(fields).find((field) => field === 'to' || field.startsWith('cc') || field.startsWith('recipients'));
       if (recipientField) setRecipientError(fields[recipientField]);
       else setFormError(apiMessageText(locale, result.message));
+      // The order may have been validated although the e-mail failed: the page shows its real status.
+      if (validate) onRefresh?.();
       return;
     }
     toast.success(t('sentTo', { number: order.number, count: 1 + checked.value.cc.length }));
@@ -74,10 +91,11 @@ export function PoSendDialog({ order, onOpenChange, onDone }: { order: PurchaseO
   }
 
   return (
-    <StateDialog open onOpenChange={onOpenChange} title={resend ? t('resendTitle', { number: order.number }) : t('sendTitle', { number: order.number })} description={t('sendDescription')} testId="po-send-dialog" className="sm:max-w-xl">
+    <StateDialog open onOpenChange={onOpenChange} title={t(resend ? 'resendTitle' : validate ? 'validateSendTitle' : 'sendTitle', { number: order.number })} description={t(validate ? 'validateSendDescription' : 'sendDescription')} testId="po-send-dialog" className={`${SEND_WINDOW_CLASS} content-start sm:max-w-xl`}>
       <form className="space-y-3" onSubmit={submit} noValidate>
         <OrderWarnings address={order.deliveryAddress} contact={order.deliveryContact ?? null} toSite={order.deliveryTarget === 'project'} overOrders={order.overOrders ?? []} />
         <RecipientsField
+          ref={recipientsRef}
           value={recipients}
           onChange={(next) => {
             setEdited(true);
@@ -119,7 +137,7 @@ export function PoSendDialog({ order, onOpenChange, onDone }: { order: PurchaseO
           </Button>
           <Button type="submit" className="min-h-11 sm:min-h-9" disabled={saving} data-testid="po-send-confirm">
             {saving ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
-            {resend ? t('actions.resend') : t('actions.send')}
+            {t(resend ? 'actions.resend' : validate ? 'actions.validateSend' : 'actions.send')}
           </Button>
         </DialogFooter>
       </form>

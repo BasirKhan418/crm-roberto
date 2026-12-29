@@ -2,7 +2,7 @@
 
 /**
  * Client report 24 Dec 2026 §3: taking lines, or a whole lot, out of a tender — the same on « Vérifier les lignes » and
- * « Répondre à l'AO ». A line taken out stays on screen, struck in red, and « Rétablir » gives it back with its
+ * « Chiffrer l'appel d'offres ». A line taken out stays on screen, struck in red, and « Rétablir » gives it back with its
  * quantity and price. Deleting a lot asks first.
  */
 import { useCallback, useMemo, useState } from 'react';

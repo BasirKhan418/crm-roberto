@@ -44,7 +44,7 @@ export function CountBadge({
   const badge = (
     <span
       className={cn(
-        'inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-bold leading-none text-white',
+        'inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold leading-none text-white',
         COUNT_BADGE_TONE_CLASSES[tone],
         className
       )}

@@ -648,13 +648,13 @@ export default function TicketDetailPage() {
                         <div className="space-y-2">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <p className="text-sm font-bold text-foreground sm:text-base">{authorLabel}</p>
-                            <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${tone.badge}`}>{messageLabel}</span>
-                            <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                            <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${tone.badge}`}>{messageLabel}</span>
+                            <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                               #{ticket.messages.length - index}
                             </span>
                           </div>
                         </div>
-                        <p className="text-[11px] font-medium text-muted-foreground">{formatDateTime(message.createdAt, locale)}</p>
+                        <p className="text-xs font-medium text-muted-foreground">{formatDateTime(message.createdAt, locale)}</p>
                       </div>
 
                       {message.body ? (
@@ -666,10 +666,10 @@ export default function TicketDetailPage() {
                       {Array.isArray(message.attachments) && message.attachments.length > 0 ? (
                         <div className={`mt-3 rounded-xl border p-3 ${tone.attachments}`}>
                           <div className="mb-2 flex items-center justify-between gap-2">
-                            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-foreground/80">
+                            <p className="text-xs font-bold uppercase tracking-[0.18em] text-foreground/80">
                               {t.messageAttachments}
                             </p>
-                            <span className="text-[11px] font-medium text-muted-foreground">{message.attachments.length}</span>
+                            <span className="text-xs font-medium text-muted-foreground">{message.attachments.length}</span>
                           </div>
                           <div className="space-y-2">
                             {message.attachments.map((attachment, index) => {
@@ -693,7 +693,7 @@ export default function TicketDetailPage() {
                                     </span>
                                     <span className="min-w-0">
                                       <span className="block truncate text-sm font-semibold text-foreground">{fileName}</span>
-                                      {fileMeta ? <span className="block text-[11px] text-muted-foreground">{fileMeta}</span> : null}
+                                      {fileMeta ? <span className="block text-xs text-muted-foreground">{fileMeta}</span> : null}
                                     </span>
                                   </span>
                                   <ExternalLinkIcon className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />

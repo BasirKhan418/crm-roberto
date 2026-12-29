@@ -4,6 +4,7 @@ import { getStatementTemplate, saveStatementTemplate } from "@/db/repository/sta
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { localeOfUser } from "@/lib/construction/billing-http";
 import { failureResponse, internalError, readJson } from "@/lib/projects/http";
+import { getClientIp } from "@/utils/api/request";
 import { buildValidationError } from "@/utils/api/validation";
 import { statementTemplateSchema } from "@/validators/statement-template.schema";
 
@@ -35,7 +36,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     const { id } = await params;
     const parsed = statementTemplateSchema.safeParse((await readJson(request)) ?? {});
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
-    const result = await saveStatementTemplate({ companyId: auth.companyObjectId, tenant: auth.tenant, invoiceId: id, input: parsed.data, actorId: auth.user.id, locale: localeOfUser(auth.user.locale) });
+    const result = await saveStatementTemplate({ companyId: auth.companyObjectId, tenant: auth.tenant, invoiceId: id, input: parsed.data, actorId: auth.user.id, locale: localeOfUser(auth.user.locale), ipAddress: getClientIp(request) });
     if (!result.success) return failureResponse(result);
     return NextResponse.json({ success: true, item: result.data });
   } catch (error) {

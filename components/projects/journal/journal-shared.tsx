@@ -180,7 +180,7 @@ export function ReportPhotoImage({
   const pending = photo.processingStatus === "pending";
   return (
     <span
-      className="flex size-full flex-col items-center justify-center gap-1 p-1 text-center text-[11px] leading-tight text-muted-foreground"
+      className="flex size-full flex-col items-center justify-center gap-1 p-1 text-center text-xs leading-tight text-muted-foreground"
       data-testid="daily-report-photo-placeholder"
     >
       {pending ? (

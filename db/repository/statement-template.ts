@@ -10,10 +10,11 @@ import DocumentModel from "@/db/models/Document";
 import Invoice from "@/db/models/Invoice";
 import StatementTemplate, { type StatementTemplateDoc } from "@/db/models/StatementTemplate";
 import { recordAuditLog } from "@/db/repository/audit";
-import { addDocumentVersion, createDocument, type DocumentAccess } from "@/db/repository/document";
+import { fileGeneratedDocument, uniqueDocumentName, type DocumentAccess } from "@/db/repository/document";
 import { defaultCategoryId } from "@/db/repository/document-category";
 import { readStoredObject } from "@/lib/chat/storage";
 import { formatCents } from "@/lib/construction/billing-ui";
+import { filledStatementName, formerStatementNames, statementOriginKey } from "@/lib/construction/statement-files";
 import { isNumericStatementValue } from "@/lib/construction/statement-values";
 import { createI18nKey, formatInvoiceDisplayNumber, translate, type TranslationLocale } from "@/lib/i18n/messages";
 import { projectBillingPdfDataOf, PROJECT_BILLING_PDF_FIELDS } from "@/lib/pdf/project-billing-pdf";
@@ -201,7 +202,42 @@ export async function getStatementTemplate(params: { companyId: ObjectIdT; tenan
   };
 }
 
-export async function saveStatementTemplate(params: { companyId: ObjectIdT; tenant: TenantScope; invoiceId: string; input: StatementTemplateInput; actorId: string; locale: TranslationLocale }): Promise<Result<StatementTemplateView>> {
+/** A template imported on this screen is a document of the last minutes; any other document is left as it is. */
+const FRESH_UPLOAD_MS = 30 * 60 * 1000;
+
+/**
+ * Client report 28 Dec 2026 BUG-10: the same template imported again (for the next situation, or twice) stayed as one
+ * more document with the same name and version. The same file is not kept twice: the document already filed is used.
+ * Another file under the same name gets its own name, with the situation.
+ */
+async function withoutTemplateDuplicate(params: { companyId: ObjectIdT; invoice: InvoiceRow; sequence: number | null; source: DocumentRow; actorId: string; locale: TranslationLocale; ipAddress?: string | null }): Promise<ObjectIdT> {
+  const { companyId, invoice, source } = params;
+  type Row = { _id: ObjectIdT; createdBy: ObjectIdT; createdAt?: Date; immutable?: boolean; currentVersion?: number; versions: Array<{ version: number; sha256?: string | null }> };
+  const shaOf = (row: Row) => row.versions.find((version) => version.version === (row.currentVersion ?? 1))?.sha256 ?? null;
+  const uploaded = await DocumentModel.findOne({ _id: source._id, companyId, deletedAt: null }).select("createdBy createdAt immutable currentVersion versions.version versions.sha256").lean<Row | null>();
+  const fresh =
+    uploaded && !uploaded.immutable && uploaded.versions.length === 1 && String(uploaded.createdBy) === params.actorId && Date.now() - new Date(uploaded.createdAt ?? 0).getTime() < FRESH_UPLOAD_MS;
+  if (!fresh || !source.projectId || (await StatementTemplate.exists({ companyId, $or: [{ sourceDocumentId: source._id }, { filledDocumentId: source._id }] }))) return source._id;
+  const twins = await DocumentModel.find({ companyId, projectId: source.projectId, name: source.name, deletedAt: null, originKey: null, _id: { $ne: source._id } })
+    .sort({ createdAt: -1 })
+    .select("createdBy createdAt immutable currentVersion versions.version versions.sha256")
+    .lean<Row[]>();
+  if (twins.length === 0) return source._id;
+  const sha = shaOf(uploaded);
+  const same = sha ? twins.find((row) => shaOf(row) === sha) : undefined;
+  const actor = new mongoose.Types.ObjectId(params.actorId);
+  if (same) {
+    await DocumentModel.updateOne({ _id: source._id, companyId, deletedAt: null }, { $set: { deletedAt: new Date(), updatedBy: actor } });
+    await recordAuditLog({ entityType: "document", entityId: String(source._id), companyId: String(companyId), action: "deleted", performedBy: params.actorId, oldValue: { name: source.name, versions: 1 }, newValue: { sameFileAs: String(same._id) }, ipAddress: params.ipAddress ?? null });
+    return same._id;
+  }
+  const wanted = params.sequence ? translate(params.locale, "billing.ui.statementTemplate.templateNameFor", { name: source.name, n: params.sequence }) : source.name;
+  const name = await uniqueDocumentName({ companyId, projectId: invoice.projectId ?? null, name: wanted, exceptId: source._id });
+  await DocumentModel.updateOne({ _id: source._id, companyId, deletedAt: null }, { $set: { name, updatedBy: actor } });
+  return source._id;
+}
+
+export async function saveStatementTemplate(params: { companyId: ObjectIdT; tenant: TenantScope; invoiceId: string; input: StatementTemplateInput; actorId: string; locale: TranslationLocale; ipAddress?: string | null }): Promise<Result<StatementTemplateView>> {
   await ConnectDb();
   const loaded = await loadSituation(params);
   if (!loaded.success) return loaded;
@@ -211,7 +247,7 @@ export async function saveStatementTemplate(params: { companyId: ObjectIdT; tena
     const source = await documentOf(params.companyId, new mongoose.Types.ObjectId(params.input.sourceDocumentId));
     if (!source?.current || (source.projectId && String(source.projectId) !== String(invoice.projectId))) return fail(400, "billing.validation.invalidId", "sourceDocumentId");
     if (source.current.mimeType !== "application/pdf") return fail(400, "billing.ui.statementTemplate.pdfOnly", "sourceDocumentId");
-    set.sourceDocumentId = source._id;
+    set.sourceDocumentId = await withoutTemplateDuplicate({ companyId: params.companyId, invoice, sequence: projectBillingPdfDataOf(invoice as never)?.sequence ?? null, source, actorId: params.actorId, locale: params.locale, ipAddress: params.ipAddress });
     // A new template: its zones start empty.
     if (params.input.zones === undefined) set.zones = [];
   }
@@ -255,7 +291,8 @@ export async function fillStatementTemplate(params: {
 
   const bytes = await readStoredObject(source.current.storageKey, SOURCE_MAX_BYTES);
   const billing = projectBillingPdfDataOf(invoice as never);
-  const filledName = translate(params.locale, "billing.ui.statementTemplate.filledName", { n: billing?.sequence ?? "", name: source.name });
+  const naming = { sequence: billing?.sequence ?? null, invoiceNumber: invoice.invoiceNumber, templateName: source.name };
+  const filledName = filledStatementName(params.locale, naming);
   const filled = await buildPricedFile({
     bytes: new Uint8Array(bytes),
     mimeType: "application/pdf",
@@ -269,12 +306,15 @@ export async function fillStatementTemplate(params: {
   const sourceCategory = await DocumentModel.findOne({ _id: source._id, companyId: params.companyId }).select("categoryId").lean<{ categoryId?: ObjectIdT | null } | null>();
   const categoryId = sourceCategory?.categoryId ?? (await defaultCategoryId(params.companyId, "project", "administrative"));
   // Client report 24 Dec 2026 P2-11: filling the statement of a situation again adds a version (v2, v3…) to its document.
-  const existing = await documentOf(params.companyId, row.filledDocumentId ?? null);
-  const version = existing ? await addDocumentVersion({ companyId: params.companyId, scope: params.tenant, access: params.access, id: String(existing._id), input: { storageKey, fileName, mimeType: "application/pdf", note: null }, ipAddress: params.ipAddress }) : null;
-  const created = version?.success ? version : await createDocument({
+  // Client report 28 Dec 2026 BUG-10: also when two people fill it at the same moment, and never a second document when
+  // the version could not be added.
+  const created = await fileGeneratedDocument({
     companyId: params.companyId,
     scope: params.tenant,
     access: params.access,
+    originKey: statementOriginKey(invoice._id),
+    adoptId: row.filledDocumentId ?? null,
+    formerNames: formerStatementNames(naming),
     input: { storageKey, name: filledName, fileName, mimeType: "application/pdf", projectId: String(invoice.projectId), categoryId: categoryId ? String(categoryId) : null, note: null },
     ipAddress: params.ipAddress,
   });

@@ -55,7 +55,7 @@ export function PublicShareView({ token, locale }: { token: string; locale: 'en'
         ) : state.status === 'ready' ? (
           <div className="space-y-5">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <ShieldCheckIcon className="size-4 text-emerald-600" aria-hidden />
+              <ShieldCheckIcon className="size-4 text-emerald-700" aria-hidden />
               <span data-testid="share-public-company">{t('sharedBy', { company: state.item.companyName })}</span>
             </div>
             <div className="flex items-start gap-3">

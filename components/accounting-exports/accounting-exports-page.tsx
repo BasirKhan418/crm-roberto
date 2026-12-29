@@ -340,7 +340,7 @@ export function AccountingExportsPage({ sessionEndpoint, lookupsEndpoint, downlo
             <Card key={item.id} className={cn('rounded-[24px] shadow-sm', tone.card)}>
               <CardHeader>
                 <div className="space-y-3">
-                  <span className="inline-flex w-fit items-center rounded-full border border-white/70 bg-white/75 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:border-slate-800/70 dark:bg-slate-950/60 dark:text-slate-300">
+                  <span className="inline-flex w-fit items-center rounded-full border border-white/70 bg-white/75 px-2.5 py-1 text-xs font-medium text-slate-600 dark:border-slate-800/70 dark:bg-slate-950/60 dark:text-slate-300">
                     {item.eyebrow}
                   </span>
                   <CardTitle className="flex items-center gap-2 text-base">

@@ -9,7 +9,7 @@ const STATUS_STYLES: Record<InvoiceStatus, { backgroundColor: string; color: str
   // Client report 17 Dec 2026 (I8): a draft is not issued yet (dashed, neutral).
   draft: {
     backgroundColor: 'transparent',
-    color: '#64748b',
+    color: '#475569',
   },
   unpaid: {
     backgroundColor: 'rgba(100, 116, 139, 0.11)',
@@ -17,11 +17,11 @@ const STATUS_STYLES: Record<InvoiceStatus, { backgroundColor: string; color: str
   },
   partial_paid: {
     backgroundColor: 'rgba(217, 119, 6, 0.15)',
-    color: '#b45309',
+    color: '#92400e',
   },
   paid: {
     backgroundColor: 'rgba(34, 197, 94, 0.12)',
-    color: '#15803d',
+    color: '#166534',
   },
   overdue: {
     backgroundColor: 'rgba(239, 68, 68, 0.16)',
@@ -43,7 +43,7 @@ export function InvoiceStatusBadge({ status, locale, className, creditNote, full
   if (fullyCredited && !creditNote) {
     return (
       <span
-        className={cn('inline-block rounded-[10px] px-2.25 py-0.75 text-[11px] font-semibold', className)}
+        className={cn('inline-block rounded-[10px] px-2.25 py-0.75 text-xs font-semibold', className)}
         style={{ backgroundColor: 'rgba(100, 116, 139, 0.11)', color: '#475569' }}
         data-status="credited"
       >
@@ -54,7 +54,7 @@ export function InvoiceStatusBadge({ status, locale, className, creditNote, full
   if (creditNote) {
     return (
       <span
-        className={cn('inline-block rounded-[10px] px-2.25 py-0.75 text-[11px] font-semibold', className)}
+        className={cn('inline-block rounded-[10px] px-2.25 py-0.75 text-xs font-semibold', className)}
         style={{ backgroundColor: 'rgba(124, 58, 237, 0.12)', color: '#6d28d9' }}
       >
         {locale === 'fr' ? 'Avoir imputé' : 'Credit applied'}
@@ -67,7 +67,7 @@ export function InvoiceStatusBadge({ status, locale, className, creditNote, full
   if (status === 'paid' || status === 'overdue') {
     return (
       <span
-        className={cn('inline-flex items-center gap-1 rounded-[10px] px-2.25 py-0.75 text-[11px] font-semibold ring-1 ring-inset', className)}
+        className={cn('inline-flex items-center gap-1 rounded-[10px] px-2.25 py-0.75 text-xs font-semibold ring-1 ring-inset', className)}
         style={{ backgroundColor: style.backgroundColor, color: style.color, boxShadow: `inset 0 0 0 1px ${style.color}` }}
       >
         <span className="relative flex size-1.5">
@@ -81,7 +81,7 @@ export function InvoiceStatusBadge({ status, locale, className, creditNote, full
 
   return (
     <span
-      className={cn('inline-block rounded-[10px] px-2.25 py-0.75 text-[11px] font-semibold', className)}
+      className={cn('inline-block rounded-[10px] px-2.25 py-0.75 text-xs font-semibold', className)}
       style={{ backgroundColor: style.backgroundColor, color: style.color }}
     >
       {label}

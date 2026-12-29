@@ -11,6 +11,7 @@ import { ChecklistSheet } from '@/components/field/checklist-sheet';
 import { FieldMediaActions, useCanCreateProjectMedia } from '@/components/field/m06-field-media-actions';
 import { FieldReportExtraWork, useCanReportExtraWork } from '@/components/field/m07-field-report-extra';
 import { LoadingSlipButtons } from '@/components/loading-slips/LoadingSlipsPanel';
+import { AwaitingDeliveries } from '@/components/purchasing/AwaitingDeliveries';
 import { GoodsReceiptButton } from '@/components/purchasing/GoodsReceiptButton';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { materialsUiAccess } from '@/lib/materials/ui-access';
@@ -249,6 +250,9 @@ export function FieldWorkspace({ userName, permissions }: { userName: string; pe
           </ul>
         )}
       </section>
+
+      {/* Client report 27 Dec 2026 UX-22: a delivery can also arrive on a site without an assignment today. */}
+      <AwaitingDeliveries disabled={!online} />
 
       {permissions.canViewTasks && work ? (
         <section className="space-y-2" aria-labelledby="field-tasks-title" data-testid="field-tasks">

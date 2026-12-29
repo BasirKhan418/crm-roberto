@@ -6,6 +6,7 @@ import { CameraIcon, Loader2Icon, UploadCloudIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
+import { ProjectSelect } from '@/components/projects/ProjectSelect';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { FileDropZone } from '@/components/ui/file-drop-zone';
@@ -52,7 +53,7 @@ export function DocumentUploadPanel({
   documentName = null,
   projectId = null,
   supplierId = null,
-  projects,
+  pickProject = false,
   onUploaded,
   categoryId: initialCategoryId = '',
 }: {
@@ -67,7 +68,8 @@ export function DocumentUploadPanel({
   projectId?: string | null;
   /** Document of a supplier (supplier profile). */
   supplierId?: string | null;
-  projects: Array<{ _id: string; number: string; name: string }> | null;
+  /** The person chooses the project here (the panel was not opened from a project). */
+  pickProject?: boolean;
   onUploaded: () => Promise<unknown> | void;
 }) {
   const { locale } = useLocale();
@@ -209,17 +211,10 @@ export function DocumentUploadPanel({
                 <Label htmlFor="doc-upload-category">{translate(locale, 'documentCategories.ui.category')}</Label>
                 <DocumentCategorySelect id="doc-upload-category" categories={categories} value={categoryId} onChange={(id) => setCategoryChoice({ scope: categoryScope, id })} testId="doc-upload-category" />
               </div>
-              {projects && !projectId ? (
+              {pickProject && !projectId ? (
                 <div className="space-y-1.5">
                   <Label htmlFor="doc-upload-project">{t('project')}</Label>
-                  <select id="doc-upload-project" className="h-11 w-full rounded-md border bg-background px-2 text-sm sm:h-9" value={project} onChange={(event) => setProject(event.target.value)} data-testid="doc-upload-project">
-                    <option value="">{t('noProject')}</option>
-                    {projects.map((row) => (
-                      <option key={row._id} value={row._id}>
-                        {row.number} · {row.name}
-                      </option>
-                    ))}
-                  </select>
+                  <ProjectSelect id="doc-upload-project" value={project} onChange={(value) => setProject(value)} noneLabel={t('noProject')} testId="doc-upload-project" />
                   {error('project')}
                 </div>
               ) : null}

@@ -8,6 +8,7 @@ import { UserAvatarStack } from '@/components/business/UserAvatarStack';
 import { CustomFieldValuesList } from '@/components/custom-fields/CustomFieldValuesList';
 import { ProjectKeyFigures } from '@/components/projects/ProjectKeyFigures';
 import { SiteSheetCard } from '@/components/projects/SiteSheetCard';
+import { AwaitingDeliveries } from '@/components/purchasing/AwaitingDeliveries';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { ProjectSummary } from '@/hooks/useProject';
@@ -55,6 +56,8 @@ export function ProjectOverviewTab({
       {showsSiteWork(me) && hasModuleActionAccess({ role: me?.role, modulePermissions: me?.modulePermissions, moduleKey: 'progress', action: 'view' }) ? (
         <SiteSheetCard projectId={project._id} locked={project.status === 'cancelled' || project.status === 'completed'} />
       ) : null}
+      {/* Client report 27 Dec 2026 UX-22: receive a delivery without leaving the overview. */}
+      <AwaitingDeliveries projectId={project._id} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <section className="space-y-4 rounded-2xl border bg-card p-4 lg:col-span-2" aria-labelledby="project-key-info">
         <h2 id="project-key-info" className="text-base font-semibold">

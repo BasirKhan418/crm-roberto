@@ -1,15 +1,16 @@
 'use client';
 
+import { RecordPicker } from '@/components/contacts/RecordPicker';
 import { useLocale } from '@/components/providers/locale-provider';
-import { useContactsByRole } from '@/hooks/useContactsByRole';
 import type { ClientRole } from '@/lib/clients/roles';
 import { translate } from '@/lib/i18n/messages';
 
 export const nativeSelectClass = 'h-10 w-full rounded-md border bg-background px-2 text-sm disabled:opacity-60';
 
 /**
- * A contact of one role (insurer, leasing company, expert…), or any contact when `role` is null. The stored contact
- * stays selectable even when it no longer holds the role.
+ * A contact of one role (insurer, leasing company, expert…), or any contact when `role` is null: a searchable selector
+ * over all the contacts (client report 28 Dec 2026 UX-24). The stored contact stays selected even when it no longer
+ * holds the role.
  */
 export function ContactSelect({
   id,
@@ -27,16 +28,5 @@ export function ContactSelect({
   noneLabel?: string;
 }) {
   const { locale } = useLocale();
-  const { contacts, isLoading } = useContactsByRole(role);
-  const options = current && !contacts.some((contact) => contact._id === current._id) ? [current, ...contacts] : contacts;
-  return (
-    <select id={id} className={nativeSelectClass} value={value} onChange={(event) => onChange(event.target.value)} disabled={isLoading} data-testid={id}>
-      <option value="">{noneLabel ?? translate(locale, 'vehicles.fields.none')}</option>
-      {options.map((contact) => (
-        <option key={contact._id} value={contact._id}>
-          {contact.name}
-        </option>
-      ))}
-    </select>
-  );
+  return <RecordPicker source="client" role={role} id={id} testId={id} value={value} onChange={(next) => onChange(next)} current={current} noneLabel={noneLabel ?? translate(locale, 'vehicles.fields.none')} />;
 }

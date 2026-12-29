@@ -122,7 +122,7 @@ export function ProjectFinanceTab({ projectId, cancelled = false, onEditBudget }
               <div key={kpi.key} className="rounded-xl border bg-card p-3" data-testid={`finance-kpi-${kpi.key}`}>
                 <p className="text-xs font-medium text-muted-foreground">{kpi.label}</p>
                 <p className="mt-1 text-xl font-semibold tabular-nums">{kpi.value}</p>
-                {kpi.hint ? <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">{kpi.hint}</div> : null}
+                {kpi.hint ? <div className="mt-0.5 text-xs text-muted-foreground tabular-nums">{kpi.hint}</div> : null}
               </div>
             ))}
           </div>

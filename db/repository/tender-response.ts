@@ -9,6 +9,7 @@ import mongoose from "mongoose";
 import ConnectDb from "@/db/connectDb";
 import TenderDocument from "@/db/models/TenderDocument";
 import { recordAuditLog } from "@/db/repository/audit";
+import { fileDatasheetsOfLinkedTender } from "@/db/repository/tender-datasheets";
 import { checkSenderLink, fail, getTender, resolveReferences, type TenderAttachmentRecord, type TenderRecord, type TenderResponseFields, type TenderResult } from "@/db/repository/tender";
 import { emitActivityChanged } from "@/lib/activity-events";
 import {
@@ -94,7 +95,7 @@ export type TenderResponseView = {
   responseStatus: TenderResponseStatus;
   info: TenderResponseInfo;
   attachments: TenderAttachmentView[];
-  acceptance: { channel: TenderAcceptChannel | null; date: string | null; contactName: string | null; note: string | null; attachmentId: string | null; recordedAt: string | null } | null;
+  acceptance: { channel: TenderAcceptChannel | null; date: string | null; contactName: string | null; contactPhone: string | null; contactEmail: string | null; location: string | null; orderReference: string | null; note: string | null; attachmentId: string | null; recordedAt: string | null } | null;
   closure: { reason: string | null; at: string | null } | null;
   answeredAt: string | null;
   history: Array<{ status: TenderResponseStatus; at: string }>;
@@ -135,6 +136,10 @@ export function tenderResponseView(tender: TenderRecord): TenderResponseView {
           channel: acceptance.channel ?? null,
           date: dateToDay(acceptance.date),
           contactName: acceptance.contactName ?? null,
+          contactPhone: acceptance.contactPhone ?? null,
+          contactEmail: acceptance.contactEmail ?? null,
+          location: acceptance.location ?? null,
+          orderReference: acceptance.orderReference ?? null,
           note: acceptance.note ?? null,
           attachmentId: acceptance.attachmentId ?? null,
           recordedAt: acceptance.recordedAt ? new Date(acceptance.recordedAt).toISOString() : null,
@@ -217,6 +222,8 @@ export async function addTenderAttachments(params: { companyId: IdLike; id: stri
     .select("-rowsOriginal")
     .lean<TenderRecord | null>();
   if (!updated) return fail(404, "tenders.notFound");
+  // Client report 28 Dec 2026 BUG-09: the project already exists: the new datasheet is filed there too.
+  await fileDatasheetsOfLinkedTender({ companyId, userId: params.actorId, tender: updated, attachments: params.attachments });
   emitActivityChanged({ userId: params.actorId, type: "updated" });
   return { success: true, data: updated };
 }
@@ -270,6 +277,10 @@ export async function setTenderResponseStatus(params: {
       channel: acceptance.channel,
       date: dayToDate(acceptance.date),
       contactName: acceptance.contactName ?? null,
+      contactPhone: acceptance.contactPhone ?? null,
+      contactEmail: acceptance.contactEmail ?? null,
+      location: acceptance.location ?? null,
+      orderReference: acceptance.orderReference ?? null,
       note: acceptance.note ?? null,
       attachmentId: params.acceptanceAttachment?.attachmentId ?? null,
       recordedAt: now,

@@ -27,10 +27,12 @@ import {
 
 import CrmShell from '@/components/crm-shell';
 import { ExpensePaymentDialog } from '@/components/expenses/expense-payment-dialog';
+import { RecordPicker } from '@/components/contacts/RecordPicker';
 import { UnlinkedSupplierActions } from '@/components/expenses/unlinked-supplier-actions';
 import { ExpensePaymentStatusBadge } from '@/components/expenses/expense-payment-status-badge';
 import { ExpenseFormDialog } from '@/components/expenses/expense-form-dialog';
 import { ExpenseMoneyDisplay } from '@/components/expenses/expense-money-display';
+import { formatCents } from '@/lib/construction/billing-ui';
 import { ExpenseStatusBadge } from '@/components/expenses/expense-status-badge';
 import { useLocale } from '@/components/providers/locale-provider';
 import KpiCards, { type KpiCard } from '@/components/ui/KpiCards';
@@ -200,7 +202,7 @@ function UnlinkedSupplierBadge({ expense, locale }: { expense: ExpenseListItem; 
   return (
     <span
       title={hint}
-      className="inline-flex h-5 shrink-0 items-center rounded-full border border-amber-300/80 bg-amber-50 px-1.5 text-[10px] font-semibold tracking-wide text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200"
+      className="inline-flex h-5 shrink-0 items-center rounded-full border border-amber-300/80 bg-amber-50 px-1.5 text-xs font-semibold tracking-wide text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200"
     >
       {label}
     </span>
@@ -557,7 +559,6 @@ export default function ExpensesPage() {
   const {
     categories,
     suppliers,
-    clients,
     invoices,
     loading: lookupsLoading,
     error: lookupsError,
@@ -654,11 +655,17 @@ export default function ExpensesPage() {
         (accumulator, expense) => {
           accumulator.totalTtc += Math.max(0, Math.round(expense.amountInclVatCents || 0));
           accumulator.totalPaid += Math.max(0, Math.round(expense.amountPaidCents || 0));
-          accumulator.totalRemaining += getRemainingCents(expense);
+          // Client report 27 Dec 2026 BUG-07: a draft is not owed yet, it is counted apart.
+          if (expense.status === 'draft') {
+            accumulator.draftCount += 1;
+            accumulator.draftTotal += Math.max(0, Math.round(expense.amountInclVatCents || 0));
+          } else {
+            accumulator.totalRemaining += getRemainingCents(expense);
+          }
 
           return accumulator;
         },
-        { totalTtc: 0, totalPaid: 0, totalRemaining: 0 }
+        { totalTtc: 0, totalPaid: 0, totalRemaining: 0, draftCount: 0, draftTotal: 0 }
       ),
     [expenses]
   );
@@ -668,8 +675,10 @@ export default function ExpensesPage() {
       totalTtc: totals?.totalTtcCents ?? totalsInView.totalTtc,
       totalPaid: totals?.totalPaidCents ?? totalsInView.totalPaid,
       totalRemaining: totals?.totalRemainingCents ?? totalsInView.totalRemaining,
+      draftCount: totals?.draftCount ?? totalsInView.draftCount,
+      draftTotal: totals?.draftTotalCents ?? totalsInView.draftTotal,
     }),
-    [totals, totalsInView.totalPaid, totalsInView.totalRemaining, totalsInView.totalTtc]
+    [totals, totalsInView]
   );
 
   const t = companyText({
@@ -781,6 +790,8 @@ export default function ExpensesPage() {
       totalsMetricTtc: 'Total TTC',
       totalsMetricPaid: 'Total Paid',
       totalsMetricRemaining: 'Total Remaining',
+      totalsMetricDrafts: 'Drafts (not validated)',
+      draftsApart: (count: number, amount: string) => `${count} draft${count > 1 ? 's' : ''} not included: ${amount}`,
       pageInfo: (current: number, total: number, count: number) => `Page ${current}/${total || 1} - ${count} items`,
       previous: 'Previous',
       next: 'Next',
@@ -952,6 +963,8 @@ export default function ExpensesPage() {
       totalsMetricTtc: 'Total TTC',
       totalsMetricPaid: 'Total payé',
       totalsMetricRemaining: 'Total restant',
+      totalsMetricDrafts: 'Brouillons (non validés)',
+      draftsApart: (count: number, amount: string) => `Hors ${count} brouillon${count > 1 ? 's' : ''} : ${amount}`,
       pageInfo: (current: number, total: number, count: number) => `Page ${current}/${total || 1} - ${count} éléments`,
       previous: 'Précédent',
       next: 'Suivant',
@@ -1272,33 +1285,34 @@ export default function ExpensesPage() {
       {
         key: 'visible-total-ttc',
         label: t.kpiTotalTtc,
-        amount: totalsInView.totalTtc,
+        amount: filteredTotals.totalTtc,
         variant: 'slate',
         icon: 'receipt',
-        footnote: t.kpiScopeFootnote(expenses.length, pagination.total || expenses.length),
+        footnote: t.kpiScopeFootnote(totals ? pagination.total : expenses.length, pagination.total || expenses.length),
       },
       {
         key: 'visible-total-paid',
         label: t.kpiTotalPaid,
-        amount: totalsInView.totalPaid,
+        amount: filteredTotals.totalPaid,
         variant: 'green',
         icon: 'check-circle',
       },
       {
         key: 'visible-total-remaining',
         label: t.kpiTotalRemaining,
-        amount: totalsInView.totalRemaining,
+        amount: filteredTotals.totalRemaining,
         variant: 'red',
         icon: 'alert-triangle',
+        footnote: filteredTotals.draftCount > 0 ? t.draftsApart(filteredTotals.draftCount, formatCents(locale === 'fr' ? 'fr' : 'en', filteredTotals.draftTotal)) : undefined,
       },
     ],
     [
       expenses.length,
+      filteredTotals,
+      locale,
       pagination.total,
       t,
-      totalsInView.totalPaid,
-      totalsInView.totalRemaining,
-      totalsInView.totalTtc,
+      totals,
     ]
   );
 
@@ -1308,13 +1322,17 @@ export default function ExpensesPage() {
       { key: 'ttc', label: t.totalsMetricTtc, value: filteredTotals.totalTtc, kind: 'currency' as const },
       { key: 'paid', label: t.totalsMetricPaid, value: filteredTotals.totalPaid, kind: 'currency' as const, tone: 'success' as const },
       { key: 'remaining', label: t.totalsMetricRemaining, value: filteredTotals.totalRemaining, kind: 'currency' as const, tone: 'danger' as const },
+      ...(filteredTotals.draftCount > 0 ? [{ key: 'drafts', label: t.totalsMetricDrafts, value: filteredTotals.draftTotal, kind: 'currency' as const }] : []),
     ],
     [
       expenses.length,
+      filteredTotals.draftCount,
+      filteredTotals.draftTotal,
       filteredTotals.totalPaid,
       filteredTotals.totalRemaining,
       filteredTotals.totalTtc,
       t.totalsMetricDocuments,
+      t.totalsMetricDrafts,
       t.totalsMetricPaid,
       t.totalsMetricRemaining,
       t.totalsMetricTtc,
@@ -1995,7 +2013,7 @@ export default function ExpensesPage() {
                 <div className="grid grid-cols-4 gap-1.5">
                   <Button
                     type="button"
-                    className="h-14 min-w-0 flex-col gap-1 whitespace-normal px-1.5 py-2 text-[11px] leading-tight"
+                    className="h-14 min-w-0 flex-col gap-1 whitespace-normal px-1.5 py-2 text-xs leading-tight"
                     onClick={() => photoInputRef.current?.click()}
                     disabled={!canManageExpenses}
                     title={t.takePhoto}
@@ -2007,7 +2025,7 @@ export default function ExpensesPage() {
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-14 min-w-0 flex-col gap-1 whitespace-normal px-1.5 py-2 text-[11px] leading-tight"
+                    className="h-14 min-w-0 flex-col gap-1 whitespace-normal px-1.5 py-2 text-xs leading-tight"
                     onClick={() => importInputRef.current?.click()}
                     disabled={!canManageExpenses}
                     title={t.importFile}
@@ -2019,7 +2037,7 @@ export default function ExpensesPage() {
                   <Button
                     type="button"
                     variant="secondary"
-                    className="h-14 min-w-0 flex-col gap-1 whitespace-normal px-1.5 py-2 text-[11px] leading-tight"
+                    className="h-14 min-w-0 flex-col gap-1 whitespace-normal px-1.5 py-2 text-xs leading-tight"
                     onClick={() => void copyForwardAddress()}
                     title={forwardAddress}
                     aria-label={t.forwardEmail}
@@ -2030,7 +2048,7 @@ export default function ExpensesPage() {
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-14 min-w-0 flex-col gap-1 whitespace-normal px-1.5 py-2 text-[11px] leading-tight"
+                    className="h-14 min-w-0 flex-col gap-1 whitespace-normal px-1.5 py-2 text-xs leading-tight"
                     onClick={openManualExpenseDialog}
                     disabled={!canManageExpenses}
                     title={t.createManual}
@@ -2083,15 +2101,15 @@ export default function ExpensesPage() {
                         {t.uploadSourceLabels[item.source]}
                       </p>
                       {item.status === 'creating_draft' ? (
-                        <p className="text-[11px] text-muted-foreground">{t.ocrVisibilityHint}</p>
+                        <p className="text-xs text-muted-foreground">{t.ocrVisibilityHint}</p>
                       ) : null}
                       {item.status === 'success' ? (
-                        <p className="text-[11px] text-muted-foreground">{t.ocrReviewHint}</p>
+                        <p className="text-xs text-muted-foreground">{t.ocrReviewHint}</p>
                       ) : null}
                     </div>
                     <div className="flex items-center gap-2">
                       {item.status === 'success' ? (
-                        <CheckCircle2Icon className="size-4 text-emerald-600" />
+                        <CheckCircle2Icon className="size-4 text-emerald-700" />
                       ) : item.status === 'error' ? (
                         <span className="text-xs text-destructive">{item.error}</span>
                       ) : (
@@ -2203,16 +2221,16 @@ export default function ExpensesPage() {
                       >
                         <div className="min-w-0 space-y-1">
                           <div className="flex min-w-0 items-center gap-1.5">
-                            <p className="truncate text-sm font-medium">{getExpenseSupplierLabel(expense)}</p>
+                            <p className="line-clamp-2 text-sm leading-snug font-medium break-words" title={getExpenseSupplierLabel(expense)}>{getExpenseSupplierLabel(expense)}</p>
                             {isDuplicatedExpense(expense) ? (
-                              <span className="inline-flex shrink-0 items-center rounded-full border border-sky-300/70 bg-linear-to-r from-sky-500 to-cyan-500 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-xs">
+                              <span className="inline-flex shrink-0 items-center rounded-full border border-sky-300/70 bg-linear-to-r from-sky-500 to-cyan-500 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-white shadow-xs">
                                 {getDuplicateBadgeLabel(locale)}
                               </span>
                             ) : null}
                             {isNewExpense ? (
                               <Badge
                                 variant="secondary"
-                                className="h-5 shrink-0 rounded-full border border-emerald-300/80 bg-emerald-50 px-1.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/35 dark:text-emerald-200"
+                                className="h-5 shrink-0 rounded-full border border-emerald-300/80 bg-emerald-50 px-1.5 text-xs font-bold uppercase tracking-wide text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/35 dark:text-emerald-200"
                                 title={t.newBadgeHint}
                               >
                                 {t.newBadge}
@@ -2318,37 +2336,37 @@ export default function ExpensesPage() {
               <TabsList className="inline-flex h-auto min-w-max items-center gap-1 rounded-lg border border-border/80 bg-muted/10 p-1 shadow-xs">
                 <TabsTrigger value="all" className="min-h-6 rounded-md border border-transparent px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                   <span>{t.all}</span>
-                  <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-600 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                  <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-600 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                     {allCount > 99 ? '99+' : allCount}
                   </span>
                 </TabsTrigger>
                 <TabsTrigger value="drafts" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                   <span>{t.kpiDrafts}</span>
-                  <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-600 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                  <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-700 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                     {draftsCount > 99 ? '99+' : draftsCount}
                   </span>
                 </TabsTrigger>
                 <TabsTrigger value="unpaid" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                   <span>{t.kpiUnpaid}</span>
-                  <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                  <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                     {unpaidCount > 99 ? '99+' : unpaidCount}
                   </span>
                 </TabsTrigger>
                 <TabsTrigger value="partial" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                   <span>{t.kpiPartial}</span>
-                  <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-600 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                  <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-700 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                     {partialCount > 99 ? '99+' : partialCount}
                   </span>
                 </TabsTrigger>
                 <TabsTrigger value="paid" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                   <span>{t.kpiPaid}</span>
-                  <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-600 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                  <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-700 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                     {paidCount > 99 ? '99+' : paidCount}
                   </span>
                 </TabsTrigger>
                 <TabsTrigger value="archived" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                   <span>{t.statusLabels.archived}</span>
-                  <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-600 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                  <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-600 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                     {archivedCount > 99 ? '99+' : archivedCount}
                   </span>
                 </TabsTrigger>
@@ -2433,19 +2451,15 @@ export default function ExpensesPage() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label>{t.supplierLabel}</Label>
-                    <select
-                      className="h-10 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm"
+                    <Label htmlFor="expenses-supplier-filter">{t.supplierLabel}</Label>
+                    <RecordPicker
+                      source="expenseSupplier"
+                      id="expenses-supplier-filter"
+                      testId="expenses-supplier-filter"
                       value={supplierFilter}
-                      onChange={(event) => setSupplierFilter(event.target.value)}
-                    >
-                      <option value="">{t.all}</option>
-                      {suppliers.map((supplier) => (
-                        <option key={supplier._id} value={supplier._id}>
-                          {supplier.fullName}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(value) => setSupplierFilter(value)}
+                      noneLabel={t.all}
+                    />
                   </div>
 
                   {canPickProject ? (
@@ -2517,7 +2531,7 @@ export default function ExpensesPage() {
 
                 <Button type="button" variant="outline" size="sm" onClick={resetFilters}>
                   {activeFiltersCount > 0 ? (
-                    <span className="inline-flex size-4 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
+                    <span className="inline-flex size-4 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
                       {activeFiltersCount}
                     </span>
                   ) : null}
@@ -2552,7 +2566,7 @@ export default function ExpensesPage() {
                 {actionFeedback ? (
                   <p
                     className={`text-xs font-medium ${
-                      actionFeedback.type === 'success' ? 'text-emerald-600' : 'text-destructive'
+                      actionFeedback.type === 'success' ? 'text-emerald-700' : 'text-destructive'
                     }`}
                   >
                     {actionFeedback.message}
@@ -2593,16 +2607,16 @@ export default function ExpensesPage() {
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex min-w-0 items-center gap-1.5">
-                            <p className="truncate text-sm font-semibold">{getExpenseSupplierLabel(expense)}</p>
+                            <p className="line-clamp-2 text-sm leading-snug font-semibold break-words" title={getExpenseSupplierLabel(expense)}>{getExpenseSupplierLabel(expense)}</p>
                             {isDuplicatedExpense(expense) ? (
-                              <span className="inline-flex shrink-0 items-center rounded-full border border-sky-300/70 bg-linear-to-r from-sky-500 to-cyan-500 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-xs">
+                              <span className="inline-flex shrink-0 items-center rounded-full border border-sky-300/70 bg-linear-to-r from-sky-500 to-cyan-500 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-white shadow-xs">
                                 {getDuplicateBadgeLabel(locale)}
                               </span>
                             ) : null}
                             {isNewExpense ? (
                               <Badge
                                 variant="secondary"
-                                className="h-5 shrink-0 rounded-full border border-emerald-300/80 bg-emerald-50 px-1.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/35 dark:text-emerald-200"
+                                className="h-5 shrink-0 rounded-full border border-emerald-300/80 bg-emerald-50 px-1.5 text-xs font-bold uppercase tracking-wide text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/35 dark:text-emerald-200"
                                 title={t.newBadgeHint}
                               >
                                 {t.newBadge}
@@ -2614,7 +2628,7 @@ export default function ExpensesPage() {
                             <span>{formatDateDisplay(expense.expenseDate)}</span>
                             <span>•</span>
                             <span className="max-w-32 truncate">{getCategoryName(expense, locale)}</span>
-                            <span className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/70 px-1.5 py-0.5 text-[11px]">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/70 px-1.5 py-0.5 text-xs">
                               <PaperclipIcon className="size-3 text-muted-foreground" />
                               {expense.attachmentsCount || 0}
                             </span>
@@ -2642,7 +2656,7 @@ export default function ExpensesPage() {
                         </p>
                       ) : null}
 
-                      <div className="mt-2 grid grid-cols-3 gap-1.5 text-[11px]">
+                      <div className="mt-2 grid grid-cols-3 gap-1.5 text-xs">
                         <div className="rounded-md border border-border/60 bg-background/75 px-2 py-1.5">
                           <p className="text-muted-foreground">{t.tableAmount}</p>
                           <ExpenseMoneyDisplay
@@ -2661,11 +2675,15 @@ export default function ExpensesPage() {
                         </div>
                         <div className="rounded-md border border-border/60 bg-background/75 px-2 py-1.5">
                           <p className="text-muted-foreground">{t.tableRemaining}</p>
-                          <ExpenseMoneyDisplay
-                            cents={getRemainingCents(expense)}
-                            locale={locale === 'fr' ? 'fr-FR' : 'en-GB'}
-                            className="text-sm font-medium"
-                          />
+                          {expense.status === 'draft' ? (
+                            <span className="text-sm text-muted-foreground">{t.noReference}</span>
+                          ) : (
+                            <ExpenseMoneyDisplay
+                              cents={getRemainingCents(expense)}
+                              locale={locale === 'fr' ? 'fr-FR' : 'en-GB'}
+                              className="text-sm font-medium"
+                            />
+                          )}
                         </div>
                       </div>
 
@@ -2840,16 +2858,16 @@ export default function ExpensesPage() {
                         <TableCell className="whitespace-nowrap text-muted-foreground">{formatDateDisplay(expense.expenseDate)}</TableCell>
                         <TableCell className="max-w-52">
                           <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="truncate font-medium">{getExpenseSupplierLabel(expense)}</span>
+                            <span className="line-clamp-2 font-medium break-words whitespace-normal" title={getExpenseSupplierLabel(expense)}>{getExpenseSupplierLabel(expense)}</span>
                             {isDuplicatedExpense(expense) ? (
-                              <span className="inline-flex shrink-0 items-center rounded-full border border-sky-300/70 bg-linear-to-r from-sky-500 to-cyan-500 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-xs">
+                              <span className="inline-flex shrink-0 items-center rounded-full border border-sky-300/70 bg-linear-to-r from-sky-500 to-cyan-500 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-white shadow-xs">
                                 {getDuplicateBadgeLabel(locale)}
                               </span>
                             ) : null}
                             {isNewExpense ? (
                               <Badge
                                 variant="secondary"
-                                className="h-5 shrink-0 rounded-full border border-emerald-300/80 bg-emerald-50 px-1.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/35 dark:text-emerald-200"
+                                className="h-5 shrink-0 rounded-full border border-emerald-300/80 bg-emerald-50 px-1.5 text-xs font-bold uppercase tracking-wide text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/35 dark:text-emerald-200"
                                 title={t.newBadgeHint}
                               >
                                 {t.newBadge}
@@ -2873,7 +2891,11 @@ export default function ExpensesPage() {
                           <ExpenseMoneyDisplay cents={expense.amountPaidCents || 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} className="font-medium" />
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
-                          <ExpenseMoneyDisplay cents={getRemainingCents(expense)} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} className="font-medium" />
+                          {expense.status === 'draft' ? (
+                            <span className="text-muted-foreground">{t.noReference}</span>
+                          ) : (
+                            <ExpenseMoneyDisplay cents={getRemainingCents(expense)} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} className="font-medium" />
+                          )}
                         </TableCell>
                         <TableCell>
                           <div className="space-y-1">
@@ -2883,7 +2905,7 @@ export default function ExpensesPage() {
                               locale={locale}
                             />
                             {!paymentReady && !isArchived && expense.paymentStatus !== 'paid' ? (
-                              <p className="text-[11px] leading-tight text-amber-700 dark:text-amber-300">{t.completeExpenseFirst}</p>
+                              <p className="text-xs leading-tight text-amber-700 dark:text-amber-300">{t.completeExpenseFirst}</p>
                             ) : null}
                           </div>
                         </TableCell>
@@ -3103,7 +3125,6 @@ export default function ExpensesPage() {
         initialReceiptFile={capturedReceiptFile}
         categories={categories}
         suppliers={suppliers}
-        clients={clients}
         invoices={invoices}
         locale={locale}
         onCreateSupplier={async (input) => {
@@ -3137,7 +3158,6 @@ export default function ExpensesPage() {
           initialExpense={editingExpense}
           categories={categories}
           suppliers={suppliers}
-          clients={clients}
           invoices={invoices}
           locale={locale}
           onCreateSupplier={async (input) => {
@@ -3312,7 +3332,7 @@ export default function ExpensesPage() {
               <Button
                 type="button"
                 variant="secondary"
-                className="h-auto w-full whitespace-normal px-3 py-2 text-center sm:h-8 sm:w-auto sm:whitespace-nowrap bg-orange-500 text-white hover:bg-orange-600 hover:text-white"
+                className="h-auto w-full whitespace-normal px-3 py-2 text-center sm:h-8 sm:w-auto sm:whitespace-nowrap bg-orange-700 text-white hover:bg-orange-800 hover:text-white"
                 disabled={!archiveTarget || actionLoadingId === archiveTarget._id}
                 onClick={() => {
                   if (!archiveTarget) {

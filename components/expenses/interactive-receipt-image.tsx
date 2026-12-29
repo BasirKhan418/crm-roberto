@@ -428,7 +428,7 @@ export function InteractiveReceiptImage({
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
-          <span className="px-1 text-[10px] font-medium text-muted-foreground sm:text-xs">{zoomPercent}</span>
+          <span className="px-1 text-xs font-medium text-muted-foreground">{zoomPercent}</span>
           <Button
             type="button"
             variant="ghost"

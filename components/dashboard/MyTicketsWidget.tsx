@@ -119,7 +119,7 @@ export default function MyTicketsWidget() {
         href: '/tickets?assignedToMe=true&status=open',
         description: t.openDescription,
         Icon: MessageSquareIcon,
-        tone: 'text-sky-600 dark:text-sky-300',
+        tone: 'text-sky-700 dark:text-sky-300',
       },
       {
         key: 'waiting',
@@ -128,7 +128,7 @@ export default function MyTicketsWidget() {
         href: '/tickets?assignedToMe=true&status=waiting',
         description: t.waitingDescription,
         Icon: TimerResetIcon,
-        tone: 'text-amber-600 dark:text-amber-300',
+        tone: 'text-amber-700 dark:text-amber-300',
       },
       {
         key: 'unread',
@@ -137,7 +137,7 @@ export default function MyTicketsWidget() {
         href: '/tickets?unreadOnly=true',
         description: t.unreadDescription,
         Icon: EyeIcon,
-        tone: 'text-red-600 dark:text-red-300',
+        tone: 'text-red-700 dark:text-red-300',
       },
     ],
     [summary.open, summary.unread, summary.waiting, t.open, t.openDescription, t.unread, t.unreadDescription, t.waiting, t.waitingDescription]
@@ -176,7 +176,7 @@ export default function MyTicketsWidget() {
                   )}
                 </div>
 
-                <p className="mt-1 text-[11px] text-muted-foreground">{item.description}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{item.description}</p>
               </Link>
             ))}
           </div>

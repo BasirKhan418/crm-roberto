@@ -1,14 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import useSWR from 'swr';
 
 import { Loader2Icon, PaperclipIcon, SendIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { SentOfferComparison } from '@/components/tenders/SentOfferConfirm';
-import { RecipientsField } from '@/components/send/RecipientsField';
+import { RecipientsField, type RecipientsFieldHandle } from '@/components/send/RecipientsField';
+import { SEND_WINDOW_CLASS } from '@/components/send/send-window';
 import { SendHistoryPanel, useSendPrefill } from '@/components/send/SendHistoryPanel';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -104,12 +105,28 @@ export function AnswerSendDialog({
     return on ? [...new Set([...list, id])] : list.filter((entry) => entry !== id);
   }
 
+  const recipientsRef = useRef<RecipientsFieldHandle>(null);
+  // Client report 27 Dec 2026: one click sends, once. Set in the click itself (the disabled state comes a render later).
+  const inFlight = useRef(false);
+
   async function send() {
-    const check = checkRecipients(recipients);
-    if (!check.ok) {
-      setErrors({ [check.field]: translate(locale, check.messageKey, { email: check.email ?? '' }) });
+    if (inFlight.current) return;
+    // An address typed but not confirmed yet is part of this click.
+    const typed = recipientsRef.current?.flush() ?? { ok: true as const, value: recipients };
+    if (!typed.ok) {
+      setErrors({ to: typed.message });
+      toast.error(typed.message);
       return;
     }
+    const check = checkRecipients(typed.value);
+    if (!check.ok) {
+      const message = translate(locale, check.messageKey, { email: check.email ?? '' });
+      setErrors({ [check.field]: message });
+      // The field may be scrolled out of sight: the reason is said where the user looks.
+      toast.error(message);
+      return;
+    }
+    inFlight.current = true;
     setBusy(true);
     setErrors({});
     const result = await sendBusinessRequest(`/api/tenders/${tender._id}/answer`, 'POST', {
@@ -119,6 +136,7 @@ export function AnswerSendDialog({
       message,
       attachments: { pricedFile: usePriced, offerLetter: useLetter, attachmentIds, companyDocumentIds: documentIds },
     });
+    inFlight.current = false;
     setBusy(false);
     if (!result.ok) {
       const fieldErrors = apiFieldErrors(locale, result.errors);
@@ -141,13 +159,14 @@ export function AnswerSendDialog({
   );
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl" data-testid="respond-send-dialog">
+    <Dialog open={open} onOpenChange={(next) => (busy ? undefined : onOpenChange(next))}>
+      {/* A fixed height and buttons outside the scrolling part: the window never moves under the click. */}
+      <DialogContent className={cn(SEND_WINDOW_CLASS, 'flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-2xl')} data-testid="respond-send-dialog">
         <DialogHeader>
           <DialogTitle>{t('sendTitle')}</DialogTitle>
           <DialogDescription>{t('sendDescription')}</DialogDescription>
         </DialogHeader>
-        <div className="space-y-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-1">
           {/* Client report 24 Dec 2026 P2-02: what is missing, with a way to it; the send stays possible. */}
           {senderMissing || uncheckedCount > 0 || missingPrices > 0 ? (
             <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50/70 p-3 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100" role="note" data-testid="respond-send-warnings">
@@ -189,6 +208,7 @@ export function AnswerSendDialog({
             </div>
           ) : null}
           <RecipientsField
+            ref={recipientsRef}
             value={recipients}
             onChange={(next) => {
               setEdited(true);
@@ -242,7 +262,7 @@ export function AnswerSendDialog({
           </Button>
           <Button type="button" onClick={() => void send()} disabled={busy} data-testid="respond-send-confirm">
             {busy ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : <SendIcon className="size-4" aria-hidden />}
-            {t('sendNow')}
+            {t(busy ? 'sending' : 'sendNow')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -250,11 +270,34 @@ export function AnswerSendDialog({
   );
 }
 
-/** §2.5 « Marquer comme accepté »: channel, date, contact, note and an optional document. */
+/** Client report 28 Dec 2026: the sending history, reached from the tender itself. */
+export function SendHistoryDialog({ open, onOpenChange, tenderId, t }: { open: boolean; onOpenChange: (open: boolean) => void; tenderId: string; t: T }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl" data-testid="respond-history-dialog">
+        <DialogHeader>
+          <DialogTitle>{t('history')}</DialogTitle>
+          <DialogDescription>{t('historyDescription')}</DialogDescription>
+        </DialogHeader>
+        <SendHistoryPanel docType="tender_response" docId={tenderId} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * §2.5 « Marquer comme accepté ». Client report 28 Dec 2026: what is asked follows the way the client answered —
+ * phone, e-mail, on site, written order — and starts from the contact already known on the tender.
+ */
 export function AcceptDialog({ open, onOpenChange, tender, onDone, t, locale }: { open: boolean; onOpenChange: (open: boolean) => void; tender: TenderDetail; onDone: () => Promise<void> | void; t: T; locale: Locale }) {
   const [channel, setChannel] = useState<TenderAcceptChannel>('phone');
   const [date, setDate] = useState(today);
-  const [contactName, setContactName] = useState(tender.responseView?.info.contact.name ?? '');
+  const info = tender.responseView?.info;
+  const [contactName, setContactName] = useState(info?.contact.name || info?.senderName || '');
+  const [contactPhone, setContactPhone] = useState(info?.contact.phone || info?.senderPhone || '');
+  const [contactEmail, setContactEmail] = useState(info?.contact.email || info?.senderEmail || '');
+  const [location, setLocation] = useState(info?.siteLocation ?? '');
+  const [orderReference, setOrderReference] = useState('');
   const [note, setNote] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -274,7 +317,18 @@ export function AcceptDialog({ open, onOpenChange, tender, onDone, t, locale }: 
     }
     const result = await sendBusinessRequest(`/api/tenders/${tender._id}/response-status`, 'POST', {
       status: 'accepted',
-      acceptance: { channel, date, contactName: contactName || null, note: note || null, attachment },
+      acceptance: {
+        channel,
+        date,
+        contactName: contactName || null,
+        // Only what this way of answering asks for.
+        contactPhone: channel === 'phone' ? contactPhone || null : null,
+        contactEmail: channel === 'email' ? contactEmail || null : null,
+        location: channel === 'on_site' ? location || null : null,
+        orderReference: channel === 'written_order' ? orderReference || null : null,
+        note: note || null,
+        attachment,
+      },
     });
     setBusy(false);
     if (!result.ok) {
@@ -308,21 +362,43 @@ export function AcceptDialog({ open, onOpenChange, tender, onDone, t, locale }: 
           </fieldset>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="accept-date">{t('acceptDate')}</Label>
+              <Label htmlFor="accept-date">{t(`acceptDates.${channel}`)}</Label>
               <Input id="accept-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="accept-contact">{t('acceptContact')}</Label>
+              <Label htmlFor="accept-contact">{t(`acceptContacts.${channel}`)}</Label>
               <Input id="accept-contact" value={contactName} maxLength={120} onChange={(event) => setContactName(event.target.value)} />
             </div>
+            {channel === 'phone' ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="accept-phone">{t('acceptPhone')}</Label>
+                <Input id="accept-phone" type="tel" value={contactPhone} maxLength={40} onChange={(event) => setContactPhone(event.target.value)} data-testid="accept-phone" />
+              </div>
+            ) : channel === 'email' ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="accept-email">{t('acceptEmail')}</Label>
+                <Input id="accept-email" type="email" value={contactEmail} maxLength={254} onChange={(event) => setContactEmail(event.target.value)} data-testid="accept-email" />
+              </div>
+            ) : channel === 'on_site' ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="accept-location">{t('acceptLocation')}</Label>
+                <Input id="accept-location" value={location} maxLength={300} onChange={(event) => setLocation(event.target.value)} data-testid="accept-location" />
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <Label htmlFor="accept-order">{t('acceptOrder')}</Label>
+                <Input id="accept-order" value={orderReference} maxLength={120} onChange={(event) => setOrderReference(event.target.value)} data-testid="accept-order" />
+              </div>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="accept-note">{t('acceptNote')}</Label>
             <Textarea id="accept-note" rows={3} value={note} maxLength={2000} onChange={(event) => setNote(event.target.value)} />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="accept-file">{t('acceptDocument')}</Label>
+            <Label htmlFor="accept-file">{t(`acceptDocuments.${channel}`)}</Label>
             <Input id="accept-file" type="file" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+            {channel === 'written_order' && !file ? <p className="text-xs text-muted-foreground">{t('acceptOrderHint')}</p> : null}
           </div>
           {error ? <p className="text-sm text-rose-700">{error}</p> : null}
         </div>

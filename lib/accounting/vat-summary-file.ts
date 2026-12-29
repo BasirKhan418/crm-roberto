@@ -6,7 +6,7 @@
 import mongoose from "mongoose";
 
 import DocumentCategoryModel from "@/db/models/DocumentCategory";
-import { createDocument, type DocumentAccess } from "@/db/repository/document";
+import { fileGeneratedDocument, type DocumentAccess } from "@/db/repository/document";
 import { createDocumentCategory, defaultCategoryId } from "@/db/repository/document-category";
 import { companyLocale } from "@/db/repository/purchase-order";
 import { renderVatSummaryPdf } from "@/lib/accounting/vat-summary-pdf";
@@ -61,10 +61,12 @@ export async function fileVatSummary(params: {
   const folder = vatId ? await yearCategory({ companyId: params.companyId, vatId, year, actorId: params.access.userId, locale: params.locale, ipAddress: params.ipAddress }) : null;
   const categoryId = folder?.id ?? null;
   const name = translate(params.locale, "vatSummary.file.documentName", { period: periodLabel });
-  const created = await createDocument({
+  // Client report 28 Dec 2026 BUG-10: the same summary filed again is a new version, not a second document.
+  const created = await fileGeneratedDocument({
     companyId: params.companyId,
     scope: params.scope,
     access: params.access,
+    originKey: `vat-summary:${[params.period ? JSON.stringify(params.period) : periodLabel, params.type, params.status ?? "", params.categoryId ?? ""].join(":")}`.slice(0, 200),
     input: { storageKey, name, fileName, mimeType: "application/pdf", categoryId: categoryId ? String(categoryId) : null, tags: ["TVA"], note: null } satisfies CreateDocumentInput,
     ipAddress: params.ipAddress,
   });
@@ -75,5 +77,5 @@ export async function fileVatSummary(params: {
   const categoryLabel = vatId
     ? translate(params.locale, "vatSummary.file.categoryPath", { year: folder?.name ?? translate(params.locale, "vatSummary.file.subCategory", { year }) })
     : translate(params.locale, "vatSummary.file.categoryOther");
-  return { success: true, data: { documentId: String(created.data._id), name, categoryLabel } };
+  return { success: true, data: { documentId: String(created.data._id), name: created.data.name, categoryLabel } };
 }

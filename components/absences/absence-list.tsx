@@ -19,7 +19,7 @@ const STATUS_STYLES: Record<AbsenceStatus, string> = {
 /** M05/F2: absence status pill (colour + text). */
 export function AbsenceStatusBadge({ locale, status, testId }: { locale: TranslationLocale; status: AbsenceStatus; testId?: string }) {
   return (
-    <span className={cn('inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold', STATUS_STYLES[status])} data-testid={testId} data-status={status}>
+    <span className={cn('inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold', STATUS_STYLES[status])} data-testid={testId} data-status={status}>
       {translate(locale, `absences.statuses.${status}`)}
     </span>
   );

@@ -356,11 +356,12 @@ export function computeQuoteTotals(lineItems: QuoteLineComputationInput[], globa
 }
 
 /**
- * Client report 18 Dec 2026 B3: the lines AS PRINTED when the quote has an overall discount. The stored lines keep
- * the document's prices (decision of 17 Dec 2026) and the discount is rounded once on the total; for display, that
- * discount is spread over the lines to the cent (per VAT rate, largest remainder, ties in line order), so that:
- *   - every priced line shows the overall percentage in its « Remise » column (« 3,00 % »), or the combined
- *     percentage when it also has a discount of its own;
+ * The overall discount of a quote spread over its lines: used to give the work items of a project their net price
+ * (lib/work-items/from-quote.ts). Client report 27 Dec 2026 (BUG-03): no longer used to PRINT a quote, whose overall
+ * discount is shown in the financial summary only. The stored lines keep the document's prices (decision of 17 Dec
+ * 2026) and the discount is rounded once on the total, then spread to the cent (per VAT rate, largest remainder,
+ * ties in line order), so that:
+ *   - every priced line carries the overall percentage, or the combined percentage when it also has its own;
  *   - Σ line discounts = line discounts + overall discount, exactly (6 870,12 € for the tester's document);
  *   - Σ line totals = the quote's total excl. VAT after discount, so the section sub-totals add up to it.
  * The unit prices are unchanged. Lines at 0 € (« PM », « Inclus », free lines) and non-article rows are returned as

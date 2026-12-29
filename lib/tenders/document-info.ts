@@ -703,3 +703,14 @@ export function sameClientName(a: string, b: string): boolean {
       .join(" ");
   return key(a) !== "" && key(a) === key(b);
 }
+
+/**
+ * The word of a name to search a contact with: the longest one that is not a legal form or a generic word (« Commune de
+ * Mersch » → « mersch »), because the document and the contact rarely write the rest the same way. The matches are then
+ * compared with sameClientName.
+ */
+export function clientSearchWord(name: string): string {
+  const tokens = nameTokens(name.replace(CIVILITY, "")).filter((token) => token.length > 1);
+  const telling = tokens.filter((token) => !COMPANY_WORDS.has(token));
+  return [...(telling.length > 0 ? telling : tokens)].sort((a, b) => b.length - a.length)[0] ?? "";
+}

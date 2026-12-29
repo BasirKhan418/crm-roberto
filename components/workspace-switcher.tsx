@@ -33,7 +33,7 @@ async function fetchWorkspaces(url: string): Promise<Workspaces> {
 function Logo({ workspace }: { workspace: { logoUrl: string | null } }) {
   return (
     <span className="relative flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 ring-1 ring-slate-200">
-      <Building2Icon className="size-4 text-slate-500" aria-hidden />
+      <Building2Icon className="size-4 text-slate-600" aria-hidden />
       {/* Tenant logos may come from dynamic external URLs not covered by Next image optimizer patterns. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {workspace.logoUrl ? <img src={companyLogoSrc(workspace.logoUrl) ?? undefined} alt="" loading="lazy" className="absolute inset-0 size-full bg-white object-contain" /> : null}
@@ -95,7 +95,7 @@ export function WorkspaceSwitcher({ portal, className }: { portal: 'crm' | 'acco
           {current ? <Logo workspace={current} /> : null}
           <span className="min-w-0 flex-1 truncate font-medium">{current?.name ?? t('switchTo')}</span>
           {data.invitations.length > 0 ? (
-            <span className="shrink-0 rounded-full bg-blue-600 px-1.5 text-[11px] font-semibold leading-5 text-white" aria-label={t('invitations.menuTitle')}>
+            <span className="shrink-0 rounded-full bg-blue-600 px-1.5 text-xs font-semibold leading-5 text-white" aria-label={t('invitations.menuTitle')}>
               {data.invitations.length}
             </span>
           ) : null}

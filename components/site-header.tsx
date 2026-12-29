@@ -28,6 +28,7 @@ import { SidebarTrigger } from "@/components/ui/sidebar"
 import { useAuthMe } from "@/hooks/useAuthMe"
 import { useNavigationGuard } from "@/components/navigation/NavigationGuardProvider"
 import { userInitials as initialsOf } from "@/lib/user-initials"
+import { cn } from "@/lib/utils"
 
 const NAVIGATION_STACK_KEY = "crm-navigation-stack"
 const MAX_STACK_LENGTH = 24
@@ -159,17 +160,22 @@ export function SiteHeader({ title = "Documents" }: { title?: string }) {
   return (
     <header className="shrink-0 border-b bg-background/95 transition-[width,height] ease-linear supports-backdrop-filter:bg-background/80">
       <div className="flex min-h-(--header-height) w-full flex-wrap items-center gap-2 px-4 py-3 lg:gap-3 lg:px-6">
-        <div className="order-1 flex min-w-0 flex-1 items-center gap-2">
+        <div className="order-1 flex shrink-0 items-center gap-2">
           <SidebarTrigger className="-ml-1 shrink-0" />
           <Separator
             orientation="vertical"
             className="mx-1 hidden data-[orientation=vertical]:h-4 lg:block"
           />
-          <h1 className="min-w-0 truncate text-base font-medium">{title}</h1>
         </div>
 
-        {!isDashboard ? (
-          <div className="order-3 flex basis-full items-center gap-2 overflow-x-auto pb-0.5 lg:order-2 lg:basis-auto lg:pb-0">
+        {/* On phones the page title sits next to « Retour », on its own row: beside the buttons it was cut (« Détail de… »). */}
+        <div
+          className={cn(
+            "flex min-w-0 items-center gap-3 lg:order-2 lg:flex-1 lg:basis-0 lg:flex-row-reverse lg:justify-between",
+            isDashboard ? "order-1 flex-1" : "order-3 basis-full",
+          )}
+        >
+          {!isDashboard ? (
             <Button
               type="button"
               variant="outline"
@@ -181,10 +187,11 @@ export function SiteHeader({ title = "Documents" }: { title?: string }) {
               <ArrowLeftIcon />
               <span>{t.back}</span>
             </Button>
-          </div>
-        ) : null}
+          ) : null}
+          <h1 className={cn("min-w-0 font-semibold lg:truncate lg:text-base lg:font-medium", isDashboard ? "line-clamp-2 text-sm leading-tight" : "truncate text-base")} title={title}>{title}</h1>
+        </div>
 
-        <div className="order-2 flex shrink-0 items-center gap-2 lg:order-3 lg:ml-auto">
+        <div className="order-2 ml-auto flex shrink-0 items-center gap-2 lg:order-3">
           {/* Test report v3 (display): one back link, and no « Nouvelle dépense » shortcut on every page. */}
           {canCreateTicket ? (
           <DropdownMenu modal={false}>

@@ -183,10 +183,10 @@ export function VehiclePicker({
                 placeholder={selected?.mileageKm != null ? formatMileage(selected.mileageKm, locale) : undefined}
                 data-testid="vehicle-mileage-input"
               />
-              <p className="text-[11px] text-muted-foreground">{t('mileageAtDocumentHint')}</p>
+              <p className="text-xs text-muted-foreground">{t('mileageAtDocumentHint')}</p>
             </div>
           ) : (
-            <p className="text-[11px] text-muted-foreground">{t('pickVehicleHint')}</p>
+            <p className="text-xs text-muted-foreground">{t('pickVehicleHint')}</p>
           )}
         </div>
       )}

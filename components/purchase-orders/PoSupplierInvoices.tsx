@@ -6,6 +6,7 @@ import { useRef, useState } from 'react';
 import useSWR from 'swr';
 import { toast } from 'sonner';
 
+import { OcrWarnings } from '@/components/expenses/OcrWarnings';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,10 +14,11 @@ import { fetchJson } from '@/hooks/useCustomFields';
 import { formatCents } from '@/lib/construction/billing-ui';
 import { EXPENSE_ALLOWED_MIME_TYPES, EXPENSE_MAX_FILE_SIZE_BYTES, getExpenseFileExtension } from '@/lib/expenses/upload';
 import { apiMessageText } from '@/hooks/business-query';
+import type { OcrWarning } from '@/lib/expenses/ocr-document-check';
 import { translate } from '@/lib/i18n/messages';
 import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
 
-type SupplierInvoice = { _id: string; status: string; ocrStatus: string | null; supplierRef: string | null; amountInclVatCents: number; expenseDate: string | null; createdAt: string };
+type SupplierInvoice = { _id: string; status: string; ocrStatus: string | null; supplierRef: string | null; amountInclVatCents: number; expenseDate: string | null; createdAt: string; warnings?: OcrWarning[] };
 
 const isReading = (item: SupplierInvoice) => ['pending', 'queued', 'processing'].includes(item.ocrStatus ?? '');
 
@@ -111,6 +113,7 @@ export function PoSupplierInvoices({ orderId }: { orderId: string }) {
                 {item.ocrStatus && item.ocrStatus !== 'completed' && !(isReading(item) && !item.supplierRef) ? <Badge variant="outline">{t(`ocr.${item.ocrStatus}`)}</Badge> : null}
                 <Badge variant={item.status === 'draft' ? 'secondary' : 'default'}>{t(item.status === 'draft' ? 'draft' : 'recorded')}</Badge>
               </div>
+              <OcrWarnings locale={locale} warnings={item.warnings} className="w-full" testId={`po-supplier-invoice-warnings-${item._id}`} />
             </li>
           ))}
         </ul>

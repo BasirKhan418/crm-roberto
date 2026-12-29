@@ -21,11 +21,11 @@ export function UserAvatarStack({ people, max = 4, className, label }: { people:
     <span className={cn('flex items-center -space-x-2', className)} role="img" aria-label={label ? `${label}: ${names}` : names} title={names}>
       {shown.map((person) => (
         <Avatar key={person._id} className="size-7 border-2 border-background">
-          <AvatarFallback className="bg-sky-100 text-[10px] font-semibold text-sky-900 dark:bg-sky-900 dark:text-sky-100">{initials(person.name)}</AvatarFallback>
+          <AvatarFallback className="bg-sky-100 text-xs font-semibold text-sky-900 dark:bg-sky-900 dark:text-sky-100">{initials(person.name)}</AvatarFallback>
         </Avatar>
       ))}
       {rest > 0 ? (
-        <span className="z-10 inline-flex size-7 items-center justify-center rounded-full border-2 border-background bg-slate-200 text-[10px] font-semibold text-slate-800 dark:bg-slate-700 dark:text-slate-100">+{rest}</span>
+        <span className="z-10 inline-flex size-7 items-center justify-center rounded-full border-2 border-background bg-slate-200 text-xs font-semibold text-slate-800 dark:bg-slate-700 dark:text-slate-100">+{rest}</span>
       ) : null}
     </span>
   );

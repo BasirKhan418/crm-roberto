@@ -28,7 +28,7 @@ import { formatDateTime, formatDay } from '@/lib/business-center/format';
 import { translate, type TranslationLocale } from '@/lib/i18n/messages';
 import type { PurchaseOrdersUiAccess } from '@/lib/materials/ui-access';
 import { formatQuantityWithUnit, remainingLineQty } from '@/lib/materials/ui-format';
-import { availablePoActions, canEditPoLines, type PoBarAction } from '@/lib/materials/ui-po';
+import { availablePoActions, canEditPoLines, canValidateAndSend, type PoActionContext, type PoBarAction } from '@/lib/materials/ui-po';
 
 type Dialog = { kind: 'reason'; action: PoReasonAction } | { kind: 'send' } | { kind: 'receive' } | { kind: 'goodsReceipt' } | { kind: 'delete' } | null;
 
@@ -166,7 +166,7 @@ function ReceiptsTimeline({ locale, order, canViewMedia }: { locale: Translation
                     <figure className="space-y-0.5">
                       {/* eslint-disable-next-line @next/next/no-img-element -- private, auth-checked file route */}
                       <img src={receipt.signatureUrl} alt={translate(locale, 'purchasing.goodsReceipt.signatureAlt')} className="h-12 w-auto rounded border bg-white" data-testid={`po-receipt-signature-${receipt._id}`} />
-                      {receipt.signedByName ? <figcaption className="text-[11px] text-muted-foreground">{receipt.signedByName}</figcaption> : null}
+                      {receipt.signedByName ? <figcaption className="text-xs text-muted-foreground">{receipt.signedByName}</figcaption> : null}
                     </figure>
                   ) : null}
                 </div>
@@ -219,13 +219,13 @@ const BAR_TEST_IDS: Partial<Record<PoBarAction, string>> = {
  * draft, totals from the server after saving), an action bar driven by the status + the caller's rights
  * (lib/materials/ui-po.ts availablePoActions), Send / Receive / reason dialogs and the receipts timeline.
  */
-export function PurchaseOrderDetail({ id, access, userId, role, canViewMedia }: { id: string; access: PurchaseOrdersUiAccess; userId: string; role: string | null; canViewMedia: boolean }) {
+export function PurchaseOrderDetail({ id, access, userId, role, canViewMedia, finalise = false }: { id: string; access: PurchaseOrdersUiAccess; userId: string; role: string | null; canViewMedia: boolean; /** Opens « Valider et envoyer » (from the creation window). */ finalise?: boolean }) {
   const router = useRouter();
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `purchaseOrders.ui.${key}`, vars);
   const { order, isLoading, error, mutate } = usePurchaseOrder(id);
   const refreshAll = useRefreshPurchaseOrders();
-  const [dialog, setDialog] = useState<Dialog>(null);
+  const [dialog, setDialog] = useState<Dialog>(finalise ? { kind: 'send' } : null);
   const [busy, setBusy] = useState<PoBarAction | null>(null);
   const [dirty, setDirty] = useState(false);
 
@@ -234,7 +234,9 @@ export function PurchaseOrderDetail({ id, access, userId, role, canViewMedia }: 
     void refreshAll();
   };
   const close = (open: boolean) => {
-    if (!open) setDialog(null);
+    if (open) return;
+    setDialog(null);
+    if (finalise) router.replace(`/purchase-orders/${id}`);
   };
 
   if (error) {
@@ -264,14 +266,17 @@ export function PurchaseOrderDetail({ id, access, userId, role, canViewMedia }: 
   }
 
   const editable = canEditPoLines(order.status, access.canEdit);
-  const actions = availablePoActions({
+  const actionContext: PoActionContext = {
     status: order.status,
     hasReceipts: order.receipts.length > 0,
     submittedById: order.submittedBy?._id ?? null,
     userId,
     role,
     rights: { canEdit: access.canEdit, canManage: access.canManage, canDelete: access.canDelete },
-  });
+  };
+  const actions = availablePoActions(actionContext);
+  // Client report 27 Dec 2026 UX-21: one step for who may approve; the others keep « Soumettre » then « Valider ».
+  const canFinalise = canValidateAndSend(actionContext);
   // Client spec 21 Dec 2026 §5.5: the mobile receipt (photo + condition + signature) on every order still to deliver.
   const canGoodsReceipt = access.canEdit && (order.status === 'sent' || order.status === 'partially_received');
   const approveBlocked = actions.find((entry) => entry.action === 'approve')?.disabledReason === 'approver_is_requester';
@@ -330,7 +335,7 @@ export function PurchaseOrderDetail({ id, access, userId, role, canViewMedia }: 
             <h1 className="font-heading text-2xl font-bold tracking-tight" data-testid="po-number">
               {order.number}
             </h1>
-            <p className="truncate text-sm text-muted-foreground">{order.supplier?.name ?? '–'}</p>
+            <p className="text-sm break-words text-muted-foreground">{order.supplier?.name ?? '–'}</p>
           </div>
           <PoStatusBadge locale={locale} status={order.status} testId="po-status" />
         </div>
@@ -393,7 +398,7 @@ export function PurchaseOrderDetail({ id, access, userId, role, canViewMedia }: 
               <dt className="text-xs text-muted-foreground">{t('sentAt')}</dt>
               <dd>
                 {formatDateTime(locale, order.sentAt)}
-                {order.sentTo.length > 0 ? <span className="block truncate text-xs text-muted-foreground">{order.sentTo.join(', ')}</span> : null}
+                {order.sentTo.length > 0 ? <span className="block text-xs break-words text-muted-foreground">{order.sentTo.join(', ')}</span> : null}
               </dd>
             </div>
           ) : null}
@@ -422,10 +427,16 @@ export function PurchaseOrderDetail({ id, access, userId, role, canViewMedia }: 
                 {translate(locale, 'purchasing.goodsReceipt.open')}
               </Button>
             ) : null}
+            {canFinalise ? (
+              <Button type="button" className="min-h-11 flex-1 sm:min-h-9 sm:flex-none" disabled={busy !== null || dirty} aria-describedby={dirty ? 'po-unsaved' : undefined} onClick={() => setDialog({ kind: 'send' })} data-testid="po-validate-send-open">
+                <SendIcon className="size-4" aria-hidden />
+                {t('actions.validateSend')}
+              </Button>
+            ) : null}
             {/* Client report 24 Dec 2026 P3-25: one button for a delivery. */}
             {actions.filter(({ action }) => !(canGoodsReceipt && action === 'receive')).map(({ action, disabledReason }) => {
               const Icon = BAR_ICONS[action];
-              const primary = action === 'submit' || action === 'approve' || action === 'send' || action === 'receive';
+              const primary = (!canFinalise && (action === 'submit' || action === 'approve')) || action === 'send' || action === 'receive';
               const blockedByDraft = dirty && (action === 'submit' || action === 'delete');
               return (
                 <Button
@@ -471,7 +482,7 @@ export function PurchaseOrderDetail({ id, access, userId, role, canViewMedia }: 
       {order.status !== 'draft' && order.status !== 'cancelled' ? <PoSupplierInvoices orderId={order._id} /> : null}
 
       {dialog?.kind === 'reason' ? <PoReasonDialog order={order} action={dialog.action} onOpenChange={close} onDone={applyOrder} /> : null}
-      {dialog?.kind === 'send' ? <PoSendDialog order={order} onOpenChange={close} onDone={applyOrder} /> : null}
+      {dialog?.kind === 'send' && (canFinalise || order.status === 'approved' || order.status === 'sent') ? <PoSendDialog order={order} onOpenChange={close} onDone={applyOrder} onRefresh={() => void refreshAll()} /> : null}
       {dialog?.kind === 'receive' ? <PoReceiveDialog order={order} canManage={access.canManage} canAttachDeliveryNote={access.canAttachDeliveryNote} onOpenChange={close} onDone={applyOrder} /> : null}
       {dialog?.kind === 'goodsReceipt' ? (
         <GoodsReceiptDialog

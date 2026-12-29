@@ -56,6 +56,7 @@ import {
 import {
   answeredCount,
   daysBetween,
+  computedOfferTotal,
   offerBadges,
   type OfferBadges,
 } from "@/lib/purchasing/offers";
@@ -108,6 +109,7 @@ type ItemRow = {
   _id: ObjectIdT;
   materialId?: ObjectIdT | null;
   supplierItemId?: ObjectIdT | null;
+  fromCatalogue?: boolean;
   description: string;
   quantity: number;
   unit?: string;
@@ -180,6 +182,7 @@ export type PriceRequestView = {
     _id: string;
     materialId: string | null;
     supplierItemId: string | null;
+    fromCatalogue: boolean;
     description: string;
     quantity: number;
     unit: string;
@@ -265,6 +268,7 @@ async function serialize(
       _id: String(item._id),
       materialId: item.materialId ? String(item.materialId) : null,
       supplierItemId: item.supplierItemId ? String(item.supplierItemId) : null,
+      fromCatalogue: item.fromCatalogue === true,
       description: item.description,
       quantity: item.quantity,
       unit: item.unit ?? "",
@@ -514,6 +518,7 @@ export async function createPriceRequest(params: {
             supplierItemId: item.supplierItemId
               ? oid(item.supplierItemId)
               : null,
+            fromCatalogue: item.fromCatalogue === true,
             description: item.description,
             quantity: item.quantity,
             unit: item.unit ?? "",
@@ -815,7 +820,13 @@ export async function saveOffer(params: {
     unitPrices: row.items.map(
       (_, index) => params.input.unitPrices[index] ?? null,
     ),
-    totalExclTax: params.input.totalExclTax ?? null,
+    // BUG-06: without a total of its own, the offer keeps quantity × unit price.
+    totalExclTax:
+      params.input.totalExclTax ??
+      computedOfferTotal(
+        params.input.unitPrices,
+        row.items.map((item) => item.quantity),
+      ),
     deliveryDate: params.input.deliveryDate
       ? dayToDate(params.input.deliveryDate)
       : null,

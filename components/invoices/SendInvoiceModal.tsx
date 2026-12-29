@@ -1,14 +1,15 @@
 'use client';
 
 import { useSendTemplatePreview, type SendTemplatePreview } from '@/hooks/useSendTemplatePreview';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 
 import { AlertTriangleIcon, Loader2Icon, MailIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { RecipientsField } from '@/components/send/RecipientsField';
+import { RecipientsField, type RecipientsFieldHandle } from '@/components/send/RecipientsField';
 import { SendHistoryPanel, useSendHistory, useSendPrefill } from '@/components/send/SendHistoryPanel';
+import { SEND_WINDOW_CLASS } from '@/components/send/send-window';
 import { checkRecipients, type SendRecipients } from '@/lib/send/recipients';
 import { formatInvoiceDisplayNumber, resolveTranslatedError, translate } from '@/lib/i18n/messages';
 import { Button } from '@/components/ui/button';
@@ -24,6 +25,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
+import { cn } from '@/lib/utils';
 
 type Locale = 'en' | 'fr';
 type InvoiceSendMode = 'normal' | 'online';
@@ -42,6 +44,10 @@ interface SendInvoiceModalProps {
   onSent?: () => void;
   /** Garage report 18 Dec 2026 (RG12): nothing to collect (paid copy, credit note): no online payment button. */
   noOnlinePayment?: boolean;
+  /** Client report 27 Dec 2026: the payment due date is part of the default message. */
+  dueDate?: string | Date | null;
+  /** Already sent once: the buttons say « Renvoyer ». */
+  alreadySent?: boolean;
   /** Client spec 21 Dec 2026 §4.2: the situation's number — offers « Envoyer comme décompte » (situations only). */
   statementNumber?: number | null;
 }
@@ -55,18 +61,20 @@ const translations = {
     subjectLabel: 'Subject',
     messageLabel: 'Message',
     cancel: 'Cancel',
-    sendNormal: 'Send',
-    sendOnline: 'Send with online payment',
+    sendNormal: 'Send by email',
+    sendOnline: 'Send with payment link',
+    resendNormal: 'Resend by email',
+    resendOnline: 'Resend with payment link',
     sendingNormal: 'Sending invoice...',
-    sendingOnline: 'Sending invoice with online payment...',
-    modeHint: 'Normal send includes the PDF only. Online payment adds a secure pay button in the email and PDF.',
+    sendingOnline: 'Sending invoice with payment link...',
+    modeHint: 'By email: the PDF only. With payment link: adds a secure pay button in the email and the PDF.',
     emailRequired: 'Client email is required',
     successNormal: 'Invoice sent successfully',
     asStatement: 'Send as a statement',
     asStatementHint: 'The same PDF, titled « Statement no. {n} », sent on its own.',
     statementSubject: (n: number, invoiceNumber: string) => `Statement no. ${n} – ${invoiceNumber}`,
     statementSent: 'Statement sent',
-    successOnline: 'Invoice with online payment sent successfully',
+    successOnline: 'Invoice sent with its payment link',
     error: 'Failed to send invoice',
     stripeErrorTitle: 'Stripe is not connected',
     stripeErrorDescription: 'Please connect Stripe to send invoices with online payment.',
@@ -74,10 +82,11 @@ const translations = {
     connectRedirecting: 'Redirecting to Stripe onboarding...',
     wireDisconnected: 'Wire disconnected illustration placeholder',
     defaultSubject: (invoiceNumber: string) => `Invoice ${invoiceNumber}`,
-    defaultMessage: (invoiceNumber: string, clientName?: string | null, senderCompany?: string | null) => {
+    defaultMessage: (invoiceNumber: string, clientName?: string | null, senderCompany?: string | null, dueDate?: string | null) => {
       const greeting = clientName ? `Dear ${clientName},` : 'Hello,';
+      const due = dueDate ? `\n\nPayment due date: ${dueDate}.` : '';
       const signOff = senderCompany ? `Best regards,\n${senderCompany}` : 'Best regards,';
-      return `${greeting}\n\nPlease find attached your invoice ${invoiceNumber}.\n\nIf you have any questions about this invoice, feel free to reply to this email.\n\n${signOff}`;
+      return `${greeting}\n\nPlease find attached your invoice ${invoiceNumber}.${due}\n\nIf you have any questions about this invoice, feel free to reply to this email.\n\n${signOff}`;
     },
   },
   fr: {
@@ -88,18 +97,20 @@ const translations = {
     subjectLabel: 'Objet',
     messageLabel: 'Message',
     cancel: 'Annuler',
-    sendNormal: 'Envoyer normalement',
-    sendOnline: 'Envoyer avec paiement en ligne',
+    sendNormal: 'Envoyer par e-mail',
+    sendOnline: 'Envoyer avec lien de paiement',
+    resendNormal: 'Renvoyer par e-mail',
+    resendOnline: 'Renvoyer avec lien de paiement',
     sendingNormal: 'Envoi de la facture...',
-    sendingOnline: 'Envoi de la facture avec paiement en ligne...',
-    modeHint: 'Envoi normal: PDF uniquement. Paiement en ligne: ajoute un bouton de paiement sécurisé dans l’e-mail et le PDF.',
+    sendingOnline: 'Envoi de la facture avec lien de paiement...',
+    modeHint: 'Par e-mail : le PDF uniquement. Avec lien de paiement : ajoute un bouton de paiement sécurisé dans l’e-mail et le PDF.',
     emailRequired: "L'e-mail du client est requis",
     successNormal: 'Facture envoy\u00e9e avec succ\u00e8s',
     asStatement: 'Envoyer comme d\u00e9compte',
     asStatementHint: 'Le m\u00eame PDF, intitul\u00e9 \u00ab D\u00e9compte n\u00b0 {n} \u00bb, envoy\u00e9 seul.',
     statementSubject: (n: number, invoiceNumber: string) => `D\u00e9compte n\u00b0 ${n} \u2013 ${invoiceNumber}`,
     statementSent: 'D\u00e9compte envoy\u00e9',
-    successOnline: 'Facture envoy\u00e9e avec paiement en ligne',
+    successOnline: 'Facture envoyée avec son lien de paiement',
     error: "Impossible d'envoyer la facture",
     stripeErrorTitle: "Stripe n'est pas connect\u00e9",
     stripeErrorDescription: 'Veuillez connecter Stripe pour envoyer des factures avec paiement en ligne.',
@@ -107,10 +118,11 @@ const translations = {
     connectRedirecting: "Redirection vers l'onboarding Stripe...",
     wireDisconnected: 'Emplacement illustration c\u00e2ble d\u00e9connect\u00e9',
     defaultSubject: (invoiceNumber: string) => `Facture ${invoiceNumber}`,
-    defaultMessage: (invoiceNumber: string, clientName?: string | null, senderCompany?: string | null) => {
+    defaultMessage: (invoiceNumber: string, clientName?: string | null, senderCompany?: string | null, dueDate?: string | null) => {
       const greeting = clientName ? `Bonjour ${clientName},` : 'Bonjour,';
+      const due = dueDate ? `\n\nDate d’échéance du paiement : ${dueDate}.` : '';
       const signOff = senderCompany ? `Bien cordialement,\n${senderCompany}` : 'Bien cordialement,';
-      return `${greeting}\n\nVeuillez trouver ci-joint votre facture ${invoiceNumber}.\n\nSi vous avez des questions sur cette facture, vous pouvez r\u00e9pondre \u00e0 cet e-mail.\n\n${signOff}`;
+      return `${greeting}\n\nVeuillez trouver ci-joint votre facture ${invoiceNumber}.${due}\n\nSi vous avez des questions sur cette facture, vous pouvez r\u00e9pondre \u00e0 cet e-mail.\n\n${signOff}`;
     },
   },
 };
@@ -128,16 +140,21 @@ export default function SendInvoiceModal({
   onSent,
   noOnlinePayment = false,
   statementNumber = null,
+  dueDate = null,
+  alreadySent = false,
 }: SendInvoiceModalProps) {
   const t = companyText(translations[locale], locale);
   const displayInvoiceNumber = formatInvoiceDisplayNumber(locale, invoiceNumber);
 
   const [resolvedCompanyName, setResolvedCompanyName] = useState<string | null>(companyName ?? null);
 
+  // Nothing to collect (paid copy, credit note): no due date in the message.
+  const dueDateText = dueDate && !noOnlinePayment ? new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB').format(new Date(dueDate)) : null;
+
   const getInitialSubject = useCallback(() => t.defaultSubject(displayInvoiceNumber), [displayInvoiceNumber, t]);
   const getInitialMessage = useCallback(
-    () => t.defaultMessage(displayInvoiceNumber, clientName, resolvedCompanyName),
-    [displayInvoiceNumber, t, clientName, resolvedCompanyName]
+    () => t.defaultMessage(displayInvoiceNumber, clientName, resolvedCompanyName, dueDateText),
+    [displayInvoiceNumber, t, clientName, resolvedCompanyName, dueDateText]
   );
 
   // Client spec 21 Dec 2026 §1.3 (G3): 1 main recipient + unlimited Cc, pre-filled (bill-to, client, last send…).
@@ -209,6 +226,9 @@ export default function SendInvoiceModal({
   }, [open, companyName]);
 
   const sending = sendingMode !== null;
+  const recipientsRef = useRef<RecipientsFieldHandle>(null);
+  // Client report 27 Dec 2026: set in the click itself (the disabled state only comes with the next render).
+  const inFlight = useRef(false);
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (nextOpen) {
@@ -234,12 +254,20 @@ export default function SendInvoiceModal({
   }
 
   async function handleSend(mode: InvoiceSendMode) {
-    const checked = checkRecipients(recipients);
+    if (inFlight.current) return;
+    // An address typed but not confirmed yet is part of this click.
+    const typed = recipientsRef.current?.flush() ?? { ok: true as const, value: recipients };
+    if (!typed.ok) {
+      toast.error(typed.message);
+      return;
+    }
+    const checked = checkRecipients(typed.value);
     if (!checked.ok) {
       toast.error(checked.messageKey === 'sendDialog.errors.toRequired' ? t.emailRequired : translate(locale, checked.messageKey, { email: checked.email ?? '' }));
       return;
     }
 
+    inFlight.current = true;
     setSendingMode(mode);
     try {
       const response = await fetch(`/api/invoices/${invoiceId}/send`, {
@@ -274,13 +302,14 @@ export default function SendInvoiceModal({
     } catch (error) {
       toast.error(resolveTranslatedError(locale, error, t.error));
     } finally {
+      inFlight.current = false;
       setSendingMode(null);
     }
   }
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex w-[calc(100vw-1rem)] max-w-lg flex-col gap-2.5 overflow-hidden scroll-pb-24 p-3.5 pb-3.5 [&_button[data-slot=button]]:focus-visible:ring-inset [&_input[data-slot=input]]:focus-visible:ring-inset [&_textarea]:focus-visible:ring-inset [&_textarea]:focus-visible:ring-offset-0 sm:w-[calc(100vw-2rem)] sm:p-4 sm:pb-4">
+      <DialogContent className={cn(SEND_WINDOW_CLASS, 'flex w-[calc(100vw-1rem)] max-w-lg flex-col gap-2.5 overflow-hidden scroll-pb-24 p-3.5 pb-3.5 [&_button[data-slot=button]]:focus-visible:ring-inset [&_input[data-slot=input]]:focus-visible:ring-inset [&_textarea]:focus-visible:ring-inset [&_textarea]:focus-visible:ring-offset-0 sm:w-[calc(100vw-2rem)] sm:p-4 sm:pb-4')}>
         <div className="relative flex min-h-0 flex-1 flex-col gap-2.5">
           {sending ? (
             <div className="absolute inset-0 z-20 flex items-center justify-center rounded-lg bg-background/80 p-4 backdrop-blur-[1px]">
@@ -295,13 +324,13 @@ export default function SendInvoiceModal({
           <>
             <DialogHeader className="gap-1 pr-12">
               <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
-                <AlertTriangleIcon className="size-4 text-amber-600" />
+                <AlertTriangleIcon className="size-4 text-amber-700" />
                 {t.stripeErrorTitle}
               </DialogTitle>
               <DialogDescription className="text-xs sm:text-sm">{t.stripeErrorDescription}</DialogDescription>
             </DialogHeader>
 
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1 text-sm">
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-1 text-sm">
               <div className="flex min-h-40 items-center justify-center rounded-xl border border-dashed border-amber-300 bg-amber-50/60 p-3 sm:p-4">
                 <div className="relative aspect-3/2 w-full max-w-[320px]">
                   <Image
@@ -336,9 +365,10 @@ export default function SendInvoiceModal({
               <DialogDescription className="text-xs sm:text-sm">{t.description}</DialogDescription>
             </DialogHeader>
 
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1 text-sm">
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-1 text-sm">
               <div className="grid gap-3">
                 <RecipientsField
+                  ref={recipientsRef}
                   value={recipients}
                   onChange={(next) => {
                     setRecipientsEdited(true);
@@ -423,21 +453,23 @@ export default function SendInvoiceModal({
                 type="button"
                 variant="secondary"
                 className="h-auto min-h-10 w-full bg-slate-700 py-2 text-sm text-white hover:bg-slate-800 sm:h-auto sm:min-h-9 sm:col-span-1"
-                onClick={() => handleSend('normal')}
+                onClick={() => void handleSend('normal')}
                 disabled={sending}
+                data-testid="invoice-send-normal"
               >
                 {sendingMode === 'normal' ? <Loader2Icon className="size-4 animate-spin" /> : null}
-                <span className="text-center leading-tight">{t.sendNormal}</span>
+                <span className="text-center leading-tight">{alreadySent ? t.resendNormal : t.sendNormal}</span>
               </Button>
               {noOnlinePayment ? null : (
               <Button
                 type="button"
                 className="h-auto min-h-10 w-full py-2 text-sm sm:h-auto sm:min-h-9 sm:col-span-2"
-                onClick={() => handleSend('online')}
+                onClick={() => void handleSend('online')}
                 disabled={sending}
+                data-testid="invoice-send-online"
               >
                 {sendingMode === 'online' ? <Loader2Icon className="size-4 animate-spin" /> : null}
-                <span className="text-center leading-tight">{t.sendOnline}</span>
+                <span className="text-center leading-tight">{alreadySent ? t.resendOnline : t.sendOnline}</span>
               </Button>
               )}
             </DialogFooter>

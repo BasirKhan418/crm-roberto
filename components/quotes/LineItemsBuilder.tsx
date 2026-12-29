@@ -1,11 +1,17 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
-import { BoxesIcon, HeadingIcon, PackageIcon, PlusIcon, SearchIcon, StickyNoteIcon, TagsIcon, WrenchIcon, XIcon } from 'lucide-react';
+import { closestCenter, DndContext, KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
+import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
+import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { BoxesIcon, HeadingIcon, PackageIcon, PencilLineIcon, PlusIcon, SearchIcon, StickyNoteIcon, TagsIcon, WrenchIcon, XIcon } from 'lucide-react';
 
+import { sortableAccessibility } from '@/components/dnd/sortable-accessibility';
 import CatalogueMatchDialog from '@/components/quotes/CatalogueMatchDialog';
 import LineItemRow, { type CatalogueItemOption, type QuoteLineItem } from '@/components/quotes/LineItemRow';
+import { LINE_CONTROLS_OFFSET, SortableLine, type InsertKind } from '@/components/quotes/SortableLine';
+import { RequiredMark } from '@/components/ui/required-mark';
 import { translate } from '@/lib/i18n/messages';
 import { isStructuredLineList } from '@/lib/quote-calculations';
 import {
@@ -14,10 +20,15 @@ import {
   lineLevels,
   type LineCell,
   adjacentPriceIndex,
+  applyOrder,
+  dragOrder,
   editorSubtotals,
   hasPriceCell,
+  insertAt,
+  movedBlock,
   newNoteLine,
   newSectionLine,
+  stepOrder,
 } from '@/lib/quotes/structured-editor';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
@@ -26,6 +37,8 @@ import ErrorMessage from '@/components/ui/ErrorMessage';
 import { HorizontalScrollArea } from '@/components/ui/horizontal-scroll-area';
 import { UnitDatalist } from '@/components/ui/unit-datalist';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { useDebounced } from '@/hooks/useDebounced';
+import { matchesSearch } from '@/lib/contacts/record-options';
 import { noAutofill } from '@/lib/no-autofill';
 
 interface CatalogueApiResponse {
@@ -40,6 +53,8 @@ interface LineItemsBuilderProps {
   mode?: 'quote' | 'invoice';
   /** M02/F5: VAT rate for new blank lines (company default on new documents). Default 17. */
   defaultVatRate?: number;
+  /** After a refused save: the lines without a designation are shown in red. */
+  highlightMissing?: boolean;
 }
 
 const EMPTY_ROW: QuoteLineItem = {
@@ -54,14 +69,32 @@ const EMPTY_ROW: QuoteLineItem = {
   lineType: 'custom',
 };
 
+/** « Ligne personnalisée » first: the request of the client report 27 Dec 2026. */
+const INSERT_KINDS: Record<'quote' | 'invoice', readonly InsertKind[]> = {
+  quote: ['custom', 'product', 'section', 'note'],
+  invoice: ['custom', 'product', 'free_text'],
+};
+
+/** A stable key per line: the lines have no id of their own, and an index would follow the place, not the line. */
+type LineKeys = { next: number; keys: string[] };
+
+function keysFor(length: number, current: LineKeys = { next: 0, keys: [] }): LineKeys {
+  const keys = current.keys.slice(0, length);
+  let next = current.next;
+  while (keys.length < length) keys.push(`line-${next++}`);
+  return { next, keys };
+}
+
 const RIGHT_ALIGNED_CELLS = new Set<LineCell>(['unitPrice', 'discountPercent', 'discountAmount', 'vat', 'totalExclTax', 'totalInclTax']);
 
-export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', defaultVatRate }: LineItemsBuilderProps) {
+export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', defaultVatRate, highlightMissing = false }: LineItemsBuilderProps) {
   const { locale } = useLocale();
   const t = {
     en: {
       loadError: 'Failed to load products/services',
-      product: 'Product',
+      product: 'Designation',
+      typeProduct: 'Product',
+      typeService: 'Service',
       discount: 'Discount %',
       discountAmount: 'Discount HT',
       qty: 'Qty',
@@ -72,20 +105,21 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
       scrollLeft: 'Show previous columns',
       scrollRight: 'Show more columns',
       noItemsTitle: 'No items yet',
-      noItemsSubtitle: 'Click “Add a line” to start.',
-      addLine: 'Add a line',
+      noItemsSubtitle: 'Add a custom line, or a product / service from the catalogue.',
       addProductService: 'Add product / service',
       addFreeTextLine: 'Add free text',
-      addCustomLine: 'Add custom line',
+      addCustomLine: 'Custom line',
       pickerTitle: 'Add product / service',
       pickerSearch: 'Search...',
       pickerEmpty: 'No products found',
-      pickerAddBlank: 'Add custom line',
+      pickerAddBlank: 'Custom line',
       pickerClose: 'Close',
     },
     fr: {
       loadError: 'Impossible de charger les produits/services',
-      product: 'Produit',
+      product: 'Désignation',
+      typeProduct: 'Produit',
+      typeService: 'Service',
       discount: 'Remise %',
       discountAmount: 'Remise HT',
       qty: 'Qt\u00e9',
@@ -96,11 +130,10 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
       scrollLeft: 'Afficher les colonnes précédentes',
       scrollRight: 'Afficher plus de colonnes',
       noItemsTitle: 'Aucune ligne',
-      noItemsSubtitle: 'Cliquez sur « Ajouter une ligne » pour commencer.',
-      addLine: 'Ajouter une ligne',
-      addProductService: 'Ajouter produit / service',
-      addFreeTextLine: 'Ajouter texte libre',
-      addCustomLine: 'Ajouter ligne personnalisée',
+      noItemsSubtitle: 'Ajoutez une ligne personnalisée, ou un produit / service du catalogue.',
+      addProductService: 'Ajouter un produit / service',
+      addFreeTextLine: 'Ajouter un texte libre',
+      addCustomLine: 'Ligne personnalisée',
       pickerTitle: 'Ajouter un produit / service',
       pickerSearch: 'Rechercher...',
       pickerEmpty: 'Aucun produit trouv\u00e9',
@@ -148,29 +181,107 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
     [lineItems]
   );
 
-  const addSectionRow = useCallback(() => {
-    onChange([...lineItems, newSectionLine()]);
-  }, [lineItems, onChange]);
+  const [lineKeys, setLineKeys] = useState<LineKeys>(() => keysFor(lineItems.length));
+  // Lines loaded or replaced by the parent (a quote opened in edit mode): one key per line again.
+  if (lineKeys.keys.length !== lineItems.length) setLineKeys(keysFor(lineItems.length, lineKeys));
+  const keys = lineKeys.keys.length === lineItems.length ? lineKeys.keys : keysFor(lineItems.length, lineKeys).keys;
 
-  const addNoteRow = useCallback(() => {
-    onChange([...lineItems, newNoteLine()]);
-  }, [lineItems, onChange]);
+  /** Where the catalogue picker inserts the chosen item. */
+  const [pickerAt, setPickerAt] = useState<number | null>(null);
+  /** The new line whose designation takes the focus once it is on screen. */
+  const focusLineRef = useRef<number | null>(null);
+  const menuChoiceRef = useRef<{ focusLine: number | null } | null>(null);
 
+  function focusLine(index: number) {
+    const field = linesRef.current?.querySelector<HTMLElement>(`[data-line-row="${index}"] [data-line-name]`);
+    field?.focus();
+    field?.scrollIntoView({ block: 'nearest' });
+  }
+
+  useEffect(() => {
+    if (focusLineRef.current === null) return;
+    focusLine(focusLineRef.current);
+    focusLineRef.current = null;
+  }, [lineItems]);
+
+  function insertRow(row: QuoteLineItem, at: number, focus: boolean) {
+    if (focus) focusLineRef.current = at;
+    setLineKeys({ next: lineKeys.next + 1, keys: insertAt(keys, at, `line-${lineKeys.next}`) });
+    onChange(insertAt(lineItems, at, row));
+  }
+
+  function openPicker(at: number) {
+    setPickerAt(at);
+    setPickerOpen(true);
+  }
+
+  function closePicker() {
+    setPickerOpen(false);
+    setPickerSearch('');
+    setPickerAt(null);
+  }
+
+  /** A new line of the given kind before the position `at` (the end by default). */
+  function insertLine(kind: InsertKind, at: number = lineItems.length) {
+    if (kind === 'product') {
+      openPicker(at);
+      return;
+    }
+    const row: QuoteLineItem =
+      kind === 'section'
+        ? newSectionLine()
+        : kind === 'note'
+          ? newNoteLine()
+          : kind === 'free_text'
+            ? { ...EMPTY_ROW, lineType: 'free_text', vatRate: 0 }
+            : { ...EMPTY_ROW, lineType: 'custom', vatRate: defaultVatRate ?? EMPTY_ROW.vatRate };
+    insertRow(row, at, true);
+  }
+
+  function reorder(order: number[] | null) {
+    if (!order) return;
+    setLineKeys({ next: lineKeys.next, keys: applyOrder(keys, order) });
+    onChange(applyOrder(lineItems, order));
+  }
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+  const dndId = useId();
+  const [draggedKey, setDraggedKey] = useState<string | null>(null);
+  const draggedIndex = draggedKey === null ? -1 : keys.indexOf(draggedKey);
+  const draggedBlock = draggedIndex === -1 ? null : movedBlock(lineItems, draggedIndex);
+  const lineLabelOf = (index: number) => lineItems[index]?.number?.trim() || String(index + 1);
+
+  function handleDragEnd(event: DragEndEvent) {
+    setDraggedKey(null);
+    if (!event.over) return;
+    reorder(dragOrder(lineItems, keys.indexOf(String(event.active.id)), keys.indexOf(String(event.over.id))));
+  }
+
+  // Client report 28 Dec 2026 UX-24: searched among the whole catalogue, not among its first 100 items.
+  const productSearch = useDebounced(pickerSearch.trim());
+  const productRequest = useRef(0);
   const loadProducts = useCallback(async () => {
+    const request = ++productRequest.current;
     setError(null);
     try {
-      const response = await fetch('/api/catalogue?page=1&limit=100&sortBy=name&sortOrder=asc', { cache: 'no-store' });
+      const response = await fetch(`/api/catalogue?page=1&limit=100&sortBy=name&sortOrder=asc${productSearch ? `&search=${encodeURIComponent(productSearch)}` : ''}`, { cache: 'no-store' });
       const payload = (await response.json()) as CatalogueApiResponse;
       if (!response.ok || !payload.success) {
         throw new Error(localizeServerMessage(payload.message || t.loadError));
       }
 
-      setProducts(payload.data ?? []);
+      // What a search finds is added: the lines of the quote read their item in this list too.
+      const found = payload.data ?? [];
+      setProducts((current) => [...found, ...current.filter((item) => !found.some((entry) => entry._id === item._id))]);
     } catch (fetchError) {
-      setProducts([]);
+      if (request !== productRequest.current) return;
       setError(fetchError instanceof Error ? fetchError.message : t.loadError);
     }
-  }, [t.loadError]);
+  }, [productSearch, t.loadError]);
 
   useEffect(() => {
     loadProducts();
@@ -183,61 +294,35 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
     [lineItems, onChange]
   );
 
-  const removeRow = useCallback(
-    (index: number) => {
-      onChange(lineItems.filter((_, idx) => idx !== index));
-    },
-    [lineItems, onChange]
-  );
+  function removeRow(index: number) {
+    setLineKeys({ next: lineKeys.next, keys: keys.filter((_, idx) => idx !== index) });
+    onChange(lineItems.filter((_, idx) => idx !== index));
+  }
 
-  const addBlankRow = useCallback(() => {
-    onChange([...lineItems, { ...EMPTY_ROW, lineType: 'custom', vatRate: defaultVatRate ?? EMPTY_ROW.vatRate }]);
-    setPickerOpen(false);
-    setPickerSearch('');
-  }, [lineItems, onChange, defaultVatRate]);
-
-  const addFreeTextRow = useCallback(() => {
-    onChange([
-      ...lineItems,
-      {
-        ...EMPTY_ROW,
-        lineType: 'free_text',
-        vatRate: 0,
-      },
-    ]);
-    setPickerOpen(false);
-    setPickerSearch('');
-  }, [lineItems, onChange]);
-
-  const addProductRow = useCallback(
-    (product: CatalogueItemOption) => {
-      const newRow: QuoteLineItem = {
-        lineType: 'catalog',
-        productId: product._id,
-        productImageUrl:
-          product.attachmentUrl && /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(product.attachmentUrl)
-            ? product.attachmentUrl
-            : null,
-        name: product.name,
-        quantity: 1,
-        baseUnitPriceExcludingTax: product.priceExcludingTax,
-        unitPriceExcludingTax: product.priceExcludingTax,
-        discountPercentage: 0,
-        vatRate: product.vatRate,
-        // Client report 16 Dec 2026: the line takes the catalogue item's unit.
-        unit: product.unit?.trim() || null,
-      };
-      onChange([...lineItems, newRow]);
-      setPickerOpen(false);
-      setPickerSearch('');
-    },
-    [lineItems, onChange]
-  );
+  function addProductRow(product: CatalogueItemOption) {
+    const newRow: QuoteLineItem = {
+      lineType: 'catalog',
+      productId: product._id,
+      productImageUrl:
+        product.attachmentUrl && /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(product.attachmentUrl)
+          ? product.attachmentUrl
+          : null,
+      name: product.name,
+      quantity: 1,
+      baseUnitPriceExcludingTax: product.priceExcludingTax,
+      unitPriceExcludingTax: product.priceExcludingTax,
+      discountPercentage: 0,
+      vatRate: product.vatRate,
+      // Client report 16 Dec 2026: the line takes the catalogue item's unit.
+      unit: product.unit?.trim() || null,
+    };
+    insertRow(newRow, pickerAt ?? lineItems.length, false);
+    closePicker();
+  }
 
   const filteredProducts = useMemo(() => {
-    const term = pickerSearch.trim().toLowerCase();
-    if (!term) return products;
-    return products.filter((p) => p.name.toLowerCase().includes(term));
+    const found = pickerSearch.trim() ? products.filter((product) => matchesSearch(pickerSearch, product.name, product.description)) : products;
+    return [...found].sort((a, b) => a.name.localeCompare(b.name));
   }, [products, pickerSearch]);
 
   return (
@@ -252,7 +337,7 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
           {/* Backdrop */}
           <div
             className="absolute inset-0 bg-black/40"
-            onClick={() => { setPickerOpen(false); setPickerSearch(''); }}
+            onClick={closePicker}
           />
           {/* Panel — always centred, capped to available visual viewport */}
           <div
@@ -265,7 +350,7 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
               <button
                 type="button"
                 className="rounded-md p-1 text-muted-foreground hover:text-foreground"
-                onClick={() => { setPickerOpen(false); setPickerSearch(''); }}
+                onClick={closePicker}
                 aria-label={t.pickerClose}
               >
                 <XIcon className="size-4" />
@@ -304,7 +389,7 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium">{product.name}</p>
-                        <p className="text-xs text-muted-foreground">{product.type === 'product' ? 'Product' : 'Service'}</p>
+                        <p className="text-xs text-muted-foreground">{product.type === 'product' ? t.typeProduct : t.typeService}</p>
                       </div>
                     </button>
                   ))}
@@ -315,8 +400,17 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
             {/* Footer: add blank — always visible, pinned above keyboard */}
             {mode === 'quote' ? (
               <div className="shrink-0 border-t border-border/70 px-4 py-3">
-                <Button type="button" variant="outline" className="w-full" onClick={addBlankRow}>
-                  <PlusIcon className="size-4" />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => {
+                    const at = pickerAt ?? lineItems.length;
+                    closePicker();
+                    insertLine('custom', at);
+                  }}
+                >
+                  <PencilLineIcon className="size-4" />
                   {t.pickerAddBlank}
                 </Button>
               </div>
@@ -332,22 +426,27 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
 
         {/* Test report C7: from md up each line is a two-level grid that fits the page width (no sideways scroll,
             Total TTC always visible), on one row from xl (client report 17 Dec 2026, R3). The header uses the same grid and the same side
-            padding as a line (px-3.5 + 1 px border, client report 16 Dec 2026), so each label sits over its cell. */}
+            padding as a line (px-2.5 + 1 px border, client report 16 Dec 2026), so each label sits over its cell. The
+            narrower gaps leave room for the order controls at 1280 px. */}
         <HorizontalScrollArea
           arrowsAt="top"
           labels={{ left: t.scrollLeft, right: t.scrollRight }}
           className="overflow-x-visible md:overflow-x-auto md:pb-1"
           contentClassName="space-y-3"
         >
+        {/* The same left offset as the lines, whose order controls sit there. */}
+        <div className={LINE_CONTROLS_OFFSET}>
         <div
-          className={`hidden items-center gap-x-2 gap-y-1 rounded-md border border-dashed border-border/70 bg-secondary/30 px-3.5 py-1.5 text-xs font-semibold uppercase text-muted-foreground md:grid ${lineGridClass(structured)}`}
+          className={`hidden items-center gap-x-2 gap-y-1 rounded-md border border-dashed border-border/70 bg-secondary/30 px-2.5 xl:gap-x-1.5 py-1.5 text-xs font-semibold uppercase text-muted-foreground md:grid ${lineGridClass(structured)}`}
           data-testid="quote-lines-header"
         >
           {lineLevels(structured).flat().map((name) => (
             <span key={name} title={headerLabel(name) || undefined} className={`truncate ${lineCellClass(name, structured)} ${RIGHT_ALIGNED_CELLS.has(name) ? 'text-right' : ''}`}>
               {headerLabel(name)}
+              {name === 'product' ? <RequiredMark /> : null}
             </span>
           ))}
+        </div>
         </div>
 
         {lineItems.length === 0 ? (
@@ -359,61 +458,95 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
             <p className="mt-1 text-sm text-muted-foreground">{t.noItemsSubtitle}</p>
           </div>
         ) : (
-          <div ref={linesRef} className="space-y-2.5">
-            {lineItems.map((row, index) => (
-              <LineItemRow
-                key={`line-item-${index}`}
-                index={index}
-                row={row}
-                products={products}
-                onChange={updateRow}
-                onDelete={removeRow}
-                structured={structured}
-                subtotalCents={subtotals.get(index)}
-                onPriceTab={structured ? focusPrice : undefined}
-              />
-            ))}
-          </div>
+          <DndContext
+            id={dndId}
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            modifiers={[restrictToVerticalAxis]}
+            onDragStart={(event) => setDraggedKey(String(event.active.id))}
+            onDragCancel={() => setDraggedKey(null)}
+            onDragEnd={handleDragEnd}
+            accessibility={sortableAccessibility(locale, (id) => translate(locale, 'quoteStructure.editor.lineName', { line: lineLabelOf(keys.indexOf(String(id))) }))}
+          >
+            <SortableContext items={keys} strategy={verticalListSortingStrategy}>
+              <div ref={linesRef} className="space-y-3 pb-3">
+                {lineItems.map((row, index) => (
+                  <SortableLine
+                    key={keys[index]}
+                    id={keys[index]}
+                    index={index}
+                    lineLabel={lineLabelOf(index)}
+                    locale={locale}
+                    canMoveUp={stepOrder(lineItems, index, -1) !== null}
+                    canMoveDown={stepOrder(lineItems, index, 1) !== null}
+                    moving={draggedBlock !== null && index >= draggedBlock[0] && index < draggedBlock[1]}
+                    insertKinds={INSERT_KINDS[mode]}
+                    onMove={(at, delta) => reorder(stepOrder(lineItems, at, delta))}
+                    onInsert={(kind, at) => {
+                      menuChoiceRef.current = { focusLine: kind === 'product' ? null : at };
+                      insertLine(kind, at);
+                    }}
+                    onMenuClosed={() => {
+                      const choice = menuChoiceRef.current;
+                      menuChoiceRef.current = null;
+                      if (!choice) return false;
+                      if (choice.focusLine !== null) focusLine(choice.focusLine);
+                      return true;
+                    }}
+                  >
+                    <LineItemRow
+                      index={index}
+                      row={row}
+                      products={products}
+                      onChange={updateRow}
+                      onDelete={removeRow}
+                      structured={structured}
+                      subtotalCents={subtotals.get(index)}
+                      onPriceTab={structured ? focusPrice : undefined}
+                      highlightMissing={highlightMissing}
+                    />
+                  </SortableLine>
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
         )}
         </HorizontalScrollArea>
 
-        {mode === 'invoice' ? (
-          <div className="grid grid-cols-1 gap-2 pt-1 md:grid-cols-3 md:pt-0">
-            <Button type="button" className="h-10 w-full gap-2 bg-primary text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90" onClick={() => setPickerOpen(true)}>
-              <PlusIcon className="size-4" />
-              {t.addProductService}
-            </Button>
-            <Button type="button" variant="outline" className="h-10 w-full gap-2 border-primary/40 text-sm font-semibold text-primary hover:bg-primary/10 hover:text-primary" onClick={addFreeTextRow}>
+        {/* Client report 27 Dec 2026: « Ligne personnalisée » is one click away, on quotes as on invoices. */}
+        <div className="grid grid-cols-1 gap-2 pt-1 sm:flex sm:flex-wrap md:pt-0">
+          <Button type="button" data-testid="line-add-custom" className="h-10 w-full gap-2 text-sm font-semibold sm:w-auto" onClick={() => insertLine('custom')}>
+            <PencilLineIcon className="size-4" />
+            {t.addCustomLine}
+          </Button>
+          <Button type="button" variant="outline" data-testid="line-add-product" className="h-10 w-full gap-2 border-primary/40 text-sm font-semibold text-primary hover:bg-primary/10 hover:text-primary sm:w-auto" onClick={() => openPicker(lineItems.length)}>
+            <PlusIcon className="size-4" />
+            {t.addProductService}
+          </Button>
+          {mode === 'invoice' ? (
+            <Button type="button" variant="outline" data-testid="line-add-free-text" className="h-10 w-full gap-2 sm:w-auto" onClick={() => insertLine('free_text')}>
               <PlusIcon className="size-4" />
               {t.addFreeTextLine}
             </Button>
-            <Button type="button" variant="outline" className="h-10 w-full gap-2 border-primary/40 text-sm font-semibold text-primary hover:bg-primary/10 hover:text-primary" onClick={addBlankRow}>
-              <PlusIcon className="size-4" />
-              {t.addCustomLine}
-            </Button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-2 pt-1 sm:flex sm:flex-wrap md:pt-0">
-            <Button type="button" className="h-10 w-full gap-2 bg-primary text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 sm:w-auto" onClick={() => setPickerOpen(true)}>
-              <PlusIcon className="size-4" />
-              {t.addLine}
-            </Button>
-            <Button type="button" variant="outline" data-testid="quote-add-section" className="h-10 w-full gap-2 sm:w-auto" onClick={addSectionRow}>
-              <HeadingIcon className="size-4" />
-              {s('editor.addSection')}
-            </Button>
-            <Button type="button" variant="outline" data-testid="quote-add-note" className="h-10 w-full gap-2 sm:w-auto" onClick={addNoteRow}>
-              <StickyNoteIcon className="size-4" />
-              {s('editor.addNote')}
-            </Button>
-            {hasItems ? (
-              <Button type="button" variant="outline" data-testid="quote-apply-catalogue" className="h-10 w-full gap-2 sm:w-auto" onClick={() => setCatalogueOpen(true)}>
-                <TagsIcon className="size-4" />
-                {s('catalogue.open')}
+          ) : (
+            <>
+              <Button type="button" variant="outline" data-testid="quote-add-section" className="h-10 w-full gap-2 sm:w-auto" onClick={() => insertLine('section')}>
+                <HeadingIcon className="size-4" />
+                {s('editor.addSection')}
               </Button>
-            ) : null}
-          </div>
-        )}
+              <Button type="button" variant="outline" data-testid="quote-add-note" className="h-10 w-full gap-2 sm:w-auto" onClick={() => insertLine('note')}>
+                <StickyNoteIcon className="size-4" />
+                {s('editor.addNote')}
+              </Button>
+              {hasItems ? (
+                <Button type="button" variant="outline" data-testid="quote-apply-catalogue" className="h-10 w-full gap-2 sm:w-auto" onClick={() => setCatalogueOpen(true)}>
+                  <TagsIcon className="size-4" />
+                  {s('catalogue.open')}
+                </Button>
+              ) : null}
+            </>
+          )}
+        </div>
         {structured ? <p className="text-xs text-muted-foreground">{s('editor.tabHint')}</p> : null}
       </section>
 

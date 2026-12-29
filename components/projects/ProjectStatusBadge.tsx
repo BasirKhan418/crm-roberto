@@ -31,7 +31,7 @@ export function ProjectStatusBadge({ status, step, className }: { status: Projec
   const label = place ? path?.label(locale, place) : null;
   if (label && place) return <WorkflowStepBadge label={label} color={path?.color(place)} className={className} />;
   return (
-    <span className={cn('inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold', PROJECT_STATUS_STYLES[status], className)}>
+    <span className={cn('inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold', PROJECT_STATUS_STYLES[status], className)}>
       {projectStatusLabel(locale, status)}
     </span>
   );

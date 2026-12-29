@@ -12,6 +12,7 @@ import { useLocale } from '@/components/providers/locale-provider';
 import { QuickClientDialog } from '@/components/clients/QuickClientDialog';
 import { EmailChipsInput } from '@/components/invoices/EmailChipsInput';
 import { useNavigationGuard } from '@/components/navigation/NavigationGuardProvider';
+import { ProjectSelect } from '@/components/projects/ProjectSelect';
 import ClientPicker from '@/components/quotes/ClientPicker';
 import { EMPTY_SENDER, SenderFields, senderInput, type SenderValue } from '@/components/tenders/SenderFields';
 import { Button } from '@/components/ui/button';
@@ -22,7 +23,6 @@ import { attachmentMimeType, putWithProgress } from '@/lib/tenders/upload-client
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
-import { openProjects, useProjects } from '@/hooks/useProjects';
 import { formatDay } from '@/lib/business-center/format';
 import { formatFileSize } from '@/lib/documents/format';
 import { translate } from '@/lib/i18n/messages';
@@ -99,8 +99,6 @@ export function TenderUploadDialog({
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const autoTitle = useRef('');
-  const { projects: allProjects } = useProjects({ limit: 100 }, open && canViewProjects);
-  const projects = openProjects(allProjects);
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState('');
   const [clientId, setClientId] = useState('');
@@ -396,20 +394,7 @@ export function TenderUploadDialog({
           {canViewProjects ? (
             <div className="space-y-1.5">
               <Label htmlFor="tender-upload-project">{t('projectLabel')}</Label>
-              <select
-                id="tender-upload-project"
-                className="h-11 w-full rounded-md border bg-background px-2 text-sm sm:h-9"
-                value={projectId}
-                onChange={(event) => setProjectId(event.target.value)}
-                data-testid="tender-upload-project"
-              >
-                <option value="">{t('noProject')}</option>
-                {projects.map((project) => (
-                  <option key={project._id} value={project._id}>
-                    {project.number} · {project.name}
-                  </option>
-                ))}
-              </select>
+              <ProjectSelect id="tender-upload-project" value={projectId} onChange={(value) => setProjectId(value)} noneLabel={t('noProject')} testId="tender-upload-project" disabled={busy} />
               {error('project')}
             </div>
           ) : null}

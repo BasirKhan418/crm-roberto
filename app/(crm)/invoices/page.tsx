@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { Loader2Icon, PlusIcon, SearchIcon, SendIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
+import type { InvoiceSendFilter } from '@/lib/invoices/send-state';
 import InvoiceTable, { type InvoiceTableColumnKey } from '@/components/invoices/InvoiceTable';
 import ManualPaymentModal, { type ManualPaymentType } from '@/components/invoices/ManualPaymentModal';
 import { clientAddressMissing } from '@/lib/invoices/mandatory';
@@ -61,6 +62,8 @@ const DEFAULT_VISIBLE_COLUMNS: Record<InvoiceTableColumnKey, boolean> = {
   paymentProgress: true,
   depositAmount: true,
   depositPaymentDate: true,
+  validation: true,
+  sending: true,
   status: true,
 };
 
@@ -102,7 +105,13 @@ function InvoicesPageContent() {
       paymentProgress: 'Paid',
       depositAmount: 'Deposit',
       depositPaymentDate: 'Deposit paid',
-      status: 'Status',
+      status: 'Payment',
+      validation: 'Validation',
+      sending: 'Sending',
+      sendFilterAll: 'All sendings',
+      sendFilterSent: 'Sent',
+      sendFilterNotSent: 'Not sent',
+      sendFilterFailed: 'Sending failed',
       columnInvoiceNumber: 'Invoice',
       columnClient: 'Client',
       columnDate: 'Date',
@@ -113,7 +122,7 @@ function InvoicesPageContent() {
       columnProgress: 'Progress',
       columnDeposit: 'Deposit',
       columnDepositPaid: 'Deposit paid',
-      columnStatus: 'Status',
+      columnStatus: 'Payment',
       actions: 'Actions',
       quickActions: 'Main action',
       view: 'View',
@@ -121,6 +130,7 @@ function InvoicesPageContent() {
       send: 'Send',
       createTicket: 'Create ticket',
       sendInvoice: 'Send invoice',
+      resendInvoice: 'Resend invoice',
       sendReminder: 'Send reminder',
       downloadPdf: 'Download PDF',
       delete: 'Delete',
@@ -207,7 +217,13 @@ function InvoicesPageContent() {
       paymentProgress: 'Payé',
       depositAmount: 'Acompte',
       depositPaymentDate: 'Acompte payé',
-      status: 'Statut',
+      status: 'Paiement',
+      validation: 'Validation',
+      sending: 'Envoi',
+      sendFilterAll: 'Tous les envois',
+      sendFilterSent: 'Envoyées',
+      sendFilterNotSent: 'Non envoyées',
+      sendFilterFailed: 'Échec d’envoi',
       columnInvoiceNumber: 'Facture',
       columnClient: 'Client',
       columnDate: 'Date',
@@ -218,7 +234,7 @@ function InvoicesPageContent() {
       columnProgress: 'Progression',
       columnDeposit: 'Acompte',
       columnDepositPaid: 'Acompte payé',
-      columnStatus: 'Statut',
+      columnStatus: 'Paiement',
       actions: 'Actions',
       quickActions: 'Action principale',
       view: 'Voir',
@@ -226,6 +242,7 @@ function InvoicesPageContent() {
       send: 'Envoyer',
       createTicket: 'Créer un ticket',
       sendInvoice: 'Envoyer facture',
+      resendInvoice: 'Renvoyer facture',
       sendReminder: 'Envoyer rappel',
       downloadPdf: 'Télécharger PDF',
       delete: 'Supprimer',
@@ -310,7 +327,10 @@ function InvoicesPageContent() {
     failed: 0,
   });
   const cfFilters = useCustomFieldFilters();
-  const { invoices, pagination, totals: listTotals, loading, error, refetch } = useInvoices(status, searchDebounced, sort, page, limit, { extraQuery: cfFilters.appliedKey });
+  // Client report 27 Dec 2026: sending status, apart from the payment tabs.
+  const [sendStatus, setSendStatus] = useState<'all' | InvoiceSendFilter>('all');
+  const listExtraQuery = sendStatus === 'all' ? cfFilters.appliedKey : [cfFilters.appliedKey, `sendStatus=${sendStatus}`].filter(Boolean).join('&');
+  const { invoices, pagination, totals: listTotals, loading, error, refetch } = useInvoices(status, searchDebounced, sort, page, limit, { extraQuery: listExtraQuery });
   const { allCount, unpaidCount, partialPaidCount, paidCount, overdueCount, draftCount } = useInvoicesActionCount(
     pagination.total + invoices.length + Number(loading)
   );
@@ -421,7 +441,7 @@ function InvoicesPageContent() {
 
   useEffect(() => {
     setPage(1);
-  }, [searchDebounced, status, sort, cfFilters.appliedKey]);
+  }, [searchDebounced, status, sort, cfFilters.appliedKey, sendStatus]);
 
   useEffect(() => {
     setSelectedInvoiceIds((prev) => prev.filter((id) => invoices.some((invoice) => invoice._id === id)));
@@ -483,6 +503,8 @@ function InvoicesPageContent() {
           { key: 'depositPaymentDate', label: t.columnDepositPaid },
         ] as Array<{ key: InvoiceTableColumnKey; label: string }>)
       : []),
+    { key: 'validation', label: t.validation },
+    { key: 'sending', label: t.sending },
     { key: 'status', label: t.columnStatus },
   ];
 
@@ -807,6 +829,7 @@ function InvoicesPageContent() {
                 buildParams={() => {
                   const params = new URLSearchParams(cfFilters.appliedKey);
                   if (status !== 'all') params.set('status', status);
+                  if (sendStatus !== 'all') params.set('sendStatus', sendStatus);
                   if (searchDebounced.trim()) params.set('search', searchDebounced.trim());
                   return params;
                 }}
@@ -887,45 +910,60 @@ function InvoicesPageContent() {
               <TabsList className="inline-flex h-auto min-w-max items-center gap-1 rounded-lg border border-border/80 bg-muted/10 p-1 shadow-xs">
                 <TabsTrigger value="all" className="min-h-6 rounded-md border border-transparent px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                   <span>{t.tabAll}</span>
-                  <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-600 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                  <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-600 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                     {allCount > 99 ? '99+' : allCount}
                   </span>
                 </TabsTrigger>
                 {draftCount > 0 || status === 'draft' ? (
                   <TabsTrigger value="draft" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                     <span>{t.tabDraft}</span>
-                    <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-400 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                    <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-600 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                       {draftCount > 99 ? '99+' : draftCount}
                     </span>
                   </TabsTrigger>
                 ) : null}
                 <TabsTrigger value="unpaid" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                   <span>{t.tabUnpaid}</span>
-                  <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-500 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                  <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-600 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                     {unpaidCount > 99 ? '99+' : unpaidCount}
                   </span>
                 </TabsTrigger>
                 <TabsTrigger value="partial_paid" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                   <span>{t.tabInitialPaid}</span>
-                  <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-600 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                  <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-700 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                     {partialPaidCount > 99 ? '99+' : partialPaidCount}
                   </span>
                 </TabsTrigger>
                 <TabsTrigger value="paid" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                   <span>{t.tabPaid}</span>
-                  <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-green-600 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                  <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-green-700 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                     {paidCount > 99 ? '99+' : paidCount}
                   </span>
                 </TabsTrigger>
                 <TabsTrigger value="overdue" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                   <span>{t.tabOverdue}</span>
-                  <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                  <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-semibold leading-none text-white shadow-sm">
                     {overdueCount > 99 ? '99+' : overdueCount}
                   </span>
                 </TabsTrigger>
               </TabsList>
             </div>
           </Tabs>
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t.sending} data-testid="invoice-send-filter">
+            <span className="text-xs font-medium text-muted-foreground">{t.sending}</span>
+            {(
+              [
+                ['all', t.sendFilterAll],
+                ['sent', t.sendFilterSent],
+                ['not_sent', t.sendFilterNotSent],
+                ['failed', t.sendFilterFailed],
+              ] as const
+            ).map(([value, label]) => (
+              <Button key={value} type="button" size="sm" variant={sendStatus === value ? 'default' : 'outline'} className="h-8 rounded-full px-3 text-xs" aria-pressed={sendStatus === value} onClick={() => setSendStatus(value)}>
+                {label}
+              </Button>
+            ))}
+          </div>
           <CustomFieldsFilterBar entity="invoice" api={cfFilters} />
         </div>
 
@@ -947,7 +985,7 @@ function InvoicesPageContent() {
                   </span>
                   <div>
                     <span className="block text-sm font-semibold text-red-800 dark:text-red-300">{t.actionOverdue(overdueCount)}</span>
-                    <span className="mt-0.5 block text-[11px] text-red-600/80 dark:text-red-400/70">{t.actionOverdueHint}</span>
+                    <span className="mt-0.5 block text-xs text-red-700 dark:text-red-400/70">{t.actionOverdueHint}</span>
                   </div>
                 </div>
                 <span className="shrink-0 text-xs font-semibold text-red-700 underline underline-offset-2 dark:text-red-400">{t.seeOverdue} →</span>
@@ -965,7 +1003,7 @@ function InvoicesPageContent() {
                   </span>
                   <div>
                     <span className="block text-sm font-semibold text-amber-800 dark:text-amber-300">{t.actionInitialPaid(partialPaidCount)}</span>
-                    <span className="mt-0.5 block text-[11px] text-amber-600/80 dark:text-amber-400/70">{t.actionInitialPaidHint}</span>
+                    <span className="mt-0.5 block text-xs text-amber-700 dark:text-amber-400/70">{t.actionInitialPaidHint}</span>
                   </div>
                 </div>
                 <span className="shrink-0 text-xs font-semibold text-amber-700 underline underline-offset-2 dark:text-amber-400">{t.seeInitialPaid} →</span>
@@ -1042,6 +1080,8 @@ function InvoicesPageContent() {
                 depositAmount: t.depositAmount,
                 depositPaymentDate: t.depositPaymentDate,
                 status: t.status,
+                validation: t.validation,
+                sending: t.sending,
                 actions: t.actions,
                 quickActions: t.quickActions,
                 view: t.view,
@@ -1049,6 +1089,7 @@ function InvoicesPageContent() {
                 send: t.send,
                 createTicket: t.createTicket,
                 sendInvoice: t.sendInvoice,
+                resendInvoice: t.resendInvoice,
                 sendReminder: t.sendReminder,
                 recordPayment: t.markAsPaid,
                 downloadPdf: t.downloadPdf,
@@ -1247,6 +1288,9 @@ function InvoicesPageContent() {
           clientEmail={sendTarget.clientSnapshot.email}
           clientName={sendTarget.clientSnapshot.fullName}
           clientAddressMissing={clientAddressMissing(sendTarget.clientSnapshot)}
+          dueDate={sendTarget.dueDate}
+          alreadySent={sendTarget.sendState?.sentBefore ?? Boolean(sendTarget.sentAt)}
+          noOnlinePayment={sendTarget.status === 'paid' || sendTarget.invoiceKind === 'credit_note'}
           locale={locale as 'en' | 'fr'}
           onSent={() => {
             refetch();

@@ -1,14 +1,18 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import {
-  FileCheck2Icon,
-  PaperclipIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
   PlusIcon,
   Trash2Icon,
 } from "lucide-react";
 
+import {
+  DatasheetList,
+  type DatasheetActions,
+} from "@/components/tenders/respond/DatasheetList";
 import {
   MoneyInput,
   QuantityInput,
@@ -30,7 +34,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { groupNotes, paragraphCount, type NoteGroup } from "@/lib/tenders/note-groups";
 import { formatEuros, type TenderPricing } from "@/lib/tenders/pricing";
+import type { TenderAttachmentView } from "@/lib/tenders/response";
 import { isDeletedRow, type EditorRow } from "@/lib/tenders/review-editor";
 import { cn } from "@/lib/utils";
 
@@ -59,12 +66,13 @@ export function PositionsTable({
   editable,
   negotiable,
   selectedRowId,
-  datasheetCounts,
+  datasheets,
+  datasheetActions,
+  productRowIds,
   onSelectRow,
   onChangeRow,
   onAddSpecial,
   onRemoveRow,
-  onAttachDatasheet,
   deletion,
   locale,
   t,
@@ -74,18 +82,23 @@ export function PositionsTable({
   editable: boolean;
   negotiable: boolean;
   selectedRowId: string | null;
-  datasheetCounts: ReadonlyMap<string, number>;
+  /** The datasheets attached to each position. */
+  datasheets: ReadonlyMap<string, TenderAttachmentView[]>;
+  datasheetActions: DatasheetActions;
+  /** Positions whose document has a place for the brand and product proposed. */
+  productRowIds: ReadonlySet<string>;
   onSelectRow: (rowId: string | null) => void;
   onChangeRow: (rowId: string, patch: Partial<EditorRow>) => void;
   onAddSpecial: (kind: SpecialKind) => void;
   onRemoveRow: (rowId: string) => void;
-  onAttachDatasheet: (rowId: string, file: File) => void;
   /** Client report 24 Dec 2026 §3: lines and lots taken out of the offer. */
   deletion: LineDeletion;
   locale: Locale;
   t: T;
 }) {
   const bodyRef = useRef<HTMLTableSectionElement>(null);
+  // On a phone the description goes under the figures: the price and the total never leave the screen.
+  const compact = useIsMobile();
   const addedSpecialRef = useRef(false);
   const visible = rows.filter(
     (row) =>
@@ -93,27 +106,47 @@ export function PositionsTable({
       !(row.kind === "subtotal" && row.subtotalKind),
   );
 
+  // Client report 28 Dec 2026: the introductory paragraphs are one line, unfolded on demand.
+  const entries = groupNotes(visible);
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleGroup = (id: string) =>
+    setOpenGroups((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
   useEffect(() => {
     if (!selectedRowId) return;
     // Scroll only the table's own box: scrollIntoView would also scroll the page and move the PDF away (browser re-test 22 Dec).
     const row = bodyRef.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(selectedRowId)}"]`);
     const box = row?.closest<HTMLElement>("[data-positions-scroll]");
     if (!row || !box) return;
+    // On a phone the table has no frame of its own: the page scrolls.
+    if (box.scrollHeight <= box.clientHeight + 1 && compact) {
+      row.scrollIntoView({ block: "nearest" });
+      return;
+    }
     const rowTop = row.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
     const head = box.querySelector("thead")?.getBoundingClientRect().height ?? 0;
     if (rowTop - head < box.scrollTop) box.scrollTop = rowTop - head;
-    else if (rowTop + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = rowTop + row.offsetHeight - box.clientHeight;
-  }, [selectedRowId]);
+    else {
+      // Its product and datasheets are on the line below.
+      const detail = row.nextElementSibling as HTMLElement | null;
+      const height = row.offsetHeight + (detail?.dataset.detailOf === selectedRowId ? detail.offsetHeight : 0);
+      if (rowTop + height > box.scrollTop + box.clientHeight) box.scrollTop = rowTop + height - box.clientHeight;
+    }
+  }, [selectedRowId, compact]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-2 border-b bg-muted/40 px-3 py-1.5">
-        <span className="text-xs font-medium text-muted-foreground">
+        <span className="text-sm font-semibold">
           {t("positions")}
         </span>
         <span
           className={cn(
-            "text-xs font-medium",
+            "text-sm font-medium",
             pricing.missingPriceRowIds.length
               ? "text-amber-700 dark:text-amber-300"
               : "text-emerald-700 dark:text-emerald-300",
@@ -178,13 +211,13 @@ export function PositionsTable({
       ) : null}
       <div className="min-h-0 flex-1 overflow-auto" data-positions-scroll>
         <table
-          className="w-full min-w-[560px] border-collapse text-sm"
+          className="w-full table-fixed border-collapse text-sm"
           data-testid="respond-positions"
         >
-          <thead className="sticky top-0 z-[1] bg-background text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
+          <thead className="sticky top-0 z-[1] bg-background text-[13px] text-foreground shadow-[0_1px_0_var(--border)]">
             <tr>
               {editable ? (
-                <th scope="col" className="w-8 px-2 py-2 text-left">
+                <th scope="col" className="w-9 px-2 py-2 text-left">
                   <input
                     type="checkbox"
                     className="size-4 accent-primary"
@@ -198,28 +231,52 @@ export function PositionsTable({
                   />
                 </th>
               ) : null}
-              <th scope="col" className="w-12 px-2 py-2 text-left font-medium">
+              <th scope="col" className="w-14 px-2 py-2 text-left font-semibold">
                 {t("columns.number")}
               </th>
-              <th scope="col" className="px-2 py-2 text-left font-medium">
-                {t("columns.description")}
-              </th>
-              <th scope="col" className="w-12 px-2 py-2 text-left font-medium">
-                {t("columns.unit")}
-              </th>
-              <th scope="col" className="w-20 px-2 py-2 text-right font-medium">
-                {t("columns.quantity")}
-              </th>
-              <th scope="col" className="w-28 px-2 py-2 text-right font-medium">
+              {compact ? (
+                <th scope="col" className="px-2 py-2 text-left font-semibold">
+                  {t("columns.quantity")}
+                </th>
+              ) : (
+                <>
+                  <th scope="col" className="px-2 py-2 text-left font-semibold">
+                    {t("columns.description")}
+                  </th>
+                  <th scope="col" className="w-13 px-2 py-2 text-left font-semibold">
+                    {t("columns.unit")}
+                  </th>
+                  <th scope="col" className={cn("px-2 py-2 text-right font-semibold", negotiable && editable ? "w-22" : "w-16")}>
+                    {t("columns.quantity")}
+                  </th>
+                </>
+              )}
+              <th scope="col" className="w-26 px-2 py-2 text-right font-semibold">
                 {t("columns.unitPrice")}
               </th>
-              <th scope="col" className="w-24 px-2 py-2 text-right font-medium">
+              <th scope="col" className="w-27 px-2 py-2 text-right font-semibold">
                 {t("columns.total")}
               </th>
             </tr>
           </thead>
           <tbody ref={bodyRef}>
-            {visible.map((row) => {
+            {entries.map((entry) => {
+              if (entry.type === "group") {
+                return (
+                  <NoteGroupRow
+                    key={`group-${entry.group.id}`}
+                    group={entry.group}
+                    open={openGroups.has(entry.group.id)}
+                    onToggle={() => toggleGroup(entry.group.id)}
+                    editable={editable}
+                    deletion={deletion}
+                    span={compact ? 4 : 6}
+                    locale={locale}
+                    t={t}
+                  />
+                );
+              }
+              const row = entry.row;
               const deleted = isDeletedRow(row);
               const selectCell = editable ? (
                 <td
@@ -252,13 +309,13 @@ export function PositionsTable({
                     data-deleted={deleted || undefined}
                   >
                     {selectCell}
-                    <td className="px-2 py-1.5 align-top text-xs font-semibold tabular-nums">
+                    <td className="px-2 py-1.5 align-top text-sm font-semibold tabular-nums">
                       {row.number}
                     </td>
                     <td
-                      colSpan={5}
+                      colSpan={compact ? 3 : 5}
                       className={cn(
-                        "px-2 py-1.5 text-xs",
+                        "px-2 py-1.5 text-sm",
                         row.kind === "section"
                           ? "font-semibold"
                           : "text-muted-foreground",
@@ -286,7 +343,7 @@ export function PositionsTable({
                     className={cn("border-b align-top", DELETED_ROW_CLASS)}
                   >
                     {selectCell}
-                    <td className="px-2 py-1.5 text-xs font-medium tabular-nums">
+                    <td className="px-2 py-1.5 text-sm font-medium tabular-nums">
                       {row.number}
                     </td>
                     <td className="px-2 py-1.5">
@@ -294,11 +351,15 @@ export function PositionsTable({
                         {row.description}
                       </p>
                     </td>
-                    <td className="px-2 py-1.5 text-xs">{unitText(row.unit)}</td>
-                    <td className="px-2 py-1.5 text-right text-xs tabular-nums">
-                      {quantityFormat(row.quantity, locale)}
-                    </td>
-                    <td className="px-2 py-1.5 text-right text-xs tabular-nums">
+                    {compact ? null : (
+                      <>
+                        <td className="px-2 py-1.5 text-sm">{unitText(row.unit)}</td>
+                        <td className="px-2 py-1.5 text-right text-sm whitespace-nowrap tabular-nums">
+                          {quantityFormat(row.quantity, locale)}
+                        </td>
+                      </>
+                    )}
+                    <td className="px-2 py-1.5 text-right text-sm whitespace-nowrap tabular-nums">
                       {typeof row.unitPriceExcludingTax === "number"
                         ? formatEuros(row.unitPriceExcludingTax)
                         : ""}
@@ -323,186 +384,141 @@ export function PositionsTable({
               const total = pricing.lineTotals[row.rowId];
               const outOfTotal = Boolean(row.option || row.variant);
               const missing = pricing.missingPriceRowIds.includes(row.rowId);
-              const sheets = datasheetCounts.get(row.rowId) ?? 0;
+              const sheets = datasheets.get(row.rowId) ?? [];
               const showProduct = Boolean(
-                row.requiresDatasheet || row.proposedProduct,
+                row.requiresDatasheet ||
+                  row.proposedProduct ||
+                  sheets.length ||
+                  productRowIds.has(row.rowId),
               );
-              return (
-                <tr
-                  key={row.rowId}
-                  data-row-id={row.rowId}
-                  className={cn(
-                    "border-b align-top",
-                    selectedRowId === row.rowId &&
-                      "bg-amber-50 dark:bg-amber-950/30",
-                    outOfTotal && "text-muted-foreground",
-                  )}
-                  onClick={() => onSelectRow(row.rowId)}
-                >
-                  {selectCell}
-                  <td className="px-2 py-1.5 text-xs font-medium tabular-nums">
-                    {row.number}
-                  </td>
-                  <td className="px-2 py-1.5">
-                    {row.addedByUser && editable ? (
-                      <div className="flex items-center gap-1">
-                        <TextCommitInput
-                          value={row.description}
-                          onCommit={(text) =>
-                            onChangeRow(row.rowId, {
-                              description: text ?? row.description,
-                            })
-                          }
-                          label={t("specialDescription")}
-                          className="h-8 text-sm"
-                          maxLength={4000}
-                          autoFocusSelect={row.rowId === selectedRowId}
-                        />
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-8 shrink-0 text-rose-700"
-                          aria-label={t("removeSpecial")}
-                          onClick={() => onRemoveRow(row.rowId)}
-                        >
-                          <Trash2Icon className="size-4" aria-hidden />
-                        </Button>
-                      </div>
-                    ) : (
-                      <p
-                        className="line-clamp-2 text-sm"
-                        title={row.description}
-                      >
-                        {row.description}
-                      </p>
-                    )}
-                    <div className="mt-1 flex flex-wrap items-center gap-1">
-                      {row.variant ? (
-                        <Badge tone="violet">{t("variant")}</Badge>
-                      ) : row.option ? (
-                        <Badge tone="violet">{t("option")}</Badge>
-                      ) : null}
-                      {outOfTotal ? (
-                        <span className="text-[11px]">{t("outOfTotal")}</span>
-                      ) : null}
-                      {row.addedByUser ? (
-                        <Badge tone="slate">{t("special")}</Badge>
-                      ) : null}
-                    </div>
-                    {showProduct ? (
-                      <div
-                        className="mt-1.5 flex flex-wrap items-center gap-1.5"
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        <div className="min-w-40 flex-1">
-                          <TextCommitInput
-                            value={row.proposedProduct ?? null}
-                            onCommit={(text) =>
-                              onChangeRow(row.rowId, { proposedProduct: text })
-                            }
-                            label={t("productLabel", { number: label })}
-                            placeholder={t("productPlaceholder")}
-                            className="h-8 text-xs"
-                            disabled={!editable}
-                            testId={`respond-product-${row.rowId}`}
-                          />
-                        </div>
-                        {row.requiresDatasheet ? (
-                          <label
-                            className={cn(
-                              "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs",
-                              sheets
-                                ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
-                                : "border-amber-300 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200",
-                              !editable && "pointer-events-none opacity-60",
-                            )}
-                            title={
-                              sheets
-                                ? t("datasheetAttached", { count: sheets })
-                                : t("datasheet")
-                            }
-                          >
-                            {sheets ? (
-                              <FileCheck2Icon
-                                className="size-3.5"
-                                aria-hidden
-                              />
-                            ) : (
-                              <PaperclipIcon className="size-3.5" aria-hidden />
-                            )}
-                            <span>
-                              {sheets
-                                ? t("datasheetAttached", { count: sheets })
-                                : t("attachDatasheet")}
-                            </span>
-                            <input
-                              type="file"
-                              className="sr-only"
-                              disabled={!editable}
-                              onChange={(event) => {
-                                const file = event.target.files?.[0];
-                                event.target.value = "";
-                                if (file) onAttachDatasheet(row.rowId, file);
-                              }}
-                            />
-                          </label>
-                        ) : null}
-                      </div>
+              const selected = selectedRowId === row.rowId;
+              const quantity =
+                negotiable && editable ? (
+                  <QuantityInput
+                    value={row.quantity}
+                    onCommit={(next) => onChangeRow(row.rowId, { quantity: next })}
+                    locale={locale}
+                    label={t("quantityLabel", { number: label })}
+                    className="h-9"
+                    testId={`respond-qty-${row.rowId}`}
+                  />
+                ) : (
+                  quantityFormat(row.quantity, locale)
+                );
+              const badges =
+                outOfTotal || row.addedByUser ? (
+                  <div className="mt-1 flex flex-wrap items-center gap-1">
+                    {row.variant ? (
+                      <Badge tone="violet">{t("variant")}</Badge>
+                    ) : row.option ? (
+                      <Badge tone="violet">{t("option")}</Badge>
                     ) : null}
-                  </td>
-                  <td className="px-2 py-1.5 text-xs">{unitText(row.unit)}</td>
-                  <td
-                    className="px-2 py-1.5 text-right text-xs tabular-nums"
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    {negotiable && editable ? (
-                      <QuantityInput
-                        value={row.quantity}
-                        onCommit={(quantity) =>
-                          onChangeRow(row.rowId, { quantity })
-                        }
-                        locale={locale}
-                        label={t("quantityLabel", { number: label })}
-                        className="h-8"
-                        testId={`respond-qty-${row.rowId}`}
+                    {outOfTotal ? <span className="text-xs">{t("outOfTotal")}</span> : null}
+                    {row.addedByUser ? <Badge tone="slate">{t("special")}</Badge> : null}
+                  </div>
+                ) : null;
+              const description = (
+                <>
+                  {row.addedByUser && editable ? (
+                    <div className="flex items-center gap-1" onClick={(event) => event.stopPropagation()}>
+                      <TextCommitInput
+                        value={row.description}
+                        onCommit={(text) => onChangeRow(row.rowId, { description: text ?? row.description })}
+                        label={t("specialDescription")}
+                        className="h-9 text-sm"
+                        maxLength={4000}
+                        autoFocusSelect={selected}
                       />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-9 shrink-0 text-rose-700"
+                        aria-label={t("removeSpecial")}
+                        onClick={() => onRemoveRow(row.rowId)}
+                      >
+                        <Trash2Icon className="size-4" aria-hidden />
+                      </Button>
+                    </div>
+                  ) : (
+                    <p className="line-clamp-3 text-sm [overflow-wrap:anywhere]" title={row.description}>
+                      {row.description}
+                    </p>
+                  )}
+                  {badges}
+                </>
+              );
+              const rowTone = cn(selected && "bg-amber-50 dark:bg-amber-950/30", outOfTotal && "text-muted-foreground");
+              const hasDetail = showProduct || compact;
+              return (
+                <Fragment key={row.rowId}>
+                  <tr data-row-id={row.rowId} className={cn("align-top", !hasDetail && "border-b", rowTone)} onClick={() => onSelectRow(row.rowId)}>
+                    {selectCell}
+                    <td className="px-2 py-2 text-sm font-semibold tabular-nums [overflow-wrap:anywhere]">{row.number}</td>
+                    {compact ? (
+                      <td className="px-2 py-2 text-sm tabular-nums" onClick={(event) => (negotiable && editable ? event.stopPropagation() : undefined)}>
+                        {quantity} {unitText(row.unit)}
+                      </td>
                     ) : (
-                      quantityFormat(row.quantity, locale)
+                      <>
+                        <td className="px-2 py-2">{description}</td>
+                        <td className="px-2 py-2 text-sm [overflow-wrap:anywhere]">{unitText(row.unit)}</td>
+                        <td className="px-2 py-2 text-right text-sm whitespace-nowrap tabular-nums" onClick={(event) => event.stopPropagation()}>
+                          {quantity}
+                        </td>
+                      </>
                     )}
-                  </td>
-                  <td
-                    className="px-2 py-1.5 text-right"
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    {row.mention ? (
-                      <Badge tone="slate">
-                        {row.mention === "pm" ? t("pm") : t("included")}
-                      </Badge>
-                    ) : (
-                      <MoneyInput
-                        value={row.unitPriceExcludingTax}
-                        onCommit={(cents) =>
-                          onChangeRow(row.rowId, {
-                            unitPriceExcludingTax: cents,
-                          })
-                        }
-                        locale={locale}
-                        label={t("priceLabel", { number: label })}
-                        disabled={!editable}
-                        className={cn("h-8", missing && "border-amber-400")}
-                        testId={`respond-price-${row.rowId}`}
-                        onFocus={() => onSelectRow(row.rowId)}
-                      />
-                    )}
-                  </td>
-                  <td
-                    className="px-2 py-1.5 text-right text-sm tabular-nums"
-                    data-testid={`respond-total-${row.rowId}`}
-                  >
-                    {typeof total === "number" ? formatEuros(total) : "—"}
-                  </td>
-                </tr>
+                    <td className="px-2 py-1.5 text-right" onClick={(event) => event.stopPropagation()}>
+                      {row.mention ? (
+                        <Badge tone="slate">{row.mention === "pm" ? t("pm") : t("included")}</Badge>
+                      ) : (
+                        <MoneyInput
+                          value={row.unitPriceExcludingTax}
+                          onCommit={(cents) => onChangeRow(row.rowId, { unitPriceExcludingTax: cents })}
+                          locale={locale}
+                          label={t("priceLabel", { number: label })}
+                          disabled={!editable}
+                          className={cn("h-9", missing && "border-amber-500")}
+                          testId={`respond-price-${row.rowId}`}
+                          onFocus={() => onSelectRow(row.rowId)}
+                        />
+                      )}
+                    </td>
+                    <td className="px-2 py-2 text-right text-sm font-medium whitespace-nowrap tabular-nums" data-testid={`respond-total-${row.rowId}`}>
+                      {typeof total === "number" ? formatEuros(total) : "—"}
+                    </td>
+                  </tr>
+                  {hasDetail ? (
+                    // The product and its datasheets take the width of the table, under the figures of the line.
+                    <tr className={cn("border-b align-top", rowTone)} onClick={() => onSelectRow(row.rowId)} data-detail-of={row.rowId}>
+                      {editable ? <td aria-hidden /> : null}
+                      <td colSpan={compact ? 4 : 6} className="px-2 pb-3">
+                        {compact ? <div className="pb-1.5">{description}</div> : null}
+                        {showProduct ? (
+                          <div className="flex flex-wrap items-end gap-x-3 gap-y-2" onClick={(event) => event.stopPropagation()}>
+                            <div className="min-w-0 flex-[1_1_14rem] space-y-1">
+                              <p className="text-xs font-semibold" aria-hidden>
+                                {t("productField")}
+                              </p>
+                              <TextCommitInput
+                                value={row.proposedProduct ?? null}
+                                onCommit={(text) => onChangeRow(row.rowId, { proposedProduct: text })}
+                                label={t("productLabel", { number: label })}
+                                placeholder={t("productPlaceholder")}
+                                className="h-9 text-sm"
+                                disabled={!editable}
+                                testId={`respond-product-${row.rowId}`}
+                              />
+                            </div>
+                            <div className="min-w-0 flex-[1_1_12rem]">
+                              <DatasheetList rowId={row.rowId} label={label} sheets={sheets} required={Boolean(row.requiresDatasheet)} actions={datasheetActions} t={t} />
+                            </div>
+                          </div>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ) : null}
+                </Fragment>
               );
             })}
           </tbody>
@@ -517,6 +533,66 @@ export function PositionsTable({
   );
 }
 
+/** The paragraphs of the document, together in one line: their first words, then all of them once unfolded. */
+function NoteGroupRow({
+  group,
+  open,
+  onToggle,
+  editable,
+  deletion,
+  span,
+  locale,
+  t,
+}: {
+  group: NoteGroup<EditorRow>;
+  open: boolean;
+  onToggle: () => void;
+  editable: boolean;
+  deletion: LineDeletion;
+  /** Columns after the selection box. */
+  span: number;
+  locale: Locale;
+  t: T;
+}) {
+  const shown = group.rows.filter((row) => !row.hidden);
+  const title = t(group.introductory ? "introGroup" : "textGroup", { count: paragraphCount(group) });
+  return (
+    <tr className="border-b bg-muted/30" data-row-id={group.id} data-testid={`respond-note-group-${group.id}`}>
+      {editable ? (
+        <td className="px-2 py-1.5 align-top">
+          <input
+            type="checkbox"
+            className="size-4 accent-primary"
+            aria-label={lineDeletionText(locale, "select", { n: title })}
+            checked={shown.every((row) => deletion.selected.has(row.rowId))}
+            onChange={(event) => shown.forEach((row) => deletion.toggle(row.rowId, event.target.checked))}
+          />
+        </td>
+      ) : null}
+      <td colSpan={span} className="px-2 py-1.5 text-sm text-muted-foreground">
+        <button
+          type="button"
+          className="flex w-full items-center gap-1.5 rounded text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          aria-expanded={open}
+          onClick={onToggle}
+        >
+          {open ? <ChevronDownIcon className="size-4 shrink-0" aria-hidden /> : <ChevronRightIcon className="size-4 shrink-0" aria-hidden />}
+          <span className="shrink-0 font-medium text-foreground">{title}</span>
+          {open ? null : <span className="min-w-0 flex-1 truncate">{shown[0]?.description}</span>}
+          <span className={cn("shrink-0 underline underline-offset-2", open && "ml-auto")}>{t(open ? "hideGroup" : "showGroup")}</span>
+        </button>
+        {open ? (
+          <div className="mt-1.5 space-y-1.5 pl-5">
+            {shown.map((row) => (
+              <p key={row.rowId} className="whitespace-pre-line">{row.description}</p>
+            ))}
+          </div>
+        ) : null}
+      </td>
+    </tr>
+  );
+}
+
 function Badge({
   tone,
   children,
@@ -527,7 +603,7 @@ function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium",
+        "inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium",
         tone === "violet"
           ? "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200"
           : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200",

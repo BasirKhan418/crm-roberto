@@ -49,7 +49,7 @@ function FieldLabel({
     <div className="flex items-center justify-between gap-2">
       <Label htmlFor={htmlFor}>
         {text}
-        {required ? <span className="ml-1 text-red-600 dark:text-red-400">*</span> : null}
+        {required ? <span className="ml-1 text-red-700 dark:text-red-400">*</span> : null}
       </Label>
       {action}
     </div>

@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { ChevronLeftIcon, ChevronRightIcon, ExpandIcon, Minimize2Icon, MoveIcon, PencilIcon, PlusIcon, SearchIcon, Settings2Icon, Trash2Icon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { OptionPicker } from '@/components/contacts/RecordPicker';
 import { absenceText, blockHours, cardTexts, type CardContext } from '@/components/planning/planner/BlockCard';
 import { BookingDialog, type BookingDraft, type BookingEdit } from '@/components/planning/planner/BookingDialog';
 import { paletteOf } from '@/components/planning/planner/palette';
@@ -171,6 +172,15 @@ export function Planner({
     const known = new Set(open.map((row) => row.id));
     return [...open, ...(board?.projects ?? []).filter((row) => !known.has(row.id))];
   }, [board]);
+  // Client report 28 Dec 2026 UX-24: one searchable list; the second line says what each line is.
+  const filterOptions = [
+    ...(settings?.planning.departments ?? []).map((row) => ({ _id: `department:${row.key}`, name: row.label, hint: t('groupings.department') })),
+    ...filterProjects.map((row) => ({ _id: `project:${row.id}`, name: `${row.number} · ${row.name}`, hint: config ? t(`groupings.project_${config.projectVariant}`) : t('groupings.project') })),
+    ...(workshop ? [] : supervisors).map((person) => ({ _id: `supervisor:${person.id}`, name: person.name, hint: translate(locale, 'planning.ui.supervisorFilter') })),
+    ...(journeySteps.length
+      ? journeySteps.map((item) => ({ _id: `step:${item.key}`, name: item.label[locale] || item.label.fr || item.key, hint: translate(locale, 'construction.charts.step') }))
+      : PROJECT_STATUSES.filter((value) => value !== 'cancelled' && value !== 'completed').map((value) => ({ _id: `status:${value}`, name: translate(locale, `projects.statuses.${value}`), hint: translate(locale, 'planning.ui.statusFilter') }))),
+  ];
   const [filterKind, filterValue] = filter ? (filter.split(':') as [string, string]) : ['', ''];
   const blocks = useMemo(() => {
     if (!board) return [];
@@ -510,59 +520,16 @@ export function Planner({
                   data-testid="planner-search"
                 />
               </label>
-              <select
-                aria-label={t('filters.label')}
-                className="h-11 w-full rounded-md border bg-background px-2 text-xs sm:h-8 sm:w-auto sm:max-w-52"
+              <OptionPicker
+                id="planner-filter"
+                testId="planner-filter"
+                ariaLabel={t('filters.label')}
+                className="w-full sm:w-60"
+                options={filterOptions}
                 value={filter}
-                onChange={(event) => setFilter(event.target.value)}
-                data-testid="planner-filter"
-              >
-                <option value="">{workshop ? t('filters.allDepartments') : t('filters.allProjects', { items: projectsWord })}</option>
-                {(settings?.planning.departments ?? []).length ? (
-                  <optgroup label={t('groupings.department')}>
-                    {(settings?.planning.departments ?? []).map((row) => (
-                      <option key={row.key} value={`department:${row.key}`}>
-                        {row.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null}
-                {filterProjects.length ? (
-                  <optgroup label={config ? t(`groupings.project_${config.projectVariant}`) : t('groupings.project')}>
-                    {filterProjects.map((row) => (
-                      <option key={row.id} value={`project:${row.id}`}>
-                        {row.number} · {row.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null}
-                {!workshop && supervisors.length ? (
-                  <optgroup label={translate(locale, 'planning.ui.supervisorFilter')}>
-                    {supervisors.map((person) => (
-                      <option key={person.id} value={`supervisor:${person.id}`}>
-                        {person.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null}
-                {journeySteps.length ? (
-                  <optgroup label={translate(locale, 'construction.charts.step')}>
-                    {journeySteps.map((item) => (
-                      <option key={item.key} value={`step:${item.key}`}>
-                        {item.label[locale] || item.label.fr || item.key}
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : (
-                  <optgroup label={translate(locale, 'planning.ui.statusFilter')}>
-                    {PROJECT_STATUSES.filter((value) => value !== 'cancelled' && value !== 'completed').map((value) => (
-                      <option key={value} value={`status:${value}`}>
-                        {translate(locale, `projects.statuses.${value}`)}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
+                onChange={setFilter}
+                noneLabel={workshop ? t('filters.allDepartments') : t('filters.allProjects', { items: projectsWord })}
+              />
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -633,7 +600,7 @@ export function Planner({
               {t('filters.nothingPlanned', { name: `${nothingPlannedFor.number} · ${nothingPlannedFor.name}` })}
             </p>
           ) : null}
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5" data-testid="planner-counters">
               {workshop ? (
                 <>
@@ -682,7 +649,7 @@ export function Planner({
             </Button>
           </div>
         ) : (
-          <p className="shrink-0 border-t px-3 py-1 text-[11px] text-muted-foreground">{effectiveGrouping === 'person' && permissions.canEdit ? t('footer.drag') : t('footer.click')}</p>
+          <p className="shrink-0 border-t px-3 py-1 text-xs text-muted-foreground">{effectiveGrouping === 'person' && permissions.canEdit ? t('footer.drag') : t('footer.click')}</p>
         )}
 
         {selectedRow && board && !selectedBlock ? (
@@ -766,7 +733,7 @@ export function Planner({
             <dl className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3 lg:grid-cols-4">
               {detailRows.map((row) => (
                 <div key={row.label} className="rounded-md border bg-background p-2">
-                  <dt className="text-[10px] text-muted-foreground">{row.label}</dt>
+                  <dt className="text-xs text-muted-foreground">{row.label}</dt>
                   <dd className="mt-0.5 font-medium">{row.value}</dd>
                 </div>
               ))}

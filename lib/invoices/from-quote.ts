@@ -9,6 +9,7 @@ import type mongoose from 'mongoose';
 
 import Client from '@/db/models/Client';
 import { lineStructureOf } from '@/db/repository/quote';
+import { defaultDocumentNotes } from '@/lib/company-settings/server';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 
 type Plain = Record<string, unknown>;
@@ -48,6 +49,8 @@ export async function quoteToDraftInvoicePayload(params: {
   dueDate: Date;
   subject?: string | null;
   notes?: string | null;
+  /** Language of the company's default notes, used when neither the request nor the quote has notes. */
+  locale?: 'en' | 'fr';
   customFields?: unknown;
 }): Promise<Plain> {
   const { tenant, quote } = params;
@@ -66,6 +69,12 @@ export async function quoteToDraftInvoicePayload(params: {
           .select('_id fullName email billingEmail phone address addressDetails companyName vatNumber')
           .lean<{ _id: unknown; fullName: string; email?: string | null; billingEmail?: string | null; phone?: string | null; address?: string | null; addressDetails?: unknown; companyName?: string | null; vatNumber?: string | null } | null>()
       : null;
+
+  // Client report 27 Dec 2026: the default notes of the company for an invoice (Settings), editable on the draft.
+  const notes =
+    params.notes ??
+    quote.notes ??
+    (params.companyId ? await defaultDocumentNotes({ companyId: String(params.companyId), kind: 'invoice', locale: params.locale ?? 'fr' }) : null);
 
   return {
     userId: params.userId,
@@ -102,7 +111,7 @@ export async function quoteToDraftInvoicePayload(params: {
     // (« Remise ») match the quote to the cent.
     globalDiscountPercent: quote.globalDiscountPercent ?? 0,
     globalDiscountExcludingTax: quote.globalDiscountExcludingTax ?? 0,
-    notes: params.notes ?? quote.notes ?? null,
+    notes,
     customFields: params.customFields,
     // Garage sector: the vehicle and the repair order of the quote follow it to the invoice.
     ...(quote.vehicleId ? { vehicleId: quote.vehicleId, vehicleSnapshot: quote.vehicleSnapshot ?? null } : {}),

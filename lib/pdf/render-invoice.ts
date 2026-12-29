@@ -23,6 +23,7 @@ import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { buildInvoicePayUrl, isTokenExpired } from '@/lib/tokens';
 import { supplySplitFor } from '@/lib/vehicles/supply-split-server';
 import { loadAttentionLine } from '@/lib/clients/attention-server';
+import { unitText } from '@/lib/units/display';
 
 export type RenderedPdf = { buffer: Buffer; fileName: string };
 
@@ -41,7 +42,7 @@ export async function renderInvoicePdf(params: {
 
     const invoice = await Invoice.findOne(scopedFilter(params.tenant, 'userId', { _id: params.invoiceId }))
       .select(
-        `_id userId clientId invoiceNumber quoteNumber subject claimId date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax globalDiscountExcludingTax creditedAmountInclTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot ownerSnapshot creditNoteOfInvoiceId customFields companyId vehicleId vehicleSnapshot ${PROJECT_BILLING_PDF_FIELDS}`
+        `_id userId clientId invoiceNumber quoteNumber subject claimId date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax globalDiscountPercent globalDiscountExcludingTax creditedAmountInclTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot ownerSnapshot creditNoteOfInvoiceId customFields companyId vehicleId vehicleSnapshot ${PROJECT_BILLING_PDF_FIELDS}`
       )
       .lean();
 
@@ -103,7 +104,7 @@ export async function renderInvoicePdf(params: {
       kind: (item as { kind?: string | null }).kind ?? 'item',
       number: (item as { number?: string | null }).number ?? null,
       level: (item as { level?: number | null }).level ?? 0,
-      unit: (item as { unit?: string | null }).unit ?? null,
+      unit: unitText((item as { unit?: string | null }).unit) || null,
     }));
     const depositPercentage = typeof invoice.depositPercentage === 'number' ? invoice.depositPercentage : 100;
 
@@ -163,6 +164,12 @@ export async function renderInvoicePdf(params: {
         lineItems: computedLineItems,
         totalExcludingTaxBeforeDiscount,
         totalDiscountExcludingTax,
+        ...(Number((invoice as { globalDiscountExcludingTax?: number | null }).globalDiscountExcludingTax ?? 0) > 0
+          ? {
+              globalDiscountExcludingTax: Number((invoice as { globalDiscountExcludingTax?: number | null }).globalDiscountExcludingTax),
+              globalDiscountPercent: (invoice as { globalDiscountPercent?: number | null }).globalDiscountPercent ?? null,
+            }
+          : {}),
         totalExcludingTax: invoice.totalExcludingTax,
         totalVat: invoice.totalVat,
         totalIncludingTax: invoice.totalIncludingTax,

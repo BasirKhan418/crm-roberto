@@ -15,8 +15,12 @@ describe('tenderDisplay', () => {
     expect(translate('fr', display!.key, display!.vars)).toContain('3');
   });
 
+  // Client report 28 Dec 2026 BUG-02: « À vérifier » was shown with nothing left to check.
+  it('says that the lines are checked when none is left', () => {
+    expect(tenderDisplay('review', { itemCount: 12, issueCount: 0 })).toEqual({ style: 'validated', key: 'tenders.ui.checkedBadge' });
+  });
+
   it('leaves the plain status otherwise', () => {
-    expect(tenderDisplay('review', { itemCount: 12, issueCount: 0 })).toBeNull();
     expect(tenderDisplay('extracting', { itemCount: 0 })).toBeNull();
     expect(tenderDisplay('validated', null)).toBeNull();
   });

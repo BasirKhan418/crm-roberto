@@ -3,6 +3,8 @@
  * invoice (progressLines, advanceRecovery and billingSnapshot are frozen at issue: the PDF never changes later).
  * Standard invoices get `undefined`, so their template props — and their PDF — stay exactly as before M07.
  */
+import { unitText } from "@/lib/units/display";
+
 export type ProjectBillingPdfKind = "advance" | "progress" | "final" | "credit_note";
 
 export type ProjectBillingPdfData = {
@@ -107,7 +109,7 @@ export function projectBillingPdfDataOf(invoice: StoredInvoice): ProjectBillingP
     progressLines: (invoice.progressLines ?? []).map((line) => ({
       number: text(line.number),
       description: typeof line.description === "string" ? line.description : "",
-      unit: text(line.unit),
+      unit: unitText(text(line.unit)) || null,
       contractQuantity: num(line.contractQuantity),
       previousQuantity: num(line.previousQuantity),
       cumulativeQuantity: num(line.cumulativeQuantity),

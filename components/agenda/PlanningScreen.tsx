@@ -8,7 +8,6 @@ import { Planner } from '@/components/planning/planner/Planner';
 import { useLocale } from '@/components/providers/locale-provider';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { useCompanyUsers } from '@/hooks/useCompanyUsers';
-import { useProjects, openProjects } from '@/hooks/useProjects';
 import { useTaskAssignees } from '@/hooks/useTasks';
 import { usesVehicles } from '@/lib/industry/modules';
 import { hasModuleActionAccess } from '@/lib/route-access';
@@ -41,7 +40,6 @@ export function PlanningScreen({
   const canCreateAppointments = workshop && access('calendar', 'create');
   const { users: companyUsers } = useCompanyUsers(canCreateAppointments && access('users', 'view'));
   const assignees = useTaskAssignees(canCreateAppointments && !access('users', 'view') && access('tasks', 'view'));
-  const { projects } = useProjects({ limit: 100, sortBy: 'number', sortOrder: 'desc' }, canCreateAppointments && access('projects', 'view'));
 
   return (
     <>
@@ -69,7 +67,7 @@ export function PlanningScreen({
           item={null}
           draft={appointment}
           users={companyUsers ?? assignees ?? null}
-          projects={access('projects', 'view') ? openProjects(projects).map((project) => ({ _id: project._id, number: project.number, name: project.name })) : null}
+          canViewProjects={access('projects', 'view')}
           canViewClients={access('clients', 'view')}
           canEdit={access('calendar', 'edit')}
           canDelete={access('calendar', 'delete')}

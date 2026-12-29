@@ -42,7 +42,7 @@ export default function QuoteStatusSummary({ status, statusChangedAt, locale, sh
       <StatusBadge status={status} className={badgeClassName} />
       {statusDateLabel ? <span className="text-xs text-muted-foreground">{statusDateLabel}</span> : null}
       {showActionRequired && status === 'accepted' ? (
-        <span className="inline-flex items-center gap-1 text-[11px] font-semibold" style={{ color: 'var(--color-text-success)' }}>
+        <span className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color: 'var(--color-text-success)' }}>
           <BellRingIcon className="size-3.5 shrink-0" />
           {actionRequiredLabel}
         </span>

@@ -134,6 +134,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/catalogue/search": "company",
   "/api/catalogue/export": "company", // M02/B3 list export
   "/api/clients": "company",
+  "/api/clients/options": "company",
   // Garage sector: customer vehicles and maintenance reminders (clients permissions).
   "/api/vehicles": "company",
   "/api/vehicles/[id]": "company",
@@ -204,6 +205,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/expenses/categories": "company",
   "/api/expenses/drafts": "company",
   "/api/expenses/lookups": "company",
+  "/api/expenses/lookups/options": "company",
   "/api/expenses/upload-presign": "company",
   "/api/exports/accounting-rows": "company",
   "/api/exports/general-ledger": "company",
@@ -269,6 +271,8 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // M02/B5–B7: company settings and workflows
   "/api/settings/numbering": "company",
   "/api/settings/company-defaults": "company",
+  // Client report 27 Dec 2026: default notes that prefill a new quote / invoice / credit note.
+  "/api/document-notes": "company",
   "/api/reminders/settings": "company",
   "/api/reminders/settings/reset": "company",
   "/api/settings/role-matrix": "company",
@@ -281,6 +285,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/stripe/connect/callback": "company",
   "/api/stripe/connect/status": "company",
   "/api/suppliers": "company",
+  "/api/suppliers/options": "company",
   "/api/suppliers/[id]": "company",
   "/api/suppliers/export": "company", // M02/B3 list export
   "/api/suppliers/[id]/notes": "company",
@@ -341,6 +346,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/tenders": "company",
   "/api/tenders/upload-presign": "company",
   "/api/tenders/duplicate": "company",
+  "/api/tenders/signatories": "company",
   "/api/tenders/[id]": "company",
   "/api/tenders/[id]/status": "company",
   "/api/tenders/[id]/original": "company",
@@ -494,6 +500,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/price-requests/[id]/suppliers/[supplierId]/decline": "company",
   "/api/projects/[id]/material-check": "company",
   "/api/purchase-orders/open-for-receipt": "company",
+  "/api/purchase-orders/delivery-preview": "company",
   "/api/purchase-orders/[id]/goods-receipt": "company",
   "/api/purchase-orders/[id]/receipts/[receiptId]/photo": "company",
   "/api/purchase-orders/[id]/receipts/[receiptId]/signature": "company",

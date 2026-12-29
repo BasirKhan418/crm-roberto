@@ -65,7 +65,7 @@ export function InteractionCard({ interaction, dateFormatter, onDelete }: { inte
     <div className={`rounded-xl border border-l-4 border-border/70 p-4 shadow-sm ${INTERACTION_COLORS[interaction.type]}`}>
       <div className="flex items-start justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1 rounded bg-background/60 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <span className="inline-flex items-center gap-1 rounded bg-background/60 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             {INTERACTION_ICONS[interaction.type]} {translate(locale, `contacts.interactionForm.types.${interaction.type}`)}
           </span>
           <p className="text-sm font-semibold">{interaction.title}</p>
@@ -76,9 +76,9 @@ export function InteractionCard({ interaction, dateFormatter, onDelete }: { inte
       </div>
       {interaction.notes ? <p className="mt-1 whitespace-pre-line text-sm text-muted-foreground">{interaction.notes}</p> : null}
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <span className="text-[11px] text-muted-foreground">{dateFormatter.format(new Date(interaction.date))}</span>
+        <span className="text-xs text-muted-foreground">{dateFormatter.format(new Date(interaction.date))}</span>
         {interaction.followUpDate ? (
-          <span className="flex items-center gap-1 rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">
+          <span className="flex items-center gap-1 rounded-md bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">
             <ClockIcon className="size-3" />
             {translate(locale, 'contacts.interactionForm.followUpOn', { date: dateFormatter.format(new Date(interaction.followUpDate)) })}
           </span>

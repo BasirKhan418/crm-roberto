@@ -447,7 +447,8 @@ async function taskDueItems(ctx: Ctx): Promise<CalendarItem[]> {
 }
 
 async function supplierPaymentItems(ctx: Ctx): Promise<CalendarItem[]> {
-  const rows = await Expense.find({ companyId: ctx.companyId, deletedAt: null, paymentStatus: "unpaid", dueDate: inRange(ctx), ...(ctx.projectId ? { projectId: String(ctx.projectId) } : {}) })
+  // Client report 27 Dec 2026 BUG-07: a draft is not owed yet.
+  const rows = await Expense.find({ companyId: ctx.companyId, deletedAt: null, status: { $ne: "draft" }, paymentStatus: "unpaid", dueDate: inRange(ctx), ...(ctx.projectId ? { projectId: String(ctx.projectId) } : {}) })
     .sort({ dueDate: 1 })
     .limit(SOURCE_LIMIT)
     .select("_id dueDate supplierId supplierRef")

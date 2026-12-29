@@ -18,7 +18,7 @@ import {
 import { SEND_CC_MAX } from "@/lib/send/recipients";
 import { TENDER_ZONE_KINDS, TENDER_ZONES_MAX } from "@/lib/tenders/zones";
 import { customFieldsInputSchema } from "@/validators/custom-field.schema";
-import { hasAtMostThreeDecimals } from "@/validators/quote.schema";
+import { hasAtMostThreeDecimals, quoteTermsFields, refineQuoteTerms } from "@/validators/quote.schema";
 
 const objectId = z.string().trim().regex(/^[0-9a-fA-F]{24}$/, i18nKey("tenders.validation.invalidId"));
 const emptyToNull = (value: unknown) => (typeof value === "string" && value.trim() === "" ? null : value);
@@ -121,6 +121,11 @@ export const tenderResponseStatusSchema = z
         channel: z.enum(TENDER_ACCEPT_CHANNELS, { message: i18nKey("tenderResponse.validation.acceptChannelRequired") }),
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, i18nKey("tenderResponse.validation.invalidDate")),
         contactName: optionalShort(120),
+        // Client report 28 Dec 2026: what is asked depends on how the answer came (phone, e-mail, on site, order).
+        contactPhone: optionalShort(40),
+        contactEmail: optionalShort(254),
+        location: optionalShort(300),
+        orderReference: optionalShort(120),
         note: optionalShort(2000),
         attachment: tenderAttachmentInputSchema.nullable().optional(),
       })
@@ -163,6 +168,8 @@ export const createTenderSchema = z
 export const tenderListQuerySchema = z
   .object({
     status: z.enum(TENDER_STATUSES, { message: i18nKey("tenders.validation.invalidStatus") }).optional(),
+    /** Client report 28 Dec 2026 BUG-02: within « review », the tenders with lines left to check, or with none. */
+    check: z.enum(["to_check", "checked"], { message: i18nKey("tenders.validation.invalidStatus") }).optional(),
     clientId: objectId.optional(),
     projectId: objectId.optional(),
     search: z.string().trim().max(100, i18nKey("tenders.validation.searchTooLong")).optional(),
@@ -255,10 +262,19 @@ export const validateTenderSchema = z
     projectId: optionalRef,
     // Client report 17 Dec 2026 B3/B4: who the quote is billed to (the syndic of a copropriété), when not the client.
     billToClientId: optionalRef,
+    // Client report 28 Dec 2026: the terms are set before the quote exists (an accepted quote is locked). Left out =
+    // what the document and the company defaults say.
+    paymentTerms: z.preprocess(emptyToNull, z.string().trim().max(500, i18nKey("validation.paymentTermsMax500")).nullable().optional()),
+    paymentSchedule: quoteTermsFields.paymentSchedule,
+    retentionPercent: quoteTermsFields.retentionPercent,
+    retentionMonths: quoteTermsFields.retentionMonths,
+    /** An accepted offer can also give a draft, completed in the editor and accepted later. */
+    asDraft: z.boolean().optional(),
     // Required custom fields of quotes, exactly as on POST /api/quotes (checked by customFieldsForCreate).
     customFields: customFieldsInputSchema,
   })
-  .strip();
+  .strip()
+  .superRefine(refineQuoteTerms);
 
 export type TenderRowInput = z.infer<typeof tenderRowInputSchema>;
 export type UpdateTenderRowsInput = z.infer<typeof updateTenderRowsSchema>;
@@ -310,6 +326,9 @@ export const tenderPricingSettingsSchema = z
     validityDays: z.number({ message: i18nKey("tenderResponse.validation.validityInvalid") }).int(i18nKey("tenderResponse.validation.validityInvalid")).min(1, i18nKey("tenderResponse.validation.validityInvalid")).max(730, i18nKey("tenderResponse.validation.validityInvalid")).optional(),
     leadTime: z.preprocess(emptyToNull, z.string().trim().max(300, i18nKey("tenderResponse.validation.textTooLong")).nullable().optional()),
     reservations: z.preprocess(emptyToNull, z.string().trim().max(4000, i18nKey("tenderResponse.validation.textTooLong")).nullable().optional()),
+    // Client report 28 Dec 2026: who signs the offer letter (null = the person who makes the letter).
+    signatoryName: z.preprocess(emptyToNull, z.string().trim().max(120, i18nKey("tenderResponse.validation.textTooLong")).nullable().optional()),
+    signatoryTitle: z.preprocess(emptyToNull, z.string().trim().max(120, i18nKey("tenderResponse.validation.textTooLong")).nullable().optional()),
   })
   .strip();
 

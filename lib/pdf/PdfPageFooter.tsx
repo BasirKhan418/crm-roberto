@@ -12,6 +12,11 @@ import { StyleSheet, Text, View } from '@react-pdf/renderer';
 /** Bottom padding a page needs so its content never runs under the footer (two lines of identifiers + one note line). */
 export const PDF_PAGE_FOOTER_RESERVE = 74;
 
+/** Client report 27 Dec 2026 (pagination): without a note line the footer is lower, so the page holds more content. */
+export function pdfPageFooterReserve(note: string | null | undefined): number {
+  return note?.trim() ? PDF_PAGE_FOOTER_RESERVE : 56;
+}
+
 /** A company footer text up to this length fits the page footer (two lines); a longer one belongs in the page flow. */
 export const PDF_FOOTER_NOTE_MAX = 200;
 

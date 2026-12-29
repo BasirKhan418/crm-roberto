@@ -8,6 +8,8 @@
  * incomplete). The CRM never chooses: badges only inform, accepting stays the user's click.
  */
 
+import { roundMoney } from "@/lib/money";
+
 export type OfferInput = {
   supplierId: string;
   status: string;
@@ -16,20 +18,46 @@ export type OfferInput = {
 
 export type OfferBadges = { fastest: boolean; cheapest: boolean; tooLate: boolean; complete: boolean; total: number | null };
 
-/** Total of an offer: the typed total, else Σ unit price × quantity (euros, 2 decimals). */
+/** Σ quantity × unit price of the priced lines (each line rounded like the order's), and whether every line has a price. */
+function pricedLines(unitPrices: ReadonlyArray<number | null | undefined>, quantities: readonly number[]): { total: number | null; complete: boolean } {
+  let sum = 0;
+  let priced = 0;
+  quantities.forEach((quantity, index) => {
+    const price = unitPrices[index];
+    if (typeof price !== "number") return;
+    sum += roundMoney(price * quantity);
+    priced += 1;
+  });
+  return { total: priced > 0 ? roundMoney(sum) : null, complete: quantities.length > 0 && priced === quantities.length };
+}
+
+/** Total calculated from the unit prices, only when every requested line has one (else null: it would be too low). */
+export function computedOfferTotal(unitPrices: ReadonlyArray<number | null | undefined>, quantities: readonly number[]): number | null {
+  const lines = pricedLines(unitPrices, quantities);
+  return lines.complete ? lines.total : null;
+}
+
+/**
+ * Client report 27 Dec 2026 BUG-06: a total typed (or read) that is not quantity × unit price, e.g. 9,00 € for 100 m² at
+ * 9,00 €/m². Null when they agree (a few cents of rounding are accepted) or when there is nothing to compare.
+ */
+export function offerTotalMismatch(offer: { unitPrices?: ReadonlyArray<number | null | undefined>; totalExclTax?: number | null } | null | undefined, quantities: readonly number[]): { typed: number; computed: number } | null {
+  if (!offer || typeof offer.totalExclTax !== "number") return null;
+  const computed = computedOfferTotal(offer.unitPrices ?? [], quantities);
+  if (computed === null) return null;
+  const tolerance = Math.max(0.05, quantities.length * 0.01);
+  return Math.abs(offer.totalExclTax - computed) > tolerance + 1e-9 ? { typed: offer.totalExclTax, computed } : null;
+}
+
+/**
+ * Total of an offer (euros, 2 decimals): what the order would cost. BUG-06: quantity × unit price as soon as every line
+ * is priced (the purchase order is made from the unit prices), else the total typed, else the lines priced so far.
+ */
 export function offerTotal(offer: OfferInput["offer"], quantities: readonly number[]): number | null {
   if (!offer) return null;
-  if (typeof offer.totalExclTax === "number") return offer.totalExclTax;
-  let sum = 0;
-  let any = false;
-  quantities.forEach((quantity, index) => {
-    const price = offer.unitPrices[index];
-    if (typeof price === "number") {
-      sum += Math.round(price * quantity * 100) / 100;
-      any = true;
-    }
-  });
-  return any ? Math.round(sum * 100) / 100 : null;
+  const lines = pricedLines(offer.unitPrices, quantities);
+  if (lines.complete) return lines.total;
+  return typeof offer.totalExclTax === "number" ? offer.totalExclTax : lines.total;
 }
 
 export function offerComplete(offer: OfferInput["offer"], quantities: readonly number[]): boolean {

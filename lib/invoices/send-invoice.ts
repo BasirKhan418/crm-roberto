@@ -366,6 +366,8 @@ export async function sendInvoiceDocument(params: {
       invoiceNumber: invoice.invoiceNumber,
       paymentUrl,
       amount,
+      // Client report 27 Dec 2026: the payment due date, when there is something to pay.
+      dueDate: isCreditNote || paidCopy ? null : invoice.dueDate ?? null,
       companyName,
       logoUrl: profile?.logoUrl ?? null,
       locale,
@@ -393,6 +395,7 @@ export async function sendInvoiceDocument(params: {
   try {
     pdfBuffer = await renderPdfSpec(pdf, { companyId: params.companyId, ...job.record });
   } catch (error) {
+    await markDocumentSend(prepared.sendId, 'failed', error instanceof Error ? error.message : null);
     if (error instanceof PdfRenderError) return { ok: false, status: 500, message: createI18nKey("serverMessages.failedToGeneratePdf") };
     throw error;
   }
